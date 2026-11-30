@@ -16,6 +16,7 @@ import java.security.SecureRandom
  */
 object PhStore {
     const val KEEP_MS = 7 * 24 * 3600_000L
+    const val KEEP_PU_MS = 30 * 24 * 3600_000L   // 20/11/2026: בחירת nu (רק URI, בלי עותק) — מחכה בתור עבודות עד "להתחיל"
 
     private fun dir(ctx: Context) = File(ctx.filesDir, "ph").apply { mkdirs() }
     fun work(ctx: Context, pid: String) = File(ctx.noBackupFilesDir, "ph/$pid").apply { mkdirs() }
@@ -49,6 +50,7 @@ object PhStore {
         get(ctx, pid)?.optString("uri")?.takeIf { it.startsWith("content://") }?.let { u ->
             try { ctx.contentResolver.releasePersistableUriPermission(android.net.Uri.parse(u), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Throwable) {} }
         work(ctx, pid).deleteRecursively()
+        DlEngine.dirOf(ctx, "ph$pid").deleteRecursively()   // 20/11/2026: הורדה מקישור (PhYt) שלא הסתיימה
         File(dir(ctx), "$pid.json").delete()
     }
 
@@ -58,7 +60,7 @@ object PhStore {
         for (f in dir(ctx).listFiles() ?: emptyArray()) {
             if (!f.name.endsWith(".json")) continue
             val r = try { JSONObject(f.readText()) } catch (e: Throwable) { f.delete(); continue }
-            if (r.optString("job").isEmpty() && now - r.optLong("at") > KEEP_MS) drop(ctx, r.optString("pid"))
+            if (r.optString("job").isEmpty() && now - r.optLong("at") > (if (r.optBoolean("pu")) KEEP_PU_MS else KEEP_MS)) drop(ctx, r.optString("pid"))
         }
     }
 
@@ -79,6 +81,13 @@ object PhStore {
             if (gone) drop(ctx, pid) else update(ctx, pid) { it.put("chk", now) }
         }
     }
+
+    /** 20/11/2026: סרטונים של עבודות שעוד לא עלו לענן ושמשימת ההעלאה שלהם (vJob) כבר לא קיימת — עד התיקון, תזמון חדש
+     *  החליף את הקודם (JOB_ID קבוע), ותור של כמה פרקים נתקע. לפי סדר הבחירה (at) */
+    fun lostVideos(ctx: Context): List<String> = (dir(ctx).listFiles() ?: emptyArray()).mapNotNull { f ->
+        if (!f.name.endsWith(".json")) null else try { JSONObject(f.readText()) } catch (e: Throwable) { null } }
+        .filter { it.optString("job").isNotEmpty() && it.optBoolean("vc") && it.optBoolean("vJob") && it.optString("vId").isEmpty() && it.optString("vE").isEmpty() && it.optString("st") != "err" }
+        .sortedBy { it.optLong("at") }.map { it.optString("pid") }
 
     fun hasJobs(ctx: Context): Boolean = (dir(ctx).listFiles() ?: emptyArray()).any { f ->
         f.name.endsWith(".json") && try { JSONObject(f.readText()).optString("job").isNotEmpty() } catch (e: Throwable) { false } }

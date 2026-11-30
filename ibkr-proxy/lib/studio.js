@@ -276,6 +276,39 @@ function normLyr(t) {
     .replace(/\r\n?/g, '\n').slice(0, KA_LYR_MAX);
 }
 const WL_RE = /^[a-z0-9]{8,16}$/;   // 01/11/2026: מזהה רשימת עבודה (= WL_RE בטלפון)
+/* 19/11/2026 (בקשת המשתמש): תור עבודות — פרויקט של הרבה סרטונים (תרגום, ניתוח וקריוקי יחד) שנפתח מעמוד "פעילה".
+   עבודה בתור נושאת qu (המזהה, = WL_RE) ו־qn (שם הפרויקט). השרת מריץ עד QU_PAR עבודות מאותו תור במקביל, והשאר מחכות —
+   כדי לא להעמיס ולהשאיר מקום למשתמש אחר. עבודות רגילות (בלי qu) — בלי שום מגבלה חדשה. = QU_PAR בטלפון */
+const QU_PAR = 3;   // 20/11/2026 (בקשת המשתמש): 3 במקביל (היה 2)
+const normQn = (v) => clean(String(v == null ? '' : v).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ''), 60);
+/* כמה עבודות מהתור כבר נלקחו לשרת ועוד לא הסתיימו (sid + queued/running). חונה (vw/bw, בלי sid) — לא תופסת מקום */
+function quBusy(jobs, qu, now) {
+  return (Array.isArray(jobs) ? jobs : []).filter((j) => j && j.qu === qu && j.sid && ['queued', 'running'].includes(effState(j, now).state)).length;
+}
+/* 19/11/2026 (בקשת המשתמש): ניהול התור — השהיה (qh = מתי הושהתה) ולראש התור (qo). רק עבודה שעוד לא נלקחה לשרת: מה שכבר רץ
+   ממשיך עד הסוף, בלי לפגוע בתהליך. מושהית — sid: null (לא ''), כך ששאילתת הלקיחה ({sid: ''}) בכלל לא מחזירה אותה: לא קריאות
+   מיותרות ולא חסימה של עבודות אחרות בתקרה של השאילתה. בהמשך — sid: '' חוזר, והזמן שעבר בהשהיה (qz) לא נספר לתקרת ההמתנה */
+/* 21/11/2026 (בקשת המשתמש): חצי מחיר שהתשובות שלו חזרו מתור החיסכון (br) או שהתור שלו אבד — קודם לכל עבודה רגילה בלקיחה. טהורה */
+/* 21/11/2026 (בקשת המשתמש: "58 דק׳ של עבודה בפועל — זה לא תקין"): כמה זמן העבודה חנתה בתור החיסכון בסך הכל (ms) —
+   bw = רגע החנייה; בלקיחה / ביציאה מהתור נצבר ל־bwt. הטלפון מפריד את זה מזמן העבודה ("מאז ההתחלה … · בתור החיסכון …") */
+const bwAcc = (j, now) => (j && Number(j.bw) > 1e12 && now > j.bw ? { bwt: (Number(j.bwt) || 0) + (now - j.bw) } : {});
+const bwSec = (j, now) => Math.round(((Number(j && j.bwt) || 0) + (j && Number(j.bw) > 1e12 && j.state === 'queued' && now > j.bw ? now - j.bw : 0)) / 1000);
+const btBack = (j, br, lost) => (j && j.bw && ((br || []).includes(j.id) || (lost || []).includes(j.id)) ? 1 : 0);
+const QU_WAIT = 72 * 3600e3;   // עבודה בתור מחכה לתורה (QU_PAR) — לא "אין שרת" אחרי 6 שעות; 40 עבודות של שעה = כ־20 שעות
+const quWaiting = (j, now) => !!(j && j.qu && !j.pk && !(j.sid && typeof j.sid === 'string') && ['new', 'queued'].includes(effState(j, now).state));
+const quKey = (j) => (Number(j.qo) || Number(j.fired) || Number(j.created) || 0);
+/* "לראש התור": לפני כל העבודות של התור שמחכות (הסדר בלקיחה לפי quKey) */
+function quTop(jobs, now) {
+  const ks = (Array.isArray(jobs) ? jobs : []).filter((j) => quWaiting(j, now)).map(quKey).filter((k) => k > 0);
+  return (ks.length ? Math.min(...ks) : now) - 1;
+}
+/* השינוי לפעולה: hold — מושהית; run — חוזרת (sid '' רק כשהיא כבר בתור לשרת; בהעלאה — queueApi קובע); top — qo */
+function quPatch(j, a, now, top) {
+  if (a === 'hold') return j.qh ? null : { qh: now, sid: null };
+  if (a === 'run') return j.qh ? Object.assign({ qh: 0, qz: (Number(j.qz) || 0) + Math.max(0, now - j.qh) }, j.state === 'queued' ? { sid: j.bw && !j.pk ? null : '' } : {}) : null;   // 21/11/2026: חונה בחצי מחיר — נשארת מחוץ לשאילתת הלקיחה
+  if (a === 'top') return { qo: top };
+  return null;
+}
 function normSpec(s) {
   if (!s || typeof s !== 'object') return null;
   const name = clean(s.name, 200), size = Math.floor(Number(s.size) || 0);
@@ -330,7 +363,9 @@ function normSpec(s) {
   ph ? Object.assign({ ph: 1 }, s.pw === 1 ? { pw: 1 } : {}, s.pw === 1 && s.pt === 1 && s.cp !== 1 && s.ry !== 1 ? { pt: 1 } : {},
     PH_BURN.includes(s.pb) ? { pb: s.pb } : {}, s.vc === 1 ? { vc: 1 } : {}) : {},   // pb = מה הטלפון צורב בסוף (ריק = רק כתוביות)
   // 29/10/2026: vc = Studio לאנדרואיד מעלה גם את הסרטון לענן, ברקע ובלי לעכב את העבודה (לנגן ולשמירה) — העבודה לא מחכה לו
-  nu ? { nu: 1, vc: 1 } : {},   // vc — אותו מסלול הסרטון לענן (phVp, ‏phUp עם v) כמו בתרגום בטלפון
+  nu ? { nu: 1, vc: 1 } : {},
+  // 20/11/2026: yd = קישור (יוטיוב) שיורד ב־Studio לאנדרואיד (PhYt) — הגודל והאורך לא ידועים ביצירה; הטלפון מעדכן אותם (phStart, phUp)
+  nu && s.yd === 1 ? { yd: 1 } : {},   // vc — אותו מסלול הסרטון לענן (phVp, ‏phUp עם v) כמו בתרגום בטלפון
   !subs && !link && !ph && !vi && edlPre(normEdl(s.edl)) ? { edl: edlPre(normEdl(s.edl)) } : {},   // מ4: חיתוך לפני התרגום (dur = האורך אחרי החיתוך). 05/11/2026: גם nu — העובד חותך את הקול ואת הסרטון שהאפליקציה מעלה
   // 21/10/2026: פיקסלים לשנייה ביחס ל־1080p30 (מהמידות שהטלפון קרא; העובד מתקן אחרי הקליטה) — לצפי של הצריבה
   Number.isFinite(+s.px) && +s.px >= 0.02 && +s.px <= 16 ? { px: Math.round(+s.px * 1000) / 1000 } : {},
@@ -338,6 +373,7 @@ function normSpec(s) {
   // לא קריוקי (בלי Claude) ולא תרגום בטלפון. wl = רשימת עבודה (כמה קבצים שהתחילו יחד) — לקבוצה בבית. = BT_OK / WL_RE בטלפון
   s.bt === 1 && s.eng === 'api' && s.cp !== 1 && s.ry !== 1 && !ka && !ph && !vi ? { bt: 1 } : {},
   typeof s.wl === 'string' && WL_RE.test(s.wl) ? { wl: s.wl } : {},
+  typeof s.qu === 'string' && WL_RE.test(s.qu) ? Object.assign({ qu: s.qu }, normQn(s.qn) ? { qn: normQn(s.qn) } : {}) : {},   // 19/11/2026: תור עבודות
   s.eng === 'api' ? Object.assign({ eng: 'api', cap: normCap(s.cap) }, s.cp === 1 ? { cp: 1 } : s.ry === 1 ? { ry: 1 } : {}) : {});   // 24/10/2026: ry = השרת עושה הכל, Claude דרך ה־Routine של המשתמש (lib/relay.js)   // מצב API של המערכת — עם תקרת עבודה ($); סבב 10: cp = העתק־הדבק (Claude של המשתמש)
 }
 /* קובץ שעלה ל־Drive (מה ש־Drive עצמו החזיר — api/studio.js מאמת מולו) */
@@ -848,6 +884,8 @@ function effState(job, now) {
     if (job.bw && !job.pk) return now - job.bw > BW_MAX ? { state: 'failed', err: 'no_server', at: job.bw + BW_MAX } : { state: 'queued', err: '' };
     if (job.vw && !job.pk) return now - job.vw > PARK_MAX ? { state: 'failed', err: 'upload_timeout', at: job.vw + PARK_MAX } : { state: 'queued', err: '' };
     if (job.pk && now - job.pk > CLAIM_WAIT.tr) return { state: 'failed', err: 'no_claim', at: job.pk + CLAIM_WAIT.tr };
+    if (job.qu && job.qh && !job.pk) return { state: 'queued', err: '' };   // 19/11/2026: מושהית בתור — מחכה להמשך, בלי תקרת זמן
+    if (job.qu && !job.pk && job.fired) return now - job.fired - (Number(job.qz) || 0) > QU_WAIT ? { state: 'failed', err: 'no_server', at: job.fired + (Number(job.qz) || 0) + QU_WAIT } : { state: 'queued', err: '' };
     if (!job.pk && job.fired && now - job.fired > API_QUEUE_WAIT) return { state: 'failed', err: 'no_server', at: job.fired + API_QUEUE_WAIT };
     return { state: 'queued', err: '' };
   }
@@ -906,6 +944,7 @@ function publicJob(job, now) {
     vw: job.vw && !job.pk ? 1 : 0,                   // 15/10/2026: מחכה לסרטון בתור — השרת פנוי בינתיים
     bw: job.bw && !job.pk ? 1 : 0,                   // 01/11/2026 (I3): מחכה לתשובה מתור החיסכון — השרת פנוי בינתיים
     btx: job.btx && Number.isFinite(job.btx.t) && job.btx.t > 0 ? { t: job.btx.t, s: job.btx.s === 'job' ? 'job' : 'x' } : null,   // 4/11/2026: יציאה מתור החיסכון (btNow) — מתי ומאיפה
+    qh: job.qu && job.qh ? 1 : 0, qo: job.qu && Number(job.qo) > 0 ? Number(job.qo) : 0,   // 19/11/2026: תור — מושהית, ומקום מוקדם
     qw: qwView(job),                                // 17/11/2026: למה הראשונה בתור לא נלקחה (זיכרון / לחץ / קבלה חזויה)
     bq: bqView(job, now),                           // 2/11/2026: מצב הבקשות בתור (נאספות / נשלחו ומתי / תקלה / הסוכן שותק)
     fr: job.fr && typeof job.fr.s === 'number' ? { s: job.fr.s, ms: Math.max(0, Math.round(job.fr.ms || 0)) } : null,   // v369: תוצאת ההפעלה האחרונה
@@ -918,6 +957,7 @@ function publicJob(job, now) {
     ep: ETA.normEp(job.ep),                         // 10/10/2026: צפי הזמנים של העבודה (נקבע בלקיחה)
     gl: normGl(job.gl),                             // v380: מונחים מהמילון שלך שימשו + מונחים חדשים להצעה
     nt: noteView(job),                              // v382: הערה לעובד — מחכה לנקודת השמירה הבאה / נקראה
+    bwt: bwSec(job, now),                           // 21/11/2026: שניות בתור החיסכון (נצבר + החנייה הנוכחית)
     sla: SLA.slaView(job, now),                     // v377: יעד זמן ותקציב (השעון עוצר כשמחכים לך)
     gd: normGd(job.gd), vg: isViGold(job) ? 1 : 0, vq: job.gs ? VI.normVq(job.vq) : null, gs: JOB_RE.test(String(job.gs || '')) ? job.gs : '', gq: normGq(job.gq), sm: job.sm ? 1 : 0, wa: Number.isInteger(job.wa) && job.wa >= 0 && job.wa < GOLD_ARMS ? job.wa : -1,   // v387: סט הזהב — ייחוס, מקור ההרצה, הציון
     hl: normHl(job.hl, job.fv && job.fv.id),       // איכויות הצפייה (הראשונה = המקור עצמו)
@@ -1177,7 +1217,9 @@ function vtJob(a, ck, id, now, lg) {
     from: ck || lg === 'en' ? 'en' : LANG_READY.from.includes(sp.from) ? sp.from : 'auto', to: ['he'], mode: modeNow(sp.mode || DEFAULT_MODE),
     out: uniq(sp.vto, (k) => OUTS.includes(k)), style: STYLES.includes(sp.style) ? sp.style : STYLES[0], terms: String(sp.terms || ''),
     eng: 'api', cap: normCap(sp.cap) };
+  if (typeof sp.qu === 'string' && WL_RE.test(sp.qu)) Object.assign(spec, { qu: sp.qu }, sp.qn ? { qn: normQn(sp.qn) } : {});   // 19/11/2026: התרגום המקושר — באותו תור (תופס מקום כמו כל עבודה בו)
   const j = { id, uid: a.uid, kind: 'tr', state: 'new', created: now, updated: now, folder: a.folder, va: a.id, ck: ck ? [Object.assign({}, ck, { at: now })] : [], spec };
+  if (spec.qu) j.qu = spec.qu;
   if (f(a.fa)) j.fa = f(a.fa);
   if (f(a.fv)) j.fv = f(a.fv);
   return j;
@@ -1876,6 +1918,8 @@ function normHb(h) {
     al: h.al === 'o' || h.al === 't' ? h.al : '',   // שלב 4.1: מנוע היישור (o = ONNX INT8)
     // 21/10/2026: ליבות מותרות (לצפי — מנרמל זמנים בין שרתים), עבודות שרצות עכשיו ותקרת הזיכרון של הקונטיינר (MB)
     cpu: n(h.cpu, 0, 512), nj: n(h.nj, 0, 16), mx: n(h.mx, 0, 4e6),
+    // 21/11/2026: מזהי העבודות שבמשבצות (translator/agent.py) — null = סוכן ישן; [] = פנוי. רצה אצלו ולא ברשימה = יתומה
+    js: Array.isArray(h.js) ? h.js.filter((x) => JOB_RE.test(String(x))).slice(0, 16) : null,
     // 22/10/2026 (ניטור): מעבד בפועל %, קצב רשת (בייטים לשנייה), לחץ זיכרון %
     cu: n(h.cu, 0, 100), rx: n(h.rx, 0, 1e12), tx: n(h.tx, 0, 1e12), psi: n(h.psi, 0, 100),
     // 2/11/2026: תור החיסכון (translator/agent.py — bt_hb): be = תקלה בשליחה/באיסוף (קטלוג BT_ERRS), bn = סבבים שנכשלו ברצף,
@@ -2067,7 +2111,7 @@ function fromFields(f) {
   return o;
 }
 
-module.exports = { smView, smEdit, SM_EDIT_MAX, SM_X, UP_STALL_MS, upStallStep, normVcp, bxOk, RATE_WHY, RATE_FLAG_MAX, normRate, START_RETRY, startDue, useAdd, PH_BURN, PH_META_MAX, PH_WORDS_MAX, PH_UP_MAX, normPbn, normPpr, PPR_S, SUBS_MAX, SUBS_FPS, MAX_ACTIVE_ADMIN, maxActive, UTL_KEYS, normUtl, crashWhere, glKey, glParse, glFormat, GL_MAX, smKey, seriesOf, normSm, smParse, smMerge, smForWorker, smAlias, smResolve, smRowsMerge, smEvict, smIsName, chKey, jobSeries, SM_BYTES, SM_READ, SM_GL, SM_CH, SM_NEW, SM_DONE, SM_LOCK, SM_UNSURE, SM_FIX, SM_WORKER, dualAb, DUAL_AB_UNTIL, rvAb, RV_AB_UNTIL, JSON_FIELDS, normCpq, cpView, cpWorker, CP_ROLES, CP_N_MAX, CP_FILE_MAX,
+module.exports = { smView, smEdit, SM_EDIT_MAX, SM_X, UP_STALL_MS, upStallStep, normVcp, bxOk, RATE_WHY, RATE_FLAG_MAX, normRate, START_RETRY, startDue, useAdd, PH_BURN, PH_META_MAX, PH_WORDS_MAX, PH_UP_MAX, MAX_SIZE, normPbn, normPpr, PPR_S, SUBS_MAX, SUBS_FPS, MAX_ACTIVE_ADMIN, maxActive, UTL_KEYS, normUtl, crashWhere, glKey, glParse, glFormat, GL_MAX, smKey, seriesOf, normSm, smParse, smMerge, smForWorker, smAlias, smResolve, smRowsMerge, smEvict, smIsName, chKey, jobSeries, SM_BYTES, SM_READ, SM_GL, SM_CH, SM_NEW, SM_DONE, SM_LOCK, SM_UNSURE, SM_FIX, SM_WORKER, dualAb, DUAL_AB_UNTIL, rvAb, RV_AB_UNTIL, JSON_FIELDS, normCpq, cpView, cpWorker, CP_ROLES, CP_N_MAX, CP_FILE_MAX,
   MODES, LEGACY_MODES, modeNow, legacyMode, PUBLIC_MODES, DEFAULT_MODE, modeOk, engOk, LANG_READY, langReady,
   SHADOW_N, SH_DIFF, RED_X, thStep, thView, LOOP_N, LOOP_WIN, loopRecent,
   GOLD_MAX, GOLD_MAX_ADMIN, goldMax, GOLD_REF_MAX, normGd, normGq, goldSources, isGold, isViGold, goldClone, normXe, XF_KEYS, XF_MAX, normXf, GOLD_ARMS, normArms, waveOrder, waveClone, XE_KEYS, XE_EFFORTS, smokeJob, SMOKE_S, VH_MAX, CUES_MAX, RR_OUTS, normEdl, edlPre, AI_Q_MAX, aiJob, DX_MAX, normDx, dxJob, dxName, LIB_MAX, libRole, libIds, normLibMeta, normLibDx, normLibDone, libSwap, libView, burnSuspect, lbJob, cuesSwap, rrSpec, rrJob, VV_MAX, viOut, isVv, canViVerify, vvJob, vvAdopt, VT_X, vtJob, vtOn, isVj, VJ_USD, isVp, VP_MODES, VP_USD, vpJob, viWave, vjPairs, normVjp, vjJob, vjRows, vjDecide,
@@ -2081,5 +2125,5 @@ module.exports = { smView, smEdit, SM_EDIT_MAX, SM_X, UP_STALL_MS, upStallStep, 
   CK_STAGES, STALE_MS, RESUME_MAX, RECOVER_WAIT, AUTO_RESUME_MAX, BLOCK_ERRS, BLOCK_WAIT, isBlock, blockWait, EARLY_FAIL_MS, EARLY_WAIT, recoverWait, TRANSIENT_ERRS, TRANSIENT_KINDS, STOP_ERRS, DET_ERRS, isTransient, recoverAt, normTower, normCk, addCk, lastCk, isStale, canResume, mergeUse, newJobId, newKey, keyHash, keyMatches, fireText, fireError, fireDetail, fireSession, recentFires,
   effState, publicJob, workerJob, applyReport, resumeProg, stgSpent, excludeWait, toFields, fromFields, normFit, normMm, memClass, peakNeed, perfBlock, qwOf, qwView,
   SRV_ID_RE, SRV_MAX, SRV_ONLINE_MS, SRV_DOWN_MS, serversDown, BAD_AUTH_GAP, badAuthDue, API_QUEUE_WAIT, CAP_DEF, CAP_MAX, CAP_MIN_JOB, normCap, newServerId, newServerToken, parseServerToken,
-  serverMatches, normHb, normEv, SRV_EV, parkable, bwParkable, BW_MAX, BT_ERRS, normBq, bqView, BQ_SILENT_MS, bwLost, BQ_LOST_MS, BL_MAX, WL_RE, PARK_MAX, serverView, viClosed, monthKey, monthUsed, addMonth, jobCap,
+  serverMatches, normHb, normEv, SRV_EV, parkable, bwParkable, BW_MAX, BT_ERRS, normBq, bqView, BQ_SILENT_MS, bwLost, BQ_LOST_MS, BL_MAX, WL_RE, QU_PAR, normQn, quBusy, btBack, bwAcc, bwSec, QU_WAIT, quWaiting, quKey, quTop, quPatch, PARK_MAX, serverView, viClosed, monthKey, monthUsed, addMonth, jobCap,
 };

@@ -843,7 +843,12 @@ main .tabpage :is(.ranges, .chip-row, .stock-sort-row, .wl-tabs, .tx-years, .st-
 .ov-stats .stat-value { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
 .cards-3 .stat-value { margin-top: auto; }
 /* v730: השינוי היומי של התיק — שורה אחת לרוחב כל הכרטיס, מתחת לשלושת הנתונים */
-.ov-day { grid-column: 1 / -1; margin-top: 10px; padding-top: 8px; border-top: .5px solid var(--outline); text-align: center; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* 20/11/2026: "היום" (מסחר מורחב) ו"אתמול" — עמודות שוות כמו שלושת הנתונים מעליהן: תווית קטנה למעלה, הגלולה מתחת, קו דק ביניהן */
+.ov-day { grid-column: 1 / -1; margin-top: 10px; padding-top: 10px; border-top: .5px solid var(--outline); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+.ov-day.hidden { display: none; }
+.ov-day-it { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 0 4px; white-space: nowrap; }
+.ov-day-it + .ov-day-it { border-inline-start: .5px solid var(--outline); }
+.ov-day-it .ov-day-lbl { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ov-day-lbl { color: var(--on-surface-var); }
 .ov-day-v { font-weight: 700; unicode-bidi: isolate; }
 .ov-day-v.pos { color: var(--gain); }
@@ -1210,14 +1215,10 @@ html[dir="ltr"] .stock-foot .kc-open-btn { order: -1; }   /* באנגלית (כ�
 .pf-range-summary .rs-val.pos { color: var(--gain, #1B7A3D); }
 .pf-range-summary .rs-val.neg { color: var(--loss, #C62828); }
 .pf-range-summary .rs-range { font-size: 13.5px; color: var(--on-surface-var); }
-/* 2.147.0: מקרא צף בפינה העליונה של גרף הביצועים (בקצה מול ציר האחוזים) — נקודה · שם · תשואה, בלי מסגרת.
-   שורת מדד היא כפתור הדלקה/כיבוי: כבוי = טבעת ריקה ושם מעומעם. הגרף שומר מרווח עליון בגובה המקרא. */
+/* 2.147.0: מקרא הביצועים — נקודה · שם · תשואה, בלי מסגרת. שורת מדד היא כפתור הדלקה/כיבוי: כבוי = טבעת ריקה ושם מעומעם.
+   20/11/2026 (בקשת המשתמש): המקרא עבר מצף על הגרף אל שורת הכותרת (במקום "תשואה מתאריך") — לא מסתיר את הגרף */
 #pfWrap canvas { height: 280px; }
-.pf-key { position: absolute; top: 0; inset-inline-end: -4px; z-index: 2; list-style: none; margin: 0; padding: 2px; display: flex; flex-direction: column; gap: 0;
-  border-radius: var(--radius-sm); background: var(--gb-body); -webkit-backdrop-filter: var(--gb-fx); backdrop-filter: var(--gb-fx); box-shadow: var(--gb-sh); } /* זכוכית — אותם משתנים כמו כפתורי הזכוכית */
-html[dir="ltr"] .pf-key { inset-inline-end: auto; inset-inline-start: -4px; }
-.chart-wrap.picking .pf-key { inset-inline-end: 4px; } /* בתוך המסגרת המקווקוות של "מתאריך" */
-html[dir="ltr"] .chart-wrap.picking .pf-key { inset-inline-end: auto; inset-inline-start: 4px; }
+.pf-key { list-style: none; margin: 0; margin-inline-start: auto; margin-inline-end: -8px; padding: 0; display: flex; flex-direction: column; gap: 0; }
 .pf-key.hidden { display: none; }
 .pf-key li { display: block; }
 /* 2.147.2 (בקשת המשתמש: "כמה שיותר מינימליסטית אבל עדיין ברורה"): שורות צפופות, טקסט 12.5, נקודה 7 — נגיעה נוחה נשמרת בגובה 24 */
@@ -1259,11 +1260,8 @@ html[dir="ltr"] .chart-wrap.picking .pf-key { inset-inline-end: auto; inset-inli
 }
 .pf-sheet .sheet-row { display: flex; gap: 10px; }
 .pf-sheet .sheet-row .btn { flex: 1; }
-/* כלי גרף הביצועים */
-.pf-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 2px 0 8px; }
-/* 2.147.0 (בקשת המשתמש): "תשואה מתאריך" בשורת הכותרת, בקצה */
-.section-head:has(#pfTools) { flex-wrap: wrap; row-gap: 8px; }
-.section-head .pf-tools { margin: 0; justify-content: flex-end; }
+/* כותרת ביצועי התיק: המקרא בקצה; אם אין מקום — יורד לשורה משלו */
+.section-head:has(#pfLegend) { flex-wrap: wrap; row-gap: 8px; }
 .pf-from-lbl { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--on-surface-var); }
 .pf-from-lbl input[type="date"] { font: inherit; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--outline); background: var(--surface); color: var(--on-surface); }
 .pf-tip { position: absolute; z-index: 5; background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius-xs); padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.14); pointer-events: none; max-width: 220px; }
@@ -2171,7 +2169,7 @@ details.note[open] > :not(summary) { animation: demoIn .28s cubic-bezier(.2, .9,
 /* 11/11/2026: מסך צר במיוחד (280) — גם 25px חרג משמאל לכרטיס; כאן המחיר קטן יותר ותג המקור ("ידני") מוסתר, והשורה נכנסת */
 @media (max-width: 319px) { .sh-r1 .stock-price { font-size: 20px; letter-spacing: -.4px; } .sh-r1 .stock-price.px-lg { font-size: 17px; } .sh-r1 .stock-price.px-xl { font-size: 14px; } .sh-r1 .src-tag, .sh-r1 .src-tags { display: none; } }
 /* המחיר הוא LTR פנימית — margin-inline-start שלו הוא הצד הלא נכון ב־RTL; דוחפים מצד התגית/הסימבול (בכיוון השורה) */
-.sh-r1 .src-tag, .sh-r1 .stock-sym:has(+ .stock-price) { margin-inline-end: auto; }
+.sh-r1 .src-tag, .sh-r1 .stock-sym:has(+ .stock-price), .sh-r1 .stock-sym:has(+ .px-pen) { margin-inline-end: auto; } /* 25/11/2026: גם כשהעיפרון בין הסימבול למחיר (מעקב) — המחיר נשאר בקצה */
 .sh-r2 .stock-name { flex: 0 1 auto; min-width: 0; max-width: none; contain: none; margin-top: 2px; } /* רוחב טבעי — מתכווץ (…) רק כשהבועה צריכה מקום; לא נמתח (שם באנגלית היה נדחף לקצה השני) */
 .sh-r2 .stock-ext { flex: none; margin-inline-start: auto; max-width: 100%; }
 .sh-r2 .ext-sess.closed { align-self: auto; }
@@ -2945,3 +2943,41 @@ html[dir="rtl"] .ack-card { background: radial-gradient(130% 100% at 0% 0%, var(
 .ack-src .ack-fine { font-size: 12px; }
 .ack-close { margin-top: 10px; }
 @media (prefers-reduced-motion: reduce) { .ack-hero.ack-in .ack-card, .ack-hero.ack-in .ack-card::after { animation: none; } .ack-card { transition: none; } }
+
+/* ===== 25/11/2026 (בקשת המשתמש): מחיר לבדיקה בכרטיס המניה — אחד לאחד כמו בניתוח (analysis.css, "מחיר לבדיקה"):
+   המחיר בכתום, "במקום $X" במקום השינוי היומי, נקודה כתומה קטנה ליד כל נתון שנגזר ממנו, ושורה אחת "מה שונה" עם "החזר" ===== */
+:root { --px-ed: #C25E00; --px-ed-fill: #FF9500; --px-ed-c: rgba(255, 149, 0, .13); }
+[data-theme="dark"] { --px-ed: #FFAA33; --px-ed-fill: #FF9F0A; --px-ed-c: rgba(255, 159, 10, .16); }
+.px-dep { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--px-ed-fill); margin-inline-end: 5px; vertical-align: .2em; flex: none; }
+.lg-sym.px-ovr { color: var(--px-ed); }
+.px-edrow { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding-block: 10px; padding-inline: 12px 10px; border-radius: var(--radius-sm, 12px); background: var(--px-ed-c); }
+.px-edrow-ic { flex: none; width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--px-ed-fill); color: #fff; }
+.px-edrow-ic svg { width: 15px; height: 15px; }
+.px-edrow-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: start; }
+.px-edrow-t b { font-size: 15px; font-weight: 700; color: var(--on-surface); }
+.px-edrow-t span { font-size: 12.5px; line-height: 1.35; color: var(--on-surface-var); }
+.px-edrow-b { flex: none; border: 0; border-radius: var(--pill); padding: 7px 16px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; background: var(--px-ed-fill); color: #fff; }
+.ov-px.hidden { display: none; }
+.px-sheet .px-sheet-ex { margin: 0 0 14px; font-size: 14px; line-height: 1.45; color: var(--on-surface-var); text-align: start; }
+.px-f { display: flex; align-items: center; gap: 10px; }
+.px-box { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; direction: ltr; padding: 6px 12px; border-radius: var(--radius-sm, 12px); background: color-mix(in srgb, var(--on-surface) 7%, transparent); }
+.px-cur { font-size: 22px; font-weight: 700; color: var(--on-surface-var); }
+.px-in { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--on-surface); font: inherit; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; outline: none; padding: 4px 0; }
+.px-sheet .form-err { margin: 8px 0 0; }
+.px-sheet .px-real { display: block; margin: 14px auto 0; }
+/* תגית "ידני" מתחת ללוגו של IBKR (מניה משני מקורות) — עמודה אחת צמודה לסימבול */
+.sh-r1 .src-stack { flex: none; display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; align-self: flex-start; margin-top: 1px; margin-inline-end: auto; }
+.sh-r1 .src-stack .src-tag, .sh-r1 .src-stack .src-tags { margin: 0; align-self: flex-start; }
+@media (max-width: 319px) { .sh-r1 .src-stack { display: none; } }
+.stock-price.px-ovr { color: var(--px-ed); }
+.day-chg.px-was { color: var(--px-ed); }
+.gb-pct.px-dep-b::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--px-ed-fill); margin-inline-end: 4px; vertical-align: .2em; }
+/* העיפרון צמוד למחיר (בקשת המשתמש): עיגול 28px כמו .an-pxed בניתוח, ואזור לחיצה 44px סביבו (::after) — קטן לעין, קל לאצבע.
+   ברשימה הוא מוצג רק בכרטיס פתוח, או כשהמחיר כבר שונה (כדי שיראו שזה מחיר לבדיקה) */
+.sh-r1 .px-pen { position: relative; flex: none; align-self: center; width: 28px; height: 28px; margin-inline-end: -1px; border-radius: 50%; display: none; align-items: center; justify-content: center;
+  color: var(--on-surface); background: color-mix(in srgb, var(--on-surface) 8%, transparent); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.stock.open .sh-r1 .px-pen, .sh-r1 .px-pen.on { display: inline-flex; }
+.sh-r1 .px-pen svg { width: 14px; height: 14px; }
+.sh-r1 .px-pen::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; }
+.sh-r1 .px-pen.on { background: var(--px-ed-fill); color: #fff; }
+.sh-r1 .px-pen:active { transform: scale(.92); }

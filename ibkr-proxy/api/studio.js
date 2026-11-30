@@ -6,7 +6,7 @@
      test → עבודת "בדיקת חיבור" + הפעלת ה־Routine (פעם בדקה לכל היותר). בלי חיבור ל־Claude: conn_missing (not_connected = Drive)
      drive → גישה זמנית ל־Drive (שעה) להעלאה מהטלפון
      gdConfig (בלי התחברות) · gdConnect · gdStatus · gdToken · gdDisconnect → חיבור Drive של הסטודיו (v357: לקוח OAuth נפרד, studioDrive/{uid})
-     create { spec } · file { job, which: a|v, id, folder } · start { job } · jobs · job { job } · cancel { job } · remove { job }
+     create { spec } · file { job, which: a|v, id, folder } · start { job } · jobs · job { job } · cancel { job } · remove { job } · qctl { job, a: hold|run|top, all }
      resume { job } → v361: הפעלה חוזרת של עבודה שנכשלה / בוטלה / נתקעה — העובד ממשיך מנקודת השמירה האחרונה
      rules { rl } → v367: החוקים שלך (תקציב, מצב מקסימלי, אישור לפני צריבה) · halt { on } → מתג החירום: עוצר את כל הסוכנים
        (מבטל את מפתחות העבודות הפעילות, והמגדל עוצר את הסשן בבדיקה הבאה) ומשהה הפעלות עד "להחזיר"
@@ -140,7 +140,8 @@ async function patchIf(deps, col, id, obj, updateTime) {
 }
 /* שאילתה עם שוויונות בלבד (אינדקסים אוטומטיים) — בלי מיון בשרת; ממיינים כאן */
 async function query(deps, col, eq, limit) {
-  const f = Object.entries(eq || {}).map(([k, v]) => ({ fieldFilter: { field: { fieldPath: k }, op: 'EQUAL', value: { stringValue: String(v) } } }));
+  const f = Object.entries(eq || {}).map(([k, v]) => (v === null ? { unaryFilter: { field: { fieldPath: k }, op: 'IS_NULL' } }   // 21/11/2026: null — עבודה שחונה בתור החיסכון
+    : { fieldFilter: { field: { fieldPath: k }, op: 'EQUAL', value: { stringValue: String(v) } } }));
   const sq = { from: [{ collectionId: col }], limit: limit || 50 };
   if (f.length === 1) sq.where = f[0]; else if (f.length > 1) sq.where = { compositeFilter: { op: 'AND', filters: f } };
   const r = await fsCall(deps, 'POST', ':runQuery', { structuredQuery: sq });
@@ -1688,7 +1689,7 @@ async function queueApi(deps, uid, job, now) {
     if (!r.ok) return r;
     rx = r.patch;
   }
-  await patchJob(deps, job.id, Object.assign({ state: 'queued', eng: 'api', sid: '', pk: 0, vw: 0, kh: '', kx: 0, fired: now, fires: (job.fires || 0) + 1,
+  await patchJob(deps, job.id, Object.assign({ state: 'queued', eng: 'api', sid: job.qu && job.qh ? null : '', pk: 0, vw: 0, kh: '', kx: 0, fired: now, fires: (job.fires || 0) + 1,
     err: '', ed: '', warn: '', use: null, tw: null, sess: null, updated: now }, rx));
   return { ok: true };
 }
@@ -2022,12 +2023,14 @@ async function server(req, res, body, deps) {
     // 20/10/2026: הסוכן עלה (boot) — עבודה שהשרת הזה לקח ועוד "רצה" נקטעה בהפעלה מחדש. עד היום רק הסוכן דיווח עליה
     // (report_lost), אבל מצב העבודה שלו ב־/state (tmpfs) נמחק בהפעלה מחדש — והעבודה "רצה" שעתיים בלי שאף אחד עובד עליה
     if (body.boot === true) await lostOnBoot(deps, p.sid, now).catch(() => {});
-    else if (hb.nj === 0 && orphanDue(p.sid, now)) await lostOnBoot(deps, p.sid, now, true).catch(() => {});   // 26/10: פעם ב־ORPHAN_MS, לא בכל poll   // שרת פנוי — עבודה "רצה" אצלו = יתומה
+    else if ((hb.nj === 0 || Array.isArray(hb.js)) && orphanDue(p.sid, now)) await lostOnBoot(deps, p.sid, now, true, hb.js).catch(() => {});   // 21/11/2026: גם כשהשרת עסוק — לפי js   // 26/10: פעם ב־ORPHAN_MS, לא בכל poll   // שרת פנוי — עבודה "רצה" אצלו = יתומה
     if (body.boot === true) await smokeAfterUpdate(deps, srv, p.sid, hb.v, now).catch(() => {});   // פריט 13: עבודת בדיקה אחרי עדכון
     // poll: העבודה הוותיקה ביותר שמחכה לשרת
     // 1/11/2026: עבודת הבדיקה שאחרי עדכון (sm) — אחרי כל עבודה של משתמש (היא "רצה כשיש מקום"; לפני כן תפסה את השרת
     // והסרטון האמיתי חיכה "בתור לשרת" עד שהזיכרון התפנה)
-    const qd = (await query(deps, 'studioJobs', { state: 'queued', eng: 'api', sid: '' }, 30)).sort((a, b) => (a.sm === 1) - (b.sm === 1) || ((a.spec || {}).vi === 1) - ((b.spec || {}).vi === 1) || (a.fired || 0) - (b.fired || 0));   // 9/11/2026: ניתוח — אחרי התרגום (התרגום קודם)
+    const br0 = Array.isArray(body.br) && body.br.length > 0, bq0 = !!body.bq && typeof body.bq === 'object' && !Array.isArray(body.bq);
+    const bwq = br0 || (bq0 && (Object.keys(body.bq).length > 0 || bwDue(p.sid, now))) ? (await query(deps, 'studioJobs', { state: 'queued', eng: 'api', sid: null }, 30).catch(() => [])).filter((j) => j.bw && !j.qh) : [];   // 21/11/2026: החונות בחצי מחיר — רק כשצריך
+    const qd = (await query(deps, 'studioJobs', { state: 'queued', eng: 'api', sid: '' }, 30)).concat(bwq).sort((a, b) => (a.sm === 1) - (b.sm === 1) || ((a.spec || {}).vi === 1) - ((b.spec || {}).vi === 1) || S.quKey(a) - S.quKey(b));   // 19/11/2026: quKey — "לראש התור" (qo), אחרת fired   // 9/11/2026: ניתוח — אחרי התרגום (התרגום קודם)
     // 21/10/2026: השרת כבר מריץ עבודה ושואל אם יש עוד — רק עבודה שהשיא הצפוי שלה נכנס בזיכרון שנשאר לו (fit).
     // לפי הסדר: אם הוותיקה לא נכנסת, לא מקדימים לה עבודה קטנה (אחרת עבודה ארוכה מחכה לנצח מאחורי קצרות)
     const fit = S.normFit(body.fit);
@@ -2038,12 +2041,23 @@ async function server(req, res, body, deps) {
     // אבדו (למשל ניקוי בעדכון העובד). משחררים אותה ללקיחה: העובד ממשיך מנקודת השמירה ושולח אותן מחדש לתור, בחצי מחיר
     const bqOn = !!body.bq && typeof body.bq === 'object' && !Array.isArray(body.bq);
     const lost = bqOn ? qd.filter((j) => S.bwLost(j, p.sid, bq, br, now)).map((j) => j.id) : [];
+    // 21/11/2026 (בקשת המשתמש): עבודת חצי מחיר שהתשובות שלה חזרו (או שהתור שלה אבד) — לפני כל עבודה רגילה, כדי לנצל את
+    // החלון של תור החיסכון ולסיים אותה מיד. sort יציב: בתוך כל קבוצה — הסדר הקודם (qo/fired)
+    qd.sort((a, b) => S.btBack(b, br, lost) - S.btBack(a, br, lost));
     for (const job of qd) {
       const v = bq[job.id];
       // עבודה שהתשובות שלה חזרו (br) — לא כותבים: הכתיבה משנה את updateTime, ו־patchIf של הלקיחה למטה היה נכשל
       if (!v || !job.bw || job.pk || br.includes(job.id) || (job.bq && job.bq.s === v.s && job.bq.t === v.t)) continue;
       await patchDoc(deps, 'studioJobs', job.id, { bq: v }).catch(() => null);
     }
+    // 19/11/2026: תור עבודות — כמה מכל תור כבר רצות. נקרא רק כשעבודה מתור מגיעה ללקיחה, פעם אחת לתור בפנייה
+    const quN = new Map();
+    const quFull = async (job) => {
+      const q = job.qu;
+      if (!q || !S.WL_RE.test(String(q))) return false;
+      if (!quN.has(q)) quN.set(q, S.quBusy(await query(deps, 'studioJobs', { qu: q }, 100).catch(() => []), q, now));
+      return quN.get(q) >= S.QU_PAR;
+    };
     for (const job of qd) {
       if (!apiJob(job) || S.effState(job, now).state !== 'queued') continue;
       if (ptJob(job)) continue;   // 25/10/2026: הטלפון לוקח אותה בעצמו (phClaim)
@@ -2051,6 +2065,8 @@ async function server(req, res, body, deps) {
       if (job.kind === 'lb' && hb.lb !== 1) continue;   // 16/11/2026: עבודת־העזר של המאגר — רק לעובד שמכיר אותה (עובד ישן היה מסמן worker_unknown_kind)   // 9/11/2026: ניתוח — רק לעובד שמכיר אותו (hb.vi); עובד ישן היה מריץ אותו כתרגום, עם Claude
       if (job.bw && !br.includes(job.id) && !lost.includes(job.id)) continue;   // 01/11/2026 (I3): מחכה לתור החיסכון — רק כשהסוכן אמר שהתשובות חזרו (או שהתור שלה אבד)
       if (job.vw && !((job.spec && job.spec.ph === 1 ? job.fph : job.fv) || {}).id) continue;   // 15/10/2026: מחכה לסרטון — לא תופסים שרת עד שהוא נרשם (24/10: בתרגום בטלפון — לקובץ המדידות)
+      if (job.qu && job.qh) continue;   // 19/11/2026: מושהית (בדרך כלל לא מגיעה לכאן — sid: null)
+      if (!S.btBack(job, br, lost) && await quFull(job)) continue;   // 21/11/2026: חצי מחיר שחזר — לא מחכה ל־QU_PAR של התור (רק הסיום נשאר)   // 19/11/2026: התור כבר מריץ QU_PAR — מחכה, ולא חוסם עבודות של אחרים ולא עבודות רגילות (continue, לא break)
       if (fit && (S.peakNeed(job, fit) > fit.mb || S.perfBlock(job, fit))) {   // 5/11/2026: וגם הקבלה החזויה (perfBlock)
         // 17/11/2026: למה היא מחכה — נכתב רק כשהשתנה (patchIf לא יבוא אחריו בפנייה הזו: יוצאים מהלולאה)
         const qw = S.qwOf(job, fit);
@@ -2068,7 +2084,7 @@ async function server(req, res, body, deps) {
       const key = S.newKey();
       // 21/10/2026: לצפי — הליבות של השרת וכמה עבודות כבר רצות עליו (חולקות את המעבד)
       const fx = Object.assign(hb.cpu > 0 ? { hc: Math.round(hb.cpu) } : {}, { cc: Math.max(0, Math.round(hb.nj || 0)) });
-      const got = await patchIf(deps, 'studioJobs', job.id, Object.assign({ sid: p.sid, pk: now, vw: 0, bw: 0, qw: null, capc: Math.round(cap * 100), kh: S.keyHash(key), kx: now + S.KEY_TTL, updated: now }, fx, lost.includes(job.id) ? { bl: (Number(job.bl) || 0) + 1 } : {}), job._ut);
+      const got = await patchIf(deps, 'studioJobs', job.id, Object.assign({ sid: p.sid, pk: now, vw: 0, bw: 0, qw: null, capc: Math.round(cap * 100), kh: S.keyHash(key), kx: now + S.KEY_TTL, updated: now }, fx, S.bwAcc(job, now), lost.includes(job.id) ? { bl: (Number(job.bl) || 0) + 1 } : {}), job._ut);
       if (!got) continue;
       await patchDoc(deps, 'studioServers', p.sid, Object.assign(seen, { job: job.id }));
       const dur = job.spec && job.spec.dur > 0 ? Math.round(job.spec.dur) : 0;
@@ -2107,6 +2123,14 @@ async function smokeAfterUpdate(deps, srv, sid, v, now) {
 const ORPHAN_MS = 3 * 60 * 1000;
 /* 26/10/2026: שאילתת היתומות של שרת פנוי — לכל היותר פעם ב־ORPHAN_MS לשרת (עד היום בכל poll, כל 20 שניות) */
 const orphanAt = new Map();
+/* 21/11/2026: בדיקת "תור שאבד" (bwLost) כשהסוכן מדווח תור ריק — פעם ב־BWQ_MS לשרת, לא בכל poll (מכסת הקריאות) */
+const bwqAt = new Map(), BWQ_MS = 5 * 60e3;
+function bwDue(sid, now) {
+  if (now - (bwqAt.get(sid) || 0) < BWQ_MS) return false;
+  bwqAt.set(sid, now);
+  if (bwqAt.size > 200) bwqAt.clear();
+  return true;
+}
 function orphanDue(sid, now) {
   const t = orphanAt.get(sid) || 0;
   if (now >= t && now - t < ORPHAN_MS) return false;
@@ -2114,11 +2138,12 @@ function orphanDue(sid, now) {
   if (orphanAt.size > 200) orphanAt.clear();
   return true;
 }
-async function lostOnBoot(deps, sid, now, idle) {
+async function lostOnBoot(deps, sid, now, idle, js) {
   let n = 0;
   for (const job of await query(deps, 'studioJobs', { sid, state: 'running' }, 20)) {
     if (!apiJob(job) || S.effState(job, now).state !== 'running') continue;
     if (idle && !(now - (+job.pk || +job.claimed || now) > ORPHAN_MS)) continue;   // נלקחה ממש עכשיו — עוד לא נרשמה במשבצת
+    if (idle && Array.isArray(js) && js.includes(job.id)) continue;   // 21/11/2026: באמת אצלו במשבצת — לא יתומה
     const up = S.applyReport(job, { fail: true, err: 'worker_lost', msg: idle ? 'השרת לא עבד על העבודה' : 'השרת הופעל מחדש באמצע העבודה' }, now);
     up.kh = ''; up.kx = 0;
     if (job.kind === 'tr' && (job.ar || 0) < S.AUTO_RESUME_MAX) up.rw = now + S.recoverWait(job, now);
@@ -2603,6 +2628,13 @@ async function phoneOp(req, res, body, deps) {
         await patchJob(deps, id, { vcp: { p: 1, at: now } });
         return res.status(200).json({ ok: true, now });
       }
+      // 20/11/2026 (yd): הסרטון ירד בטלפון — הגודל האמיתי נקבע בהעלאה הראשונה שלו (כל עוד לא נרשם סרטון), בגבולות של כל העלאה
+      if (op === 'phUp' && job.spec.yd === 1 && !(job.fv && job.fv.id) && Number(body.size) !== job.spec.size) {
+        const sz = Math.floor(Number(body.size));
+        if (!(sz > 0 && sz <= S.MAX_SIZE && sz === Number(body.size))) return res.status(400).json({ ok: false, error: 'too_big' });
+        job.spec = Object.assign({}, job.spec, { size: sz });
+        await patchJob(deps, id, { spec: job.spec });
+      }
       if (op === 'phUp' && Number(body.size) !== job.spec.size) return res.status(400).json({ ok: false, error: 'file_size' });
       const [code, out] = await r2Files(deps, { phUp: 'up', phParts: 'parts', phDone: 'done' }[op], body, job.uid, job.folder, 'phone');
       return res.status(code).json(Object.assign({ now }, out));
@@ -2652,6 +2684,11 @@ async function phoneOp(req, res, body, deps) {
     // phStart: פעם אחת, אחרי שהקול נרשם — אותן בדיקות של התחלה מהדף (תחזוקה ודגלים, מתג החירום והחוקים, תקלה רחבה)
     if (e.state !== 'new') return res.status(200).json({ ok: true, state: e.state, now });   // כבר התחילה — לא שוב
     if (nu ? !job.fa && !job.fv : job.spec && job.spec.pw === 1 ? !(job.fpw && job.fph) : !job.fa) return res.status(409).json({ ok: false, error: 'no_files' });   // nu: קול שאי אפשר להעתיק — מתחילים מהסרטון   // שלב 2: המילים והמדידות לפני ההתחלה
+    // 20/11/2026 (yd): האורך של מה שירד בטלפון — פעם אחת, לפני הבדיקות (התקציב והחוקים לפי האורך האמיתי)
+    if (job.spec.yd === 1 && !(job.spec.dur > 0) && Number(body.dur) > 0) {
+      job.spec = Object.assign({}, job.spec, { dur: Math.max(1, Math.min(24 * 3600, Math.round(Number(body.dur)))) });
+      await patchJob(deps, id, { spec: job.spec });
+    }
     const sbs = await sysBlock(deps, job, now, false, false);
     if (sbs) return res.status(409).json(Object.assign({ ok: false }, sbs));
     const stop = await ruleBlock(deps, job.uid, job, { ov: body.ov === true });   // ov — מה שאישרת בדף לפני המסירה לאפליקציה
@@ -3090,7 +3127,9 @@ async function worker(req, res, body, deps) {
     if (body.park === true && body.bw === true) {
       // 01/11/2026 (I3): הבקשות של העבודה בתור החיסכון — חוזרת לתור עד שהסוכן מדווח שהתשובות חזרו (poll ‏br), והשרת פנוי
       if (!S.bwParkable(job)) return res.status(409).json({ ok: false, error: 'park_bad' });
-      Object.assign(up, { state: 'queued', sid: '', pk: 0, kh: '', kx: 0, bw: job.spec.bt === 1 ? now : 0, bq: null, bs: job.sid || '' });   // bq: הסבב הקודם לא נגרר · bs: השרת שהחנה — הבקשות אצלו (bwLost)
+      // 21/11/2026 (בקשת המשתמש): חונה בחצי מחיר — sid: null (כמו מושהית), כך שהיא לא תופסת מקום בתקרה של שאילתת הלקיחה
+      // ועבודות רגילות רצות כרגיל. היא נקראת בשאילתה נפרדת רק כשהסוכן מדווח שהתשובות חזרו / על התור (bwDue)
+      Object.assign(up, { state: 'queued', sid: job.spec.bt === 1 ? null : '', pk: 0, kh: '', kx: 0, bw: job.spec.bt === 1 ? now : 0, bq: null, bs: job.sid || '' });   // bq: הסבב הקודם לא נגרר · bs: השרת שהחנה — הבקשות אצלו (bwLost)
       delete up.ended; delete up.err;
       parked = true;
     } else if (body.park === true) {
@@ -4152,6 +4191,7 @@ async function handler(req, res, deps = {}) {
       if (all.filter((j) => S.ACTIVE.includes(S.effState(j, now).state)).length >= S.maxActive(isAdmin(user))) return res.status(409).json({ ok: false, error: 'too_many' });
       for (const old of all.filter((j) => S.FINAL.includes(S.effState(j, now).state)).slice(S.MAX_STORED - 1)) { await learnSave(deps, old, now); await delDoc(deps, 'studioJobs', old.id); }
       const job = { id: S.newJobId(), uid, kind: 'tr', state: 'new', created: now, updated: now, spec };
+      if (spec.qu && spec.eng === 'api') job.qu = spec.qu;   // 19/11/2026: תור עבודות — שדה עליון, לשאילתה בלקיחה (spec נשמר כ־JSON)
       if (apiJob(job) && R2.config().ok) job.folder = SR.folderFor(job.id);   // ת4: עבודה במצב שרת — הקבצים ב־R2 (Routine נשאר ב־Drive)
       await patchJob(deps, job.id, job);
       // 25/10/2026: עבודה מקישור מתחילה כבר כאן — בלי לחכות שהטלפון יישאר פתוח עד op:'start' (באייפון Safari מקפיא את הדף
@@ -4341,7 +4381,7 @@ async function handler(req, res, deps = {}) {
       // 4/11/2026 (המשתמש: "לא לחצתי להמשיך עכשיו"): מתי ומאיפה יצאה מהתור — בלי זה אי אפשר לדעת מה הוציא אותה.
       // s: 'job' = הכפתור בדף העבודה (studio.js שולח src), 'x' = כל קורא אחר. מוצג בפרטי העבודה
       const btx = { t: now, s: body.src === 'job' ? 'job' : 'x' };
-      const upd = Object.assign({ spec, btx, updated: now }, job.bw && !job.pk ? { bw: 0 } : {});
+      const upd = Object.assign({ spec, btx, updated: now }, job.bw && !job.pk ? Object.assign({ bw: 0, sid: job.qh ? null : '' }, S.bwAcc(job, now)) : {});   // 21/11/2026: חזרה לשאילתת הלקיחה הרגילה (אלא אם מושהית) · bwt — הזמן שחנתה
       await patchJob(deps, job.id, upd);
       Object.assign(job, upd);
       return res.status(200).json({ ok: true, job: view(job) });
@@ -4698,6 +4738,26 @@ async function handler(req, res, deps = {}) {
       // לא נכנסה אליה עד השמירה הבאה, שלפעמים לא הגיעה
       if (S.FINAL.includes(st)) await learnSave(deps, Object.assign({}, job, { utl: tl }), now);
       return res.status(200).json({ ok: true });
+    }
+    if (op === 'qctl') {
+      // 19/11/2026 (בקשת המשתמש): ניהול תור העבודות מהלחיצה הארוכה — hold (השהיה), run (המשך), top (לראש התור).
+      // all — כל התור (hold/run). רק מה שעוד לא נלקח לשרת: מה שרץ ממשיך עד הסוף, בלי לפגוע בתהליך
+      const a = body.a;
+      if (!job.qu || !['hold', 'run', 'top'].includes(a) || (body.all === true && a === 'top')) return res.status(400).json({ ok: false, error: 'bad_params' });
+      if (limited('qc|' + uid, 60)) return res.status(429).json({ ok: false, error: 'rate_limited' });
+      const mine = (await listJobs(deps, uid)).filter((j) => j.qu === job.qu);
+      const tg = (body.all === true ? mine : mine.filter((j) => j.id === job.id)).filter((j) => S.quWaiting(j, now));
+      if (!tg.length && body.all !== true) return res.status(409).json({ ok: false, error: 'state' });
+      const top = S.quTop(mine, now);
+      let n = 0;
+      for (const j of tg) {
+        const pt = S.quPatch(j, a, now, top);
+        if (!pt) continue;
+        await patchJob(deps, j.id, Object.assign(pt, { updated: now }));
+        Object.assign(j, pt); n++;
+        if (j.id === job.id) Object.assign(job, pt);
+      }
+      return res.status(200).json({ ok: true, n, job: view(job), jobs: tg.map(view) });
     }
     if (op === 'cancel') {
       await closeJobOps(deps, uid, job.id, now);

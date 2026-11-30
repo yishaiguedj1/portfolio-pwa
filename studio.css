@@ -177,6 +177,28 @@ a.st-row { color: inherit; text-decoration: none; -webkit-tap-highlight-color: t
 .st-plus svg { width: 26px; height: 26px; stroke-width: 2.6; }
 .st-newcard .st-l b { font-size: 17px; }
 .st-newcard .st-l small { font-size: 13.5px; }
+/* 21/11/2026 (בקשת המשתמש): כרטיס תור במנהל העבודות — השם, האחוז של כל התור, מונים, ומה רץ עכשיו עם האחוז המדויק. חצי מחיר — בכתום */
+.st-qcard { box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; width: calc(100% - 32px); margin: 0 16px 12px; padding: 16px; border-radius: var(--radius); background: var(--st-card); box-shadow: var(--shadow-sm); text-align: start; color: inherit; font: inherit; }
+.st-qcard:not(.hero):active { transform: scale(.985); }
+.st-qcard.hero { margin-top: 4px; }
+.st-qc-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.st-qc-h b { flex: 1; min-width: 0; font-size: 17px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-qc-pct { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.st-qc-bar.st-pbar { margin-top: 0; height: 6px; }
+.st-qcard.bt .st-pbar { --cmt-c: #FF9F0A; }
+.st-qc-st { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-qc-st span { padding: 3px 10px; border-radius: var(--pill); background: var(--st-fill); color: var(--on-surface-var); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.st-qc-st span.ok { background: var(--st-ok-c); color: var(--st-ok-ink); }
+.st-qc-st span.run { background: rgba(10, 132, 255, .14); color: #0A63C9; }
+[data-theme="dark"] .st-qc-st span.run { background: rgba(10, 132, 255, .22); color: #64B5FF; }
+.st-qc-st span.amber { background: var(--st-amber-c); color: var(--st-amber); }
+.st-qc-st span.bad { background: var(--st-red-c); color: var(--loss); }
+.st-qc-act { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: .5px solid var(--separator); }
+.st-qc-j { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; row-gap: 4px; }
+.st-qc-jt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 600; }
+.st-qc-jp { font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.st-qc-jb.st-pbar { grid-column: 1 / -1; margin-top: 0; }
+.st-qc-j small, .st-qc-more { grid-column: 1 / -1; color: var(--on-surface-var); font-size: 12.5px; }
 .st-empty { margin: 40px 32px 0; display: grid; justify-items: center; gap: 6px; text-align: center; color: var(--on-surface-var); }
 .st-empty-ic { width: 64px; height: 64px; margin-bottom: 6px; border-radius: 20px; display: grid; place-items: center; background: var(--st-fill); }
 .st-empty-ic svg { width: 32px; height: 32px; }
@@ -280,8 +302,18 @@ a.st-row { color: inherit; text-decoration: none; -webkit-tap-highlight-color: t
 .st-row.st-pickrow + .st-row.st-ric::before { inset-inline-start: 58px; }
 /* 25/10/2026: כפתור ההתחלה דבוק לתחתית המסך (הגלילה ממשיכה מתחתיו), עם הערה קצרה */
 .st-foot { position: sticky; bottom: 0; z-index: 4; margin-top: 22px; padding: 12px 0 calc(8px + env(safe-area-inset-bottom));
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 0%, transparent), var(--bg) 22px); }
+  background: none; }
+/* 20/11/2026 (בקשת המשתמש — "נקי, בעיצוב הזכוכית"): בלי קופסה מאחורי הכפתורים — הם צפים על רקע הדף. התוכן שנגלל מתחתם
+   מטושטש ונמוג בהדרגה עד קצה המסך (מקצה לקצה, בלי מלבן ובלי קו) */
+.st-foot::before { content: ''; position: absolute; z-index: -1; inset: -18px calc(50% - 50vw) 0; pointer-events: none;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 34px); mask-image: linear-gradient(to bottom, transparent, #000 34px); }
 .st-foot-n { margin: 8px 24px 0; text-align: center; color: var(--on-surface-var); font-size: 12.5px; line-height: 1.45; }
+.st-foot > .st-btn + .st-btn { margin-top: 10px; }   /* 20/11/2026: "להוסיף לתור" מתחת לכפתור הראשי */
+/* 20/11/2026 (בקשת המשתמש — "רווח מתחתיו"): התחתית דבוקה לקצה המסך — בדף עם תחתית בלי הריפוד התחתון של st-root
+   (מרווח שלילי לא עוזר: sticky לא יוצא מהקופסה של הדף), והריפוד עובר לתחתית עצמה */
+html:not(.st-dock) .st-root:has(.st-foot) { padding-bottom: 0; }
+html:not(.st-dock) .st-foot { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
 
 /* מראה הכתוביות — דוגמה על "סצנה" כהה */
 .st-styles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));   /* 26/10/2026: בלי קריוקי */ gap: 8px; margin: 0 16px; }
@@ -551,6 +583,12 @@ html.studio-open .dlg-veil { z-index: 1003; }
 .st-qa-b.neg i { background: var(--st-red-c); color: var(--loss); }
 .st-qa-b span { max-width: 100%; overflow-wrap: anywhere; line-height: 1.25; }
 .st-qa-b:active i { transform: scale(.94); }
+/* 21/11/2026: פקדי התור — מתחת לכרטיס המצב, שלושה כפתורים עגולים בגוון רך של הפעולה */
+.st-qa.st-qa-q { margin: 2px 16px 6px; justify-content: center; gap: 28px; }
+.st-qa-q .st-qa-b { flex: 0 0 72px; font-size: 12.5px; font-weight: 500; }
+.st-qa-q .st-qa-b.amb i { background: var(--st-amber-c); color: var(--st-amber); }
+.st-qa-q .st-qa-b.blu i { background: rgba(10, 132, 255, .14); color: #0A63C9; }
+[data-theme="dark"] .st-qa-q .st-qa-b.blu i { background: rgba(10, 132, 255, .22); color: #64B5FF; }
 /* רשומת התראה */
 .st-band { margin: 6px 16px 0; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--st-card); border-inline-start: 4px solid var(--k, var(--primary)); display: grid; gap: 2px; }
 .st-band > small { font-size: 12.5px; color: var(--on-surface-var); } .st-band > b { font-size: 20px; font-weight: 800; letter-spacing: -.2px; }
@@ -1022,6 +1060,8 @@ button.st-fnd:active { background: var(--st-fill); }
 .st-lk-in .st-in { flex: 1; min-width: 0; background: transparent; font-size: 16px; text-align: start; }
 .st-lk-in .st-in:placeholder-shown { direction: rtl; }
 [dir="ltr"] .st-lk-in .st-in:placeholder-shown { direction: ltr; }
+/* 20/11/2026: רשימת קישורים לתור */
+.st-in.st-ql { display: block; margin: 0 16px; width: calc(100% - 32px); min-height: 180px; resize: vertical; background: var(--st-card); font-size: 15px; line-height: 1.5; text-align: start; font-family: inherit; }
 .st-lk-paste { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 14px; border-radius: var(--pill);
   background: var(--primary-container); color: var(--on-primary-container); font-size: 15px; font-weight: 700; }
 .st-lk-paste svg { width: 17px; height: 17px; }
@@ -1524,3 +1564,16 @@ html.st-dock .toast { bottom: calc(var(--dock-pad, var(--dock-h, 120px)) + 12px 
 .st-lib-fixs { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--on-surface-var); }
 .st-lib-fix a.st-btn { display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
 .st-lib-fix a.st-btn svg { width: 18px; height: 18px; flex: none; }
+/* 20/11/2026: חלון "להתחיל" של תור העבודות — כל עבודה וסך הכל */
+.st-qgo{max-height:46vh;overflow:auto;margin:0 0 12px;text-align:start}
+.st-qgo-r{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--separator)}
+.st-qgo-r b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--on-surface)}
+.st-qgo-r span,.st-qgo-t span{font-size:.88em;color:var(--on-surface-var)}
+.st-qgo-t{display:flex;flex-direction:column;gap:3px;padding-top:10px;color:var(--on-surface)}
+.st-qgo-t .st-qgo-over{color:var(--loss)}
+/* 23/11/2026: שלד הספרייה בפתיחה הראשונה (בלי תמונת מצב) — באותן מידות של הכרטיס, בלי קפיצה כשהרשת מגיעה */
+.st-lsk .st-lp { animation: st-lsk 1.4s ease-in-out infinite; }
+.st-lsk-t, .st-lsk-m { display: block; margin-top: 8px; block-size: 12px; inline-size: 85%; border-radius: var(--radius-xs); background: var(--gl-fill); }
+.st-lsk-m { margin-top: 6px; inline-size: 45%; block-size: 10px; }
+@keyframes st-lsk { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .st-lsk .st-lp { animation: none; } }
