@@ -9,13 +9,16 @@
 'use strict';
 const SECPR = require('./secpr');
 
-const SV = 6;          // גרסת המסווג — שינוי בכללים = מספר חדש, וההודעות נקראות מחדש (2: המשפט כולו בעדות במילים, 19/11/2026;
+const SV = 7;          // גרסת המסווג — שינוי בכללים = מספר חדש, וההודעות נקראות מחדש (2: המשפט כולו בעדות במילים, 19/11/2026;
                        // 3: שיעור המס ה־non-GAAP שהחברה מצהירה ‏(tr), הסכום בשורת התגמול בגישור ‏(sa) וסוף הרבעון ‏(qe), גל 1 של שיטת באפט;
                        //    וגם B-025 ו־B-026 ‏(SKIP_PRE), ‏B-027 (מדדי מנהלות השקעות ב־TGT) ו־tb — המס המותאם כולל את הטבת המס;
                        // 4: ‏B-034 עד B-036 — הטבת מס עודפת, "certain"/"portion of"/רכישה ‏(SKIP_PRE, ‏SKIP_REL), סכום חלקי ‏(pp), ‏"net loss" ב־TGT;
                        // 5: ‏B-037/B-038 — שורת גורם שינוי, מדד של התגמול עצמו, וחלק השילוב בטבלה ‏(PARTT);
                        // 6: גל 2 — שורות ארגון מחדש ורכישות ‏(rx), שורות תגמול נוספות ‏(so), הרווח המותאם למניה ‏(ae), ‏AFFO למניה ‏(af),
-                       //    השפעת רווחי ההשקעות למניה ‏(ig), היחידות ‏(u) וסדר השנים ‏(yo); ‏AFFO ב־TGT)
+                       //    השפעת רווחי ההשקעות למניה ‏(ig), היחידות ‏(u) וסדר השנים ‏(yo); ‏AFFO ב־TGT;
+                       // 7: בדיקת העומק r8 — ‏B-055 (ae: "gaap and non-gaap … $x and $y, respectively", "over adjusted eps of" אשתקד,
+                       //    "excluding these items" — HSIC), ‏B-056 (af: שנתי/מתחילת השנה, basic), ‏B-057 ("non-cash compensation" בגישור),
+                       //    ‏B-059 (na — האם יש בהודעה רווח מותאם בכלל))
 const MAX = 12;        // הודעות אחרונות — 12 רבעונים: "חוזר" = 3 מתוך 8, והממוצע על 12 (גל 2, ‏§13.6 במחקר; עד גל 1 — 6)
 const DAYS = 1100;
 
@@ -24,7 +27,8 @@ const text = (h) => String(h).slice(0, 2e6).replace(/<br\s*\/?>/gi, ' ').replace
   .replace(/&#\d+;|&#x[0-9a-f]+;|&\w+;/gi, ' ').replace(/\s+/g, ' ').toLowerCase();
 
 // שורת התגמול. "excess" / "settlement of" / "incremental" — פריט מס או חד־פעמי (CAT, ‏WMT), לא התגמול השוטף
-const SBC = /(?:stock|share|equity)[- ]?based(?: and deferred)? compensation|stock compensation|share-based payments?|equity compensation/g;
+// B-057: ‏SBA Communications — "non-cash compensation" בגישור ל־AFFO. בתזרים (inCf) היא לא נספרת, כמו כל שם אחר
+const SBC = /(?:stock|share|equity)[- ]?based(?: and deferred)? compensation|stock compensation|share-based payments?|equity compensation|non-cash compensation/g;
 // "acquisition-related cash and share-based compensation costs" (Cardinal) — שורת רכישות, לא התגמול השוטף (§13.11: מטופל כחד־פעמי
 // שחוזר, לא כאן); עד גרסה 3 נספרה כעדות, ו־Cardinal סומנה "מוציאה" אף שהרווח המותאם שלה כולל את התגמול הרגיל (B-025 בבדיקת
 // העומק, docs/buffett-pe-audit.md: על 3,239 הודעות רק Cardinal מתהפכת). בלי "costs," — אצל Intel זו רשימה של פריטים נפרדים.
@@ -257,23 +261,41 @@ const AE = /(?:diluted )?(?:non-gaap|adjusted|core)(?: \((?:non-gaap|adjusted)\)
 // מנהלות השקעות: המדד שעליו הרחוב בנוי, למניה מותאמת ("ani per adjusted share $ 1.41" — KKR; ‏"distributable earnings per adjusted share" —
 // Blue Owl). לא "fee-related earnings" (מדד ביניים)
 const AE2 = /(?:\bani\b|\bde\b|distributable earnings|adjusted net income|(?:after-tax )?realized income|\bri\b)(?: attributable to [a-z.,' ]{1,40}?)? per (?:adjusted |diluted )?(?:class a )?(?:common )?share(?: of class a common stock)?(?:\s*\(\d\))*\s*(?:of|was|were|totaled|(?:increased|decreased|grew|rose|declined|fell) (?:\d+(?:\.\d+)?% )?to)\s*\$\s?(\(?)\s?(\d{1,3}\.\d{2})\)?(?!\s*(?:to|-|–)\s*\$?\d)/g;
+// B-059: האם יש בהודעה רווח מותאם כלשהו (non-gaap / adjusted / core / ani / de / ffo). בלי — הרחוב של הרבעון = GAAP, לא Yahoo
+const NA = /non-gaap|non gaap|adjusted (?:diluted )?(?:net )?(?:income|earnings|eps)|core (?:net )?(?:income|earnings|eps)|\bani\b|distributable earnings|\baffo\b|\bffo\b/;
 const AF = [
   /(?:\baffo\b|adjusted funds from operations)(?:\s*\(\s*affo\s*\))?(?: attributable to [a-z.,'/ ]{1,60}?)?(?:\s*\(\d\))*(?: per (?:diluted )?(?:common )?share(?: and unit)?(?:,? ?-? ?diluted)?| per diluted share)(?:\s*\(\d\))*\s*(?:(?:of|was|:)\s*|(?:increased|decreased|grew|rose|declined|fell) (?:\d+(?:\.\d+)?% )?to\s*)?\$\s?(\(?)\s?(\d{1,3}\.\d{2})\)?(?!\s*(?:to|-|–)\s*\$?\d)(?!\d|\s*(?:million|billion))/g,
   /(?:\baffo\b|adjusted funds from operations)(?:\s*\(\s*affo\s*\))?\s*(?:increased|decreased|grew|rose|declined|fell|was)(?: [\d.]+%)?(?: to)?\s*\$\s?(\(?)\s?(\d{1,3}\.\d{2})\)? per (?:diluted )?(?:common )?share/g];
 const NOGUIDE = /guidance|outlook|\brange\b|expect|forecast|at least|full[- ]year|fiscal (?:year )?20\d\d|for (?:the )?(?:year|fy)|20\d\d (?:outlook|guidance)/;
-function modeOf(t, res) {
+/* B-055/B-056 (בדיקת העומק r8): כל הופעה — חלון לפני (bk, ‏70 תווים) ואחרי. "gaap and non-gaap diluted eps of $0.80 and $0.87, respectively"
+   (ANET, ‏EBAY, ‏BDX — "grew to $1.72 and $3.96", ‏ON — "gaap diluted earnings per share and non-gaap … $0.45 and $0.64") — המספר השני.
+   "increased 9% over adjusted eps of $3.03 for the fourth quarter of fiscal 2025" (ACN) — של אשתקד, לא נספר. "excluding these items,
+   non-gaap diluted eps was $1.37" (HSIC — בלי רווח השערוך) — קודם לכל השאר */
+const PAIR_B = /\bgaap\b[a-z -]{0,45}\band\s+$/, PAIR_A = /^\s*and \$\s?(\(?)\s?(\d{1,3}\.\d{2})\)?/, PRIOR_B = /(?:\bover|compared (?:to|with)|versus|\bvs\.?|\bfrom)\s+$/;
+const EXCL_B = /excluding (?:these|those|the|such|this) (?:items?|gains?|amounts?)[a-z ,]{0,20}$/;
+// ‏AFFO: שנתי, מתחילת השנה או basic — לא הרבעון (INVH ‏"fy 2025 … affo per share increased 1.8% to $1.63", ‏EQIX ‏"basic affo per share")
+const AF_SKIP = /\bfy\b|full[- ]year|year ended|twelve months|for the year|\bytd\b|year[- ]to[- ]date|\bbasic\s+$/;
+function modeOf(t, res, af) {
   const cnt = new Map();
+  let pri = null;
   for (const re of res) {
     re.lastIndex = 0;
     let m;
     while ((m = re.exec(t))) {
       // תחזית — רק בתוך המשפט ("…to $8.10. adjusted eps (2) $ 2.09" — המשפט הקודם לא נספר)
-      const bk = t.slice(Math.max(0, m.index - 70), m.index), dot = bk.lastIndexOf('. ');
-      if (NOGUIDE.test(bk.slice(dot + 1) + m[0])) continue;
-      const v = (m[1] ? -1 : 1) * +m[2];
+      const bk = t.slice(Math.max(0, m.index - 70), m.index), dot = bk.lastIndexOf('. '), sen = bk.slice(dot + 1);
+      if (NOGUIDE.test(sen + m[0])) continue;
+      if (af ? AF_SKIP.test(sen) || /\bbasic\b/.test(m[0]) : PRIOR_B.test(bk)) continue;
+      let v = (m[1] ? -1 : 1) * +m[2];
+      if (!af) {
+        const pa = PAIR_A.exec(t.slice(m.index + m[0].length, m.index + m[0].length + 30));
+        if (PAIR_B.test(bk) && pa) v = (pa[1] ? -1 : 1) * +pa[2];
+        if (pri == null && EXCL_B.test(bk.slice(-60).replace(/[, ]+$/, ''))) pri = v;
+      }
       cnt.set(v, (cnt.get(v) || 0) + 1);
     }
   }
+  if (pri != null) return pri;
   let best = null, bn = 0;
   for (const [v, n] of cnt) if (n > bn) { best = v; bn = n; }
   return best;
@@ -326,7 +348,7 @@ function classify(raw, filed) {
   if (p1) { sa = [+p1[1].replace(/,/g, '') * (p1[2] === 'billion' ? 1e9 : 1e6)]; nt = 0; } else if (pt) { sa = pt; nt = 0; }
   const ex = !nowNeg && (full || !!pm);
   const ra = raRows(t), so = ex && saAt >= 0 && !pm ? soRows(t, saAt) : null;
-  return { rx: ra ? ra.rx : null, u: ra ? ra.u : 0, yo: ra ? ra.yo : 0, so, ae: modeOf(t, [AE, AE2]), af: modeOf(t, AF), ig: invGain(t),
+  return { rx: ra ? ra.rx : null, u: ra ? ra.u : 0, yo: ra ? ra.yo : 0, so, ae: modeOf(t, [AE, AE2]), af: modeOf(t, AF, true), ig: invGain(t), na: NA.test(t) ? 1 : 0,
     ex, fut: ex && !futNeg, er, n: t.length, h: (nowNeg ? 'N' : futNeg ? 'F' : '') + hits.join('').slice(0, 40), tr: taxRate(t), pp: pm ? 1 : 0, tb: ex && TB.test(t) ? 1 : 0, ns: ex ? nShares(t) : null, sa: ex ? sa : null, nt: ex && sa != null ? nt : 0, qe: qEnd(t, filed), k: hits.length };
 }
 
@@ -352,7 +374,7 @@ async function readOne(cik, k, getText) {
     try { t += ' ' + text(await getText(base + nm)); } catch (e) { if (!/http_404/.test(String(e && e.message))) return null; }
   }
   const c = classify(t, k.filed);
-  return { filed: k.filed, er: c.er, ex: c.ex, fut: c.fut, n: c.n, h: c.h, tr: c.tr, pp: c.pp, tb: c.tb, ns: c.ns, sa: c.sa, nt: c.nt, qe: c.qe, k: c.k, rx: c.rx, u: c.u, yo: c.yo, so: c.so, ae: c.ae, af: c.af, ig: c.ig, sv: SV };
+  return { filed: k.filed, er: c.er, ex: c.ex, fut: c.fut, n: c.n, h: c.h, tr: c.tr, pp: c.pp, tb: c.tb, ns: c.ns, sa: c.sa, nt: c.nt, qe: c.qe, k: c.k, rx: c.rx, u: c.u, yo: c.yo, so: c.so, ae: c.ae, af: c.af, ig: c.ig, na: c.na, sv: SV };
 }
 
 /* לתשובה: [[תאריך הגשה, ex, fut, אורך, tr, sa, nt, qe, k — כמה אזכורים של התגמול, tb, ns, pp, rx, u, yo, so, ae, af, ig (גל 2, r[12..20])], …] — רק הודעות תוצאות, מהישנה לחדשה. כמה הודעות לאותו רבעון (הודעה מקדימה,
@@ -360,6 +382,6 @@ async function readOne(cik, k, getText) {
    כדי שהחלפת גרסה לא תשאיר את כל החברות בלי מדיניות לכמה שעות (בלי tr ו־sa — null) */
 const forClient = (sx) => Object.values(sx || {}).filter((r) => r && r.er && r.sv > 0).sort((a, b) => (a.filed < b.filed ? -1 : 1))
   .map((r) => [r.filed, r.ex ? 1 : 0, r.fut ? 1 : 0, r.n || 0, r.tr > 0 ? r.tr : null, Array.isArray(r.sa) && r.sa.length ? r.sa : null, r.nt ? 1 : 0, r.qe || null, r.k || 0, r.tb ? 1 : 0, r.ns > 0 ? r.ns : null, r.pp ? 1 : 0,
-    r.rx || null, r.u || 0, r.yo || 0, r.so || null, r.ae != null ? r.ae : null, r.af != null ? r.af : null, r.ig != null ? r.ig : null]);
+    r.rx || null, r.u || 0, r.yo || 0, r.so || null, r.ae != null ? r.ae : null, r.af != null ? r.af : null, r.ig != null ? r.ig : null, r.na != null ? r.na : null]);
 
 module.exports = { classify, pick, readOne, forClient, text, SV, MAX };
