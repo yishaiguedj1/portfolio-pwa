@@ -73,6 +73,28 @@ r = C('fre per adjusted share $ 1.15 $ 1.42 ani per adjusted share $ 1.41 $ 1.78
 ok(r.ae == null, 'רווח מותאם רק מטקסט רץ — בטבלה העמודה והתקופה לא ודאיות (BX, APO, EMR)');
 r = C('adjusted funds from operations ( affo ) increased 3.7% to $1.12 per share. normalized ffo per share $ 1.10 $ 1.09 affo per share $ 1.12 $ 1.08. raising our 2026 affo per share guidance to $4.45-$4.46');
 ok(r.af === 1.12 && r.ae == null, 'AFFO למניה (Realty Income) — לא התחזית');
+/* בדיקת העומק r8 (30/11/2026) — B-055 עד B-057, ‏B-059: הנוסחים מההודעות עצמן */
+r = C('gaap and non-gaap diluted earnings per share of $0.80 and $0.87, respectively, compared to gaap and non-gaap diluted earnings per share of $0.64 and $0.66 in the first quarter of 2025.');
+ok(r.ae === 0.87, 'B-055: "gaap and non-gaap … $x and $y, respectively" — המספר השני (ANET), לא של אשתקד');
+r = C('q4 gaap and adjusted diluted eps grew to $1.72 and $3.96, respectively fy25 revenue of $21.8 billion');
+ok(r.ae === 3.96, 'B-055: "gaap and adjusted diluted eps grew to $x and $y" (BDX)');
+r = C('fourth quarter gaap diluted earnings per share and non-gaap diluted earnings per share of $0.45 and $0.64, respectively 2025 cash from operations');
+ok(r.ae === 0.64, 'B-055: "gaap diluted earnings per share and non-gaap … of $x and $y" (ON)');
+r = C('gaap diluted eps increased 9% over adjusted eps of $3.03 for the fourth quarter of fiscal 2025, which excludes a charge.');
+ok(r.ae == null, 'B-055: "over adjusted eps of" — הרווח המותאם של אשתקד לא נספר (ACN)');
+r = C('adjusted eps of $1.08, excluding the regulatory settlement charge. adjusted eps of $1.08 compared to $0.90.');
+ok(r.ae === 1.08, 'B-055: המותאם של הרבעון נשאר (BAC)');
+r = C('non-gaap diluted eps of $1.56, up 13.0% versus prior year. the remeasurement gain is included in our gaap and non- gaap results. excluding these items, non-gaap diluted eps was $1.37 compared with $1.15 in the prior-year period.');
+ok(r.ae === 1.37, 'B-055: "excluding these items" — בלי רווח השערוך (HSIC)');
+r = C('affo per share for q4 2025 remained generally flat at $0.41. fy 2025 core ffo per share increased 1.7% to $1.91, and affo per share increased 1.8% to $1.63, primarily due to noi. core ffo per share - diluted $ 0.48 $ 0.47 affo per share - diluted $ 0.41 $ 0.41');
+ok(r.af === 0.41, 'B-056: ‏AFFO שנתי ("fy 2025 … to $1.63") לא נספר — של הרבעון (INVH)');
+r = C('basic affo per share of $11.84. diluted affo per share of $11.78. diluted affo per share of $11.78');
+ok(r.af === 11.78, 'B-056: ‏diluted ולא basic (EQIX)');
+r = C('net income $ 240 adjustments: real estate depreciation 70 non-cash compensation 17,965 0.17 19,323 0.18 non-real estate related depreciation 2 affo $ 343 affo per share $ 3.19');
+ok(r.ex && r.sa && r.sa[0] === 17965, 'B-057: ‏"non-cash compensation" בגישור ל־AFFO — מוציא, עם הסכום (SBAC)');
+r = C('net cash provided by operating activities net income 240 adjustments to reconcile net income to net cash: depreciation 70 non-cash compensation 18 changes in working capital');
+ok(!r.ex, 'B-057: ‏"non-cash compensation" רק בתזרים — לא מוציא');
+ok(C('net income was $1.20 per diluted share.').na === 0 && C('adjusted diluted eps of $1.30.').na === 1 && C('affo per share of $1.12').na === 1, 'B-059: ‏na — האם יש בהודעה רווח מותאם');
 r = C('affo attributable to amt common stockholders per share $ 2.87 3.2 %');
 ok(r.af === 2.87, 'AFFO למניה אחרי "attributable to" (AMT)');
 r = C('for q3 2026, the net effect of the loss on equity securities of $8.7 billion decreased the provision for income tax, net income, and diluted net income per common share by $1.9 billion, $6.7 billion, and $0.55, respectively.');
@@ -91,7 +113,7 @@ ok(pk.length === 2 && pk[0].acc === '0000001-26-000009' && pk[1].filed === '2026
 const fc = X.forClient({ a: { filed: '2026-10-28', er: true, ex: true, fut: false, n: 900, sv: X.SV }, b: { filed: '2026-07-22', er: true, ex: false, fut: false, n: 800, sv: X.SV },
   c: { filed: '2026-09-01', er: false, ex: false, fut: false, sv: X.SV }, d: { filed: '2026-04-22', er: true, ex: true, fut: true, sv: X.SV - 1 },
   e: { filed: '2026-01-28', er: true, ex: true, fut: true, n: 950, tr: 0.21, sa: [633, 492], nt: 0, qe: '2025-12-31', tb: 1, ns: 1.6e9, pp: 1, sv: X.SV } });
-ok(JSON.stringify(fc) === JSON.stringify([['2026-01-28', 1, 1, 950, 0.21, [633, 492], 0, '2025-12-31', 0, 1, 1.6e9, 1, null, 0, 0, null, null, null, null], ['2026-04-22', 1, 1, 0, null, null, 0, null, 0, 0, null, 0, null, 0, 0, null, null, null, null], ['2026-07-22', 0, 0, 800, null, null, 0, null, 0, 0, null, 0, null, 0, 0, null, null, null, null], ['2026-10-28', 1, 0, 900, null, null, 0, null, 0, 0, null, 0, null, 0, 0, null, null, null, null]]),
+ok(JSON.stringify(fc) === JSON.stringify([['2026-01-28', 1, 1, 950, 0.21, [633, 492], 0, '2025-12-31', 0, 1, 1.6e9, 1, null, 0, 0, null, null, null, null, null], ['2026-04-22', 1, 1, 0, null, null, 0, null, 0, 0, null, 0, null, 0, 0, null, null, null, null, null], ['2026-07-22', 0, 0, 800, null, null, 0, null, 0, 0, null, 0, null, 0, 0, null, null, null, null, null], ['2026-10-28', 1, 0, 900, null, null, 0, null, 0, 0, null, 0, null, 0, 0, null, null, null, null, null]]),
   'forClient — רק הודעות תוצאות, מהישנה לחדשה; גרסת מסווג קודמת נשלחת עד הקריאה מחדש (בלי שיעור מס, סכום ורבעון); מגרסה 3 — גם הם');
 // סוף הרבעון שההודעה מדווחת עליו: המאוחר שלפני ההגשה — לא השנה הקודמת (APA), לא רבעון התחזית (CRM)
 ok(X.classify('year ended december 31, 2025 results … three months ended september 30, 2026 net income', '2026-11-04').qe === '2026-09-30', 'סוף הרבעון — התאריך המאוחר שלפני ההגשה, לא "year ended" הקודם (APA)');
@@ -252,6 +274,17 @@ ok(!X.classify(EMR.replace('(dollars in millions, unaudited)', '')).ex, 'בלי 
   ok(b && near(b.st, gaap + 4) && near(b.g, gaap) && near(b.t, 0.2), 'רחוב, GAAP ושיעור המס — מ־4 הרבעונים האחרונים');
   ok(near(b.ded, sbcAt) && near(b.eps, gaap + 4 - sbcAt) && b.pol === 'ex', 'ההודעות מאשרות שהתגמול הוצא — יורד כולו, אחרי מס');
   ok(near(A.bpeOf(co), 400 / b.eps), 'מכפיל באפט = מחיר ÷ רווח לפי באפט');
+  /* B-058/B-059 (בדיקת העומק r8) */
+  const relN = (e, ex, five, u, na) => { const r = [...rel(e, ex), ...Array(16).fill(null)]; r[5] = five; r[13] = u; r[19] = na; return r; };
+  const noX = { A: { ...A0, sbc: fy.map(() => null) }, Q: { ...Q, sbc: Q.sbc.map(() => null) } };
+  b = A.bufCalc(mk({ hist: hist(1), ...noX, sbcX: last4.map((i) => relN(q[i], 1, [Q.sbc[i] / 1e6, Q.sbc[i - 4] / 1e6], 1e6, 1)) }));
+  ok(b && near(b.ded, sbcAt, 1e-6) && b.asrc === 'pr', 'B-058 — בלי תג XBRL והמדיניות "מוציא": הסכום מהשורה בגישור (העמודה הראשונה, ביחידות הטבלה)');
+  b = A.bufCalc(mk({ hist: hist(1), ...noX, sbcX: last4.map((i) => relN(q[i], 1, [Q.sbc[i] / 1e6], null, 1)) }));
+  ok(b && near(b.ded, sbcAt, 1e-6), 'B-058 — בלי יחידות בטבלה: סדר הגודל שבו התגמול 0.1%–30% מההכנסות');
+  b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i) => relN(q[i], 0, null, null, 0)) }));
+  ok(b && near(b.st, gaap) && b.nG === 4 && near(b.gY, gaap + 4), 'B-059 — בלי רווח מותאם בהודעה (na=0): הרחוב = GAAP, ו־Yahoo רק לסימון');
+  b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i) => relN(q[i], 1, null, null, 1)) }));
+  ok(b && near(b.st, gaap + 4) && b.nG === 0, 'B-059 — יש רווח מותאם בהודעה (na=1): הרחוב נשאר');
   /* גל 4 — מכפיל באפט נורמלי (כוח רווח נורמלי, ‏nepCalc): חציון שולי הרווח לפני מס × ההכנסות של 12 החודשים × (1 − τ) ÷ מניות */
   const revT = 161e9 * 0.75 + 161e9 / 4 * 1.1, nep = 0.25 * revT * 0.8 / 1e9;
   ok(b.f && near(b.f.m, 0.25) && b.f.yrs.length === 6 && near(b.f.rev, revT, 1) && near(b.f.t, 0.2) && near(b.f.eps, nep, 1e-6), 'כוח רווח נורמלי — חציון שולי הרווח לפני מס (6 שנים) × ההכנסות של 12 החודשים, אחרי מס בשיעור הרגיל, למניה');
@@ -463,7 +496,7 @@ ok(!X.classify(EMR.replace('(dollars in millions, unaudited)', '')).ex, 'בלי 
   ok(/w === 'young' \? T\('anNepYoung'/.test(src) && /T\('anNepNote'\)/.test(src), 'הגיליון הנורמלי — הסיבה כשאין מכפיל, וההערה על הנוסחה');
   const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
   const keys = ['anFBpe', 'anFBfpe', 'anCmpFwd', 'anHFpeAdj', 'anHBpe', 'anHBfpe', 'anXFpeAdj', 'anXBpe', 'anXBfpe', 'anXBufNone', 'anBStreet', 'anBStreetS', 'anBSbc', 'anBSbcS',
-    'anBEps', 'anBMultS', 'anNepM', 'anNepNow', 'anNepRev', 'anNepTax', 'anNepEps', 'anNepMultS', 'anNepNote', 'anNepTr', 'anNepYoung', 'anNepNeg', 'anNepReit', 'anBNeg', 'anBGaap', 'anBGaapS', 'anBPolEx', 'anBPolIn', 'anBPolMix', 'anBPolUnk', 'anBPolGaap', 'anBSbcSP', 'anBSbcSD', 'anBSbcSR', 'anBSbcSB', 'anBOth', 'anBPart', 'anFPebt', 'anHPebt', 'anHPebt0', 'anXPebt', 'anPtG', 'anPtGS', 'anPtIg', 'anPtIgS', 'anPtAm', 'anPtAmS',
+    'anBEps', 'anBMultS', 'anNepM', 'anNepNow', 'anNepRev', 'anNepTax', 'anNepEps', 'anNepMultS', 'anNepNote', 'anNepTr', 'anNepYoung', 'anNepNeg', 'anNepReit', 'anBNoAdj', 'anBNeg', 'anBGaap', 'anBGaapS', 'anBPolEx', 'anBPolIn', 'anBPolMix', 'anBPolUnk', 'anBPolGaap', 'anBSbcSP', 'anBSbcSD', 'anBSbcSR', 'anBSbcSB', 'anBOth', 'anBPart', 'anFPebt', 'anHPebt', 'anHPebt0', 'anXPebt', 'anPtG', 'anPtGS', 'anPtIg', 'anPtIgS', 'anPtAm', 'anPtAmS',
     'anPtRo', 'anPtRoS', 'anPtB', 'anPtES', 'anPtTx', 'anPtTxS', 'anPtBu', 'anBuHead', 'anYPre', 'anYAft', 'anYAftS', 'anYBond', 'anYBondIL', 'anYOver', 'anYUnder', 'anY10', 'anBuOk', 'anBuFlag', 'anBuNeg', 'anBuTax'];
   ok(keys.every((k) => (app.match(new RegExp('\\n  ' + k + ': ', 'g')) || []).length === 2), 'כל המחרוזות בעברית ובאנגלית');
   /* ---------- גל 3: דרך ב (מלמטה), ‏P/EBT, תשואת רווח מול האג"ח (docs/buffett-pe.md §2ג) ---------- */

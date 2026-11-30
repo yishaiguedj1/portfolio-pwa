@@ -327,6 +327,14 @@ function sbcAmt(co, i, rel, t) {
     // ci/m — העמודה וסדר הגודל של השורה, לשורות האחרות של אותה טבלה (גל 2: שורות תגמול נוספות, ארגון מחדש ורכישות)
     if (pick) return { v: pick.v, s: 'pr', oth: ref > 1.15 * pick.v, ci: all.indexOf(pick.c), m: pick.m, n: rel[5].length };
   }
+  /* B-058 (בדיקת העומק r8, ‏Digital Realty): המדיניות "מוציא" ואין שום תג תגמול ב־XBRL — הסכום מהשורה בגישור (בדרך כלל ל־AFFO).
+     העמודה — הראשונה (הרבעון הנוכחי; ‏r[14] ‏−1 — השנייה, כמו rowAt), וסדר הגודל — היחידות שבטבלה, ואחרת הראשון מבין מיליונים/אלפים/
+     יחידות שבו התגמול 0.1%–30% מההכנסות של הרבעון */
+  if (rel && rel[1] && Array.isArray(rel[5]) && !(ref > 0) && !(al > 0) && !(cf > 0) && !(ap > 0)) {
+    const ix = rel[14] === -1 && rel[5].length % 2 === 0 ? 1 : 0, v0 = rel[5][ix], rq = co.Q.rev ? co.Q.rev[i] : null;
+    const ms = rel[13] ? [rel[13]] : [1e6, 1e3, 1];
+    if (v0 > 0 && rq > 0) for (const m of ms) { const v = rel[6] ? v0 * m / (1 - t) : v0 * m; if (v / rq >= 0.001 && v / rq <= 0.3) return { v, s: 'pr', oth: false, ci: ix, m: rel[6] ? m / (1 - t) : m, n: rel[5].length }; }
+  }
   if (al > 0 && !(cf > 0 && al < 0.5 * cf)) return { v: al, s: 'al' };
   if (cf > 0) return { v: cf, s: 'cf' };
   if (ap > 0) return { v: ap, s: 'ap' };
@@ -461,6 +469,9 @@ function bufCalc(co) {
     // הרחוב = GAAP פחות ההשפעה. באפט: רווחי השקעות, ממומשים ולא ממומשים, אינם רווח העסק
     const ig = own && !reit ? rel[18] : null;
     if (ig != null && ig !== 0 && rep == null && Math.abs(st - gi) <= Math.abs(st - (gi - ig))) { st = gi - ig; rep = 'ig'; }
+    // B-059 (בדיקת העומק r8; החלטת המשתמש 30/11 — "מה שבאפט היה מעדיף"): בהודעה אין שום רווח מותאם (r[19] ‏na = 0) — המספר של ההנהלה הוא
+    // GAAP, ובאפט מתחיל מהדוח ולא ממספר של אנליסטים. ‏Yahoo (JKHY ‏+5.8%, ‏PGR, ‏SW) נשאר רק כסימן בגיליון
+    if (!reit && own && rep == null && rel.length > 19 && rel[19] === 0 && Math.abs(st - gi) > 0.005) { st = gi; rep = 'g'; }
     rows.push({ s: st, s0: reit ? null : hq.a, rep, g: gi, sb: amv * (1 - tau.t) / ns, pre: amv / ns, pol: rel ? (rel[1] ? 1 : 0) : null, t: tau.t, ts: tau.s, as: am.s, oth: !!am.oth && !(so > 0),
       so: so * (1 - tau.t) / ns, ra: w2.raAvg * (1 - tau.t) / ns, rx: own && Array.isArray(rel[12]), amz: amz > 0 ? amz * (1 - 0.21) / sh : 0, aeX: aeD && rep !== 'ae' });
   }
@@ -495,7 +506,8 @@ function bufCalc(co) {
   // rep — רבעונים שבהם הרחוב הוחלף (ae — המספר של ההנהלה, ig — בלי רווחי השקעות, af — ‏AFFO); raOne — ארגון מחדש/רכישות שלא חוזרים
   // (מוצגים בנפרד, לא מורדים — §6.5): 12 החודשים, אחרי מס, למניה
   const sh0 = Q.sh[L], raOne = !raOn && w2.raLast > 0 && rows.some((r) => r.rx) ? w2.raLast * (1 - last.t) / sh0 : 0;
-  const out = { st, g, gap: st - g, ded, eps: st - ded - ra, sbcAt, ra, raOne, so, nAe: rows.filter((r) => r.rep === 'ae').length, ig: rows.filter((r) => r.rep === 'ig').reduce((t, r) => t + (r.s0 - r.s), 0),
+  const out = { st, g, gap: st - g, ded, eps: st - ded - ra, sbcAt, ra, raOne, so, nAe: rows.filter((r) => r.rep === 'ae').length,
+    nG: rows.filter((r) => r.rep === 'g').length, gY: rows.filter((r) => r.rep === 'g').reduce((t, r) => t + r.s0, 0), ig: rows.filter((r) => r.rep === 'ig').reduce((t, r) => t + (r.s0 - r.s), 0),
     reit: !!reit, t: pre > 0 ? 1 - sbcAt / pre : last.t, ts: last.ts, asrc: last.as, oth: rows.some((r) => r.oth && r.pol === 1), pp: rows.some((r) => r.as === 'pp' && r.pol === 1),
     yGaap, pol: p1 && p0 ? 'mix' : p1 ? 'ex' : p0 ? 'in' : '?', f: null, tl: last.t, raOneP: raOne > 0 ? w2.raLast : 0 };
   out.f = nepCalc(co, out, c);
@@ -2322,6 +2334,7 @@ function bufSheet(key) {
     if (b.pp && b.ded > 0) bd.append(h('p', { class: 'an-ex' }, T('anBPart')));
     if (b.so > 0) bd.append(h('p', { class: 'an-ex' }, T('anBSo')));
     if (b.nAe > 0) bd.append(h('p', { class: 'an-ex' }, T('anBAe')));
+    if (b.nG > 0) bd.append(h('p', { class: 'an-ex' }, T('anBNoAdj', { n: b.nG })));
     if (b.ig) bd.append(h('p', { class: 'an-ex' }, T('anBIg', { v: strip(ps(b.ig)) })));
     if (b.raOne > 0) bd.append(h('p', { class: 'an-ex' }, T('anBRaOne', { v: strip(ps(b.raOne)) })));
     if (MED[key] && canEdM(co, key)) medForm(bd, key, rec);
