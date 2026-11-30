@@ -722,10 +722,34 @@ class Co:
                 return 'DER', 'מס: %s (אותה הגשה%s)' % (tag.replace('+', ' + '), how)
             return 'FACE', 'מודפס בדוח בשורה "%s" (%s, %s %s%s) — מחוץ לרשימה של הבודק' % (x[1], tag, x[2], fdate(x[3]), how)
 
+        # גל 11: תקופה שאחרי הכיסוי של FSDS (הקובץ הרבעוני של SEC מתפרסם רק אחרי סוף הרבעון) — אין מה להשוות, לא EXTRA
+        ds = [k[0] for k in self.pr.by]
+        if ds and ddate > max(ds) and not any(k[0] == ddate for k in self.pr.by):
+            return 'NEWF', 'התקופה אחרי ההגשה האחרונה ב־FSDS (%s) — עוד לא פורסמה' % max(ds)
         ok = lambda v: same(ours, v, u) or (u == 'money' and same(abs(ours), abs(v), u))
-        for tag, x in vals(ddate, qtrs).items():
+        V = vals(ddate, qtrs)
+        for tag, x in V.items():
             if ok(x[0]):
                 return verdict(tag, x, '')
+        # גל 11: סך התחייבויות שלא מודפס (ד, גל 2) — חשבון מהמאזן המודפס: סך המאזן פחות ההון (עם/בלי זכויות מיעוט), מאותה הגשה
+        if m == 'tl':
+            # לכל הגשה לחוד: הצגה מחדש מאוחרת של ההון בלבד (TGT/TYL ‏2015–2017, ‏PCAR ‏2020) לא מדפיסה שוב את סך המאזן
+            byf = {}
+            for r in self.pr.by.get((ddate, 0), []):
+                if r[3] in MET[m]['st'] and not r[4]:
+                    byf.setdefault(r[0], {})[r[6]] = (r[11], r[1], r[2])
+            for t in ('StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest', 'StockholdersEquity'):
+                for F in sorted(byf.values(), key=lambda F: max(x[2] for x in F.values()), reverse=True):
+                    L, q = F.get('LiabilitiesAndStockholdersEquity'), F.get(t)
+                    if L and q and ok(L[0] - q[0]):
+                        return 'TLD', 'סך התחייבויות לא מודפס: LiabilitiesAndStockholdersEquity − %s (%s %s)' % (t, L[1], fdate(L[2]))
+            # ההון הוצג מחדש רק בהגשה מאוחרת (PCAR ‏2021: ‏10-Q של 2022) — המוצר מציג את ההון האחרון ואת סך המאזן המקורי, וסך
+            # ההתחייבויות הוא ההפרש ביניהם; עקבי עם שני הערכים שעל המסך
+            L = V.get('LiabilitiesAndStockholdersEquity')
+            for t in ('StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest', 'StockholdersEquity'):
+                q = V.get(t)
+                if L and q and ok(L[0] - q[0]):
+                    return 'TLD', 'סך התחייבויות לא מודפס: LiabilitiesAndStockholdersEquity (%s) − %s (%s, הוצג מחדש)' % (fdate(L[3]), t, fdate(q[3]))
         if mode == 'q' and j is not None and MET[m]['kind'] == 'flow':
             pe = self.prev_q(j)
             if pe:

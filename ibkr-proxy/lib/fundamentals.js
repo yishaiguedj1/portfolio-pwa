@@ -445,6 +445,8 @@ function bsfIs(have, cur, ours, q) {
     const S = ours[k]; if ((!S || !S.size) && (q || k !== 'pretax')) continue;
     const f = (v) => (IS_ABS.has(k) ? Math.abs(v) : v);
     const same = (o, est) => [...est.keys()].some((e) => o.has(e)) && [...o].every(([e, v]) => !est.has(e) || near(f(v), est.get(e)));
+    // F44 (גל 11): התאמה צמודה — עיגול (1K) או 0.5%, בלי הרצפה של 0.5M
+    const tight = (o, est) => [...o].every(([e, v]) => !est.has(e) || Math.abs(f(v) - est.get(e)) <= Math.max(1e3, 5e-3 * Math.abs(est.get(e))));
     // שתי שורות זהות (אותו מספר פעמיים בדוח) — אחת
     const uniq = (c) => c.filter((o, i) => !c.slice(0, i).some((p) => p.size === o.size && [...o].every(([e, v]) => p.get(e) === v)));
     // "עוגן": שורה ששווה לסדרה שלנו בכל השנים שהיא מדפיסה ושיש לנו בהן ערך — לפחות שתיים
@@ -473,7 +475,9 @@ function bsfIs(have, cur, ours, q) {
         const fresh = (o) => [...o.keys()].some((e) => !est.has(e));
         const ut = u.filter((o) => t0.has(o.tag)), tr = uniq(Y[i].filter((o) => t0.has(o.tag)));
         if (ut.length === 1) { put(ut[0], i); continue; }
-        if (!tr.length && u.length === 1) { put(u[0], i); continue; }
+        // F44 (גל 11): מעבר לתגית אחרת — עמודה חופפת אחת היא הראיה היחידה, ולכן בהתאמה צמודה (עיגול, לא 0.5M). ב־Tyler
+        // "Other income, net" ‏(88K) נקלט כעוגן מול ריבית של 83K, והשרשור לקח את "הכנסות אחרות" כריבית עד 2015
+        if (!tr.length && u.length === 1 && tight(u[0], est)) { put(u[0], i); continue; }
         if (tr.length === 1 && !u.length && fresh(tr[0])) { put(tr[0], i); continue; }
         if (tr.length || u.length) continue;
       }
