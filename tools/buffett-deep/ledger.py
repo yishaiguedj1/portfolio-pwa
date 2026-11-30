@@ -235,6 +235,18 @@ def main():
                 add(sym, e, 'street', st, 'NOSRC', src='yahoo', cause='no-pr')   # לרבעון אין הודעה ב־SEC (AES — הפסיקה לפרסם ב־2.02)
             else:
                 add(sym, e, 'street', st, 'PEND' if st is not None else 'NULL', src='yahoo')
+            # הרחוב האפקטיבי כשהמערכת החליפה את Yahoo (גל 2 של סשן המחקר): af — ‏AFFO של ריט, ‏ae — המספר של ההנהלה, ‏ig — ‏GAAP בלי רווחי
+            # השקעות. מול המדד המותאם שהקוראים העתיקו מההודעה של הרבעון (eps_adj / eps_adj_alt). ‏ig — אין לקוראים שדה; נרשם לבדיקה ידנית
+            rep = r.get('rep')
+            if rep:
+                se = r.get('s')
+                cand = [(num(x['nums'].get(k)), spf(sym, ACCF.get(a))) for a, x in ow if x.get('nums') for k in ('eps_adj', 'eps_adj_alt')]
+                cand = [(v, f) for v, f in cand if v is not None]
+                if rep != 'ig' and cand:
+                    ok = any(same('street', se, v * f) for v, f in cand)
+                    add(sym, e, 'st_eff', se, 'V2' if ok else 'DIFF', pr=cand[0][0], src='rep:' + rep, **({} if ok else {'cause': 'rep:' + rep}))
+                else:
+                    add(sym, e, 'st_eff', se, 'PEND', src='rep:' + rep, cause='rep:' + rep)
             # GAAP, תגמול, מניות: המערכת מול החילוץ העצמאי (אותו תג) + frame + ההודעה
             for comp, key, xc in (('gaap', 'g', 'eps'), ('sbc', 'sbc', 'sbc'), ('sh', 'sh', 'sh')):
                 sv = r.get(key)
@@ -305,7 +317,7 @@ def main():
                 kw = {}
                 if v in ('DIFF', 'SPLIT') and b.get('yGaap'):
                     kw['cause'] = 'moot:yGaap'   # הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (AMT: ‏AFFO מוציא, הרחוב לא)
-                add(sym, e, 'pol', r.get('pol'), v, acc=oacc, how=pb.get('how') + ('' if oacc == acc else ':other'), readers=''.join('-' if x is None else '1' if x else '0' for x in rp), **kw)
+                add(sym, e, 'pol', r.get('pol'), v, acc=oacc, how=(pb.get('how') or 'none') + ('' if oacc == acc else ':other'), readers=''.join('-' if x is None else '1' if x else '0' for x in rp), **kw)
             elif cik in READ and not ow:
                 # אין הודעה לרבעון; המדיניות נגררת מהודעה קודמת — אין מקור לאמת. בלי תגמול — הניכוי 0 בכל מקרה
                 add(sym, e, 'pol', r.get('pol'), 'NOSRC', acc=acc, how=pb.get('how'), cause='no-pr' + (';moot:no-sbc' if r.get('sbc') is None else ''))

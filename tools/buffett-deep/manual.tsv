@@ -212,10 +212,188 @@ TDG	2025-12-27	pol	DIFF	B-050	"Non-cash stock and deferred compensation expense"
 TECH	2026-06-30	pol	DIFF	B-051	"Non-GAAP tax rate" (OTHER) בתוך הגישור לפני "adjusted net earnings"; "מה אם" bpe 41.88 במקום 37.31
 SHOP	2026-09-30	pol	DIFF	B-051	"Non-GAAP operating income adjustments" (OTHER) לפני "Non-GAAP net income"; "מה אם" bfpe 69.19 במקום 56.68
 TFC	2025-12-31	pol	V2	moot:yGaap	"accelerated recognition of TIH equity compensation" → מוציא; הקוראים: אין רווח מותאם; הרחוב = GAAP
-SBAC	2026-09-30	pol	V2	reit;moot:yGaap	AFFO מחזיר את התגמול; לגל 5
+SBAC	2026-09-30	pol	DIFF	B-057	AFFO מחזיר "Non-cash compensation | 17,279" → מוציא; המערכת 0 (הפסיקה הקודמת "reit;moot:yGaap" — לפני מעבר הבסיס ל־AFFO)
 UAL	2026-09-30	pol	DIFF	B-052	P על "profit sharing adjusted pre-tax earnings … excluding … share-based compensation program expense"; "מה אם" bpe 12.20 במקום 12.78
 UHS	2026-09-30	pol	V2	moot:yGaap	"Impact of ASU 2016-09 … stock compensation" → E; הרחוב = GAAP
 VICI	2026-09-30	pol	V2	reit;moot:yGaap	AFFO מחזיר את התגמול; לגל 5
 VTR	2026-09-30	pol	V2	reit	Normalized FFO מוציא את התגמול מ־1/2026 (chg=now); לגל 5
 XYZ	2026-09-30	pol	DIFF	B-053	"fully burdened by share-based compensation" + "restructuring share-based compensation" → מוציא; הרווח המותאם כולל את התגמול מ־2025; "מה אם" bpe 21.65 במקום 31.09
 WTW	2026-09-30	pol	DIFF	B-054	"share-based compensation and other transaction-related costs attributable to our Newfront acquisition" → מוציא; "מה אם" bpe 17.67 במקום 19.21
+# r8 (30/11/2026) — כל השורות הפתוחות אחרי הצילום המלא, ההודעות החדשות (19–25/11) והרחוב האפקטיבי (st_eff)
+ACN	2026-08-31	st_eff	DIFF	B-055	המספר של ההנהלה (r[16]) שגוי: GAAP מ־"GAAP and non-GAAP … $X and $Y, respectively" (ACN — הרווח המותאם של אשתקד)
+ADI	2026-10-31	street	V2	pr-manual	r8 (הודעה מ־19–25/11, אחרי הקוראים): הרחוב של Yahoo = הרווח המותאם בהודעה (קריאה ידנית)
+ADI	2026-10-31	pol	V2	pr-manual	r8, קריאה ידנית: התגמול רק בתזרים; ‏"accelerated stock-based compensation" בתוך Special charges = חלקי → לא מוציא
+ADSK	2026-10-31	street	V2	pr-manual	r8 (הודעה מ־19–25/11, אחרי הקוראים): הרחוב של Yahoo = הרווח המותאם בהודעה (קריאה ידנית)
+ADSK	2026-10-31	pol	V2	pr-manual	r8, קריאה ידנית: "Stock-based compensation expense | 0.89" בגישור למניה + "Autodesk excludes stock-based compensation" → מוציא
+ANET	2026-03-31	st_eff	DIFF	B-055	המספר של ההנהלה (r[16]) שגוי: GAAP מ־"GAAP and non-GAAP … $X and $Y, respectively" (ACN — הרווח המותאם של אשתקד)
+ANET	2026-06-30	st_eff	DIFF	B-055	המספר של ההנהלה (r[16]) שגוי: GAAP מ־"GAAP and non-GAAP … $X and $Y, respectively" (ACN — הרווח המותאם של אשתקד)
+APD	2026-03-31	sbc	V2	rounding;moot:pol0	עיגול (0.6–4%) בסכום קטן; המדיניות 0
+APD	2026-06-30	sbc	V2	rounding;moot:pol0	עיגול (0.6–4%) בסכום קטן; המדיניות 0
+BDX	2025-12-31	st_eff	DIFF	B-055	המספר של ההנהלה (r[16]) שגוי: GAAP מ־"GAAP and non-GAAP … $X and $Y, respectively" (ACN — הרווח המותאם של אשתקד)
+BDX	2026-03-31	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+BDX	2026-06-30	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+BDX	2026-09-30	st_eff	DIFF	B-055	המספר של ההנהלה (r[16]) שגוי: GAAP מ־"GAAP and non-GAAP … $X and $Y, respectively" (ACN — הרווח המותאם של אשתקד)
+BDX	2026-09-30	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+CMG	2025-12-31	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+CMG	2026-03-31	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+CMG	2026-06-30	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+CMG	2026-09-30	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+CPT	2025-12-31	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+CPT	2026-03-31	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+CPT	2026-06-30	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+CPT	2026-09-30	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+DASH	2025-12-31	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+DASH	2026-03-31	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+DASH	2026-06-30	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+DASH	2026-09-30	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+DLR	2025-12-31	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+DLR	2025-12-31	pol	V2	reit:af	הבסיס AFFO (B-028): "Non-cash stock-based compensation expense" בגישור ל־AFFO → מוציא; הקוראים שפטו לפי Core FFO. הסכום חסר — B-058
+DLR	2026-03-31	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+DLR	2026-03-31	pol	V2	reit:af	הבסיס AFFO (B-028): "Non-cash stock-based compensation expense" בגישור ל־AFFO → מוציא; הקוראים שפטו לפי Core FFO. הסכום חסר — B-058
+DLR	2026-06-30	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+DLR	2026-06-30	pol	V2	reit:af	הבסיס AFFO (B-028): "Non-cash stock-based compensation expense" בגישור ל־AFFO → מוציא; הקוראים שפטו לפי Core FFO. הסכום חסר — B-058
+DLR	2026-09-30	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+DLR	2026-09-30	pol	V2	reit:af	הבסיס AFFO (B-028): "Non-cash stock-based compensation expense" בגישור ל־AFFO → מוציא; הקוראים שפטו לפי Core FFO. הסכום חסר — B-058
+DLTR	2026-10-31	street	V2	pr-manual	r8 (הודעה מ־19–25/11, אחרי הקוראים): הרחוב של Yahoo = הרווח המותאם בהודעה (קריאה ידנית)
+DLTR	2026-10-31	pol	V2	pr-manual	r8, קריאה ידנית: התגמול רק בתזרים → לא מוציא
+EBAY	2025-12-31	st_eff	DIFF	B-055	המספר של ההנהלה (r[16]) שגוי: GAAP מ־"GAAP and non-GAAP … $X and $Y, respectively" (ACN — הרווח המותאם של אשתקד)
+EBAY	2026-03-31	st_eff	DIFF	B-055	המספר של ההנהלה (r[16]) שגוי: GAAP מ־"GAAP and non-GAAP … $X and $Y, respectively" (ACN — הרווח המותאם של אשתקד)
+EBAY	2026-06-30	st_eff	DIFF	B-055	המספר של ההנהלה (r[16]) שגוי: GAAP מ־"GAAP and non-GAAP … $X and $Y, respectively" (ACN — הרווח המותאם של אשתקד)
+EBAY	2026-09-30	st_eff	DIFF	B-055	המספר של ההנהלה (r[16]) שגוי: GAAP מ־"GAAP and non-GAAP … $X and $Y, respectively" (ACN — הרווח המותאם של אשתקד)
+ECHO	2025-12-31	street	NOSRC	no-pr	אין 8-K עם 2.02 ב־460 יום
+ECHO	2025-12-31	sh	NOSRC	no-pr	אין 8-K עם 2.02 ב־460 יום
+ECHO	2025-12-31	pol	NOSRC	no-pr	אין 8-K עם 2.02 ב־460 יום
+ECHO	2026-03-31	street	NOSRC	no-pr	אין 8-K עם 2.02 ב־460 יום
+ECHO	2026-03-31	pol	NOSRC	no-pr	אין 8-K עם 2.02 ב־460 יום
+ECHO	2026-06-30	street	NOSRC	no-pr	אין 8-K עם 2.02 ב־460 יום
+ECHO	2026-06-30	pol	NOSRC	no-pr	אין 8-K עם 2.02 ב־460 יום
+ECHO	2026-09-30	street	NOSRC	no-pr	אין 8-K עם 2.02 ב־460 יום
+ECHO	2026-09-30	pol	NOSRC	no-pr	אין 8-K עם 2.02 ב־460 יום
+EMR	2026-09-30	pol	V2	B-038:pp	#724 בייצור: חלק השילוב בלבד (pp, ‏4M ברבעון) — הניכוי 0.0055 ברבעון; הקוראים "חלקי" (00)
+EQIX	2026-06-30	st_eff	DIFF	B-056:basic	Basic AFFO במקום Diluted (11.84/11.78) — ‏0.3%, מתחת לסובלנות
+EQIX	2026-09-30	st_eff	DIFF	B-056:basic	Basic AFFO במקום Diluted (11.84/11.78) — ‏0.3%, מתחת לסובלנות
+GOOG	2025-12-31	st_eff	V2	ig	‏GAAP פחות רווחי ההשקעות = Yahoo של GOOG
+GOOG	2026-03-31	street	V2	ig	Yahoo של GOOG = ‏GAAP פחות רווחי ההשקעות של GOOGL (rep:ig) — שני מקורות
+GOOG	2026-06-30	street	V2	ig	Yahoo של GOOG = ‏GAAP פחות רווחי ההשקעות של GOOGL (rep:ig) — שני מקורות
+GOOG	2026-09-30	street	V2	ig	Yahoo של GOOG = ‏GAAP פחות רווחי ההשקעות של GOOGL (rep:ig) — שני מקורות
+GOOGL	2025-12-31	st_eff	V2	ig	‏GAAP פחות רווחי ההשקעות = Yahoo של GOOG
+GOOGL	2026-03-31	st_eff	V2	ig	‏GAAP פחות רווחי ההשקעות = Yahoo של GOOG
+GOOGL	2026-06-30	st_eff	V2	ig	‏GAAP פחות רווחי ההשקעות = Yahoo של GOOG
+GOOGL	2026-09-30	st_eff	V2	ig	‏GAAP פחות רווחי ההשקעות = Yahoo של GOOG
+HON	2026-06-30	street	V2	pr-contops	Yahoo = המספר השני בהודעה (HON ‏1.95 אחרי הפיצול; KMB ‏2.12 לכל החברה, כמו ה־GAAP)
+HSIC	2026-09-26	street	DEF	B-055:def	"non-GAAP diluted EPS of $1.56" כולל רווח שערוך חד־פעמי; ‏"Excluding these items … $1.37" = Yahoo; המערכת מחליפה ל־1.56 (rep:ae)
+HWM	2025-12-31	sbc	NOSRC	qfill	התגמול הרבעוני מ־Yahoo; ב־SEC רק שנתי (גל 1)
+HWM	2026-06-30	sbc	NOSRC	qfill	התגמול הרבעוני מ־Yahoo; ב־SEC רק שנתי (גל 1)
+HWM	2026-09-30	sbc	NOSRC	qfill	התגמול הרבעוני מ־Yahoo; ב־SEC רק שנתי (גל 1)
+IDXX	2025-12-31	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+IDXX	2026-03-31	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+IDXX	2026-06-30	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+IDXX	2026-09-30	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+INTU	2026-10-31	street	V2	pr-manual	r8 (הודעה מ־19–25/11, אחרי הקוראים): הרחוב של Yahoo = הרווח המותאם בהודעה (קריאה ידנית)
+INTU	2026-10-31	pol	V2	pr-manual	r8, קריאה ידנית: הגישור ל־2.91 בלי תגמול (המדיניות החדשה, ‏chg) → לא מוציא
+INVH	2025-12-31	street	V2	reit:af	ריט — הרחוב של Yahoo לא בשימוש (הבסיס AFFO, ‏st_eff)
+INVH	2025-12-31	st_eff	DIFF	B-056	AFFO של כל השנה (1.63) במקום הרבעון (0.41)
+INVH	2026-03-31	street	V2	reit:af	ריט — הרחוב של Yahoo לא בשימוש (הבסיס AFFO, ‏st_eff)
+INVH	2026-03-31	st_eff	V2	reit:af	"AFFO per share … $0.41" — זהה; הקוראים העתיקו Core FFO
+INVH	2026-06-30	street	V2	reit:af	ריט — הרחוב של Yahoo לא בשימוש (הבסיס AFFO, ‏st_eff)
+INVH	2026-06-30	st_eff	V2	reit:af	"AFFO per share … $0.44" — זהה; הקוראים העתיקו Core FFO
+INVH	2026-09-30	street	V2	reit:af	ריט — הרחוב של Yahoo לא בשימוש (הבסיס AFFO, ‏st_eff)
+INVH	2026-09-30	st_eff	V2	reit:af	"AFFO per share … $0.38" — זהה; הקוראים העתיקו Core FFO
+IR	2026-09-30	street	V2	pr-alt	"Adjusted … excluding IEEPA Tariff Refunds … $1.01" — מספר ההנהלה בלי ההחזר החד־פעמי
+IRM	2025-12-31	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+IRM	2026-03-31	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+IRM	2026-06-30	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+IRM	2026-09-30	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+J	2026-10-02	street	V2	pr-manual	r8 (הודעה מ־19–25/11, אחרי הקוראים): הרחוב של Yahoo = הרווח המותאם בהודעה (קריאה ידנית)
+J	2026-10-02	pol	V2	pr-manual	r8, קריאה ידנית: ההודעה החדשה (2.20) — התגמול לא בגישור; המערכת עוד על ההודעה הקודמת (near45), אותה מדיניות → לא מוציא
+JKHY	2025-12-31	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+JKHY	2026-03-31	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+JKHY	2026-06-30	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+JKHY	2026-09-30	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+KEY	2025-12-31	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+KMB	2026-06-30	street	V2	pr-contops	Yahoo = המספר השני בהודעה (HON ‏1.95 אחרי הפיצול; KMB ‏2.12 לכל החברה, כמו ה־GAAP)
+LYV	2025-12-31	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+LYV	2025-12-31	gaap	V2~	q4-est	רבעון 4 בקירוב — מתחת לסף המשמעות; המדיניות 0 / בלי ניכוי
+LYV	2025-12-31	sh	V2~	q4-est	רבעון 4 בקירוב — מתחת לסף המשמעות; המדיניות 0 / בלי ניכוי
+MAA	2025-12-31	street	V2	reit:af	ריט — הרחוב של Yahoo לא בשימוש (הבסיס AFFO, ‏st_eff)
+MAA	2025-12-31	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+MAA	2026-03-31	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+MAA	2026-06-30	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+MAA	2026-09-30	st_eff	V2	reit:af	ה־AFFO בהודעה זהה; הקוראים העתיקו FFO / Core FFO
+MCD	2026-03-31	sh	V2	src-scale:1e6	שגיאת קנה מידה ב־SEC (גל 1); המערכת = ההודעה
+MCD	2026-06-30	sh	V2	src-scale:1e6	שגיאת קנה מידה ב־SEC (גל 1); המערכת = ההודעה
+MCD	2026-09-30	sh	V2	src-scale:1e6	שגיאת קנה מידה ב־SEC (גל 1); המערכת = ההודעה
+MLM	2026-03-31	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+MLM	2026-06-30	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+MMM	2026-09-30	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+MNST	2025-12-31	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+MPWR	2025-12-31	sbc	DIFF	B-033	"Stock-based compensation and related expenses" בגישור (כולל מס שכר) מול SEC — DEF-002
+MPWR	2026-03-31	sbc	DIFF	B-033	"Stock-based compensation and related expenses" בגישור (כולל מס שכר) מול SEC — DEF-002
+MPWR	2026-06-30	sbc	DIFF	B-033	"Stock-based compensation and related expenses" בגישור (כולל מס שכר) מול SEC — DEF-002
+MU	2026-02-26	sbc	V2	pr-rec	המערכת = שורת הגישור בהודעה (297/341); SEC כולל רכיב נוסף (B-018)
+MU	2026-05-28	sbc	V2	pr-rec	המערכת = שורת הגישור בהודעה (297/341); SEC כולל רכיב נוסף (B-018)
+O	2025-12-31	street	V2	reit:af	ריט — הרחוב של Yahoo לא בשימוש (הבסיס AFFO, ‏st_eff)
+O	2026-03-31	street	V2	reit:af	ריט — הרחוב של Yahoo לא בשימוש (הבסיס AFFO, ‏st_eff)
+ON	2025-12-31	st_eff	DIFF	B-055	המספר של ההנהלה (r[16]) שגוי: GAAP מ־"GAAP and non-GAAP … $X and $Y, respectively" (ACN — הרווח המותאם של אשתקד)
+PANW	2026-04-30	sbc	DIFF	B-018	Q.sbc ‏684 מול SEC ‏643; הניכוי לפי "Share-based compensation-related charges | 517" בהודעה
+PGR	2025-12-31	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+PGR	2026-03-31	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+PGR	2026-06-30	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+PGR	2026-09-30	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+PNR	2025-12-31	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+PNR	2026-03-31	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+PNR	2026-06-30	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+PPG	2026-09-30	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+PRU	2026-06-30	street	V2	pr-manual	"$4.08 per Common share" — זהה
+PYPL	2025-12-31	sbc	DIFF	sys≠pr;moot:pol0	הסכום בהודעה שונה מ־SEC; המדיניות 0 — אין ניכוי
+RF	2025-12-31	sh	DIFF	B-029	q4Shares מול המדולל בהודעה (RF ‏915 מול 880 — המדיניות 0; ‏TYL ‏0.85% ו־VICI ‏1.2% ברבעון אחד — פחות מ־0.1% ברווח)
+SBAC	2025-12-31	pol	DIFF	B-057	AFFO מחזיר "Non-cash compensation | 17,965 | 0.17" → מוציא; המערכת 0
+SBAC	2026-03-31	pol	DIFF	B-057	AFFO מחזיר "Non-cash compensation | 17,965 | 0.17" → מוציא; המערכת 0
+SBAC	2026-06-30	pol	DIFF	B-057	AFFO מחזיר "Non-cash compensation | 17,965 | 0.17" → מוציא; המערכת 0
+SHOP	2026-03-31	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+SHOP	2026-06-30	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+SJM	2026-10-31	street	V2	pr-manual	r8 (הודעה מ־19–25/11, אחרי הקוראים): הרחוב של Yahoo = הרווח המותאם בהודעה (קריאה ידנית)
+SJM	2026-10-31	pol	V2	pr-manual	r8, קריאה ידנית: התגמול רק בתזרים → לא מוציא
+SPGI	2026-06-30	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+SPGI	2026-09-30	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+SW	2025-12-31	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+SW	2025-12-31	sh	V2~	q4-est	רבעון 4 בקירוב — מתחת לסף המשמעות; המדיניות 0 / בלי ניכוי
+SYF	2025-12-31	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+SYY	2026-06-27	sbc	V2	rounding;moot:pol0	עיגול (0.6–4%) בסכום קטן; המדיניות 0
+TDG	2026-03-28	pol	DIFF	B-050	כמו ‏12/2025: אותו נוסח בכל ההודעות
+TDG	2026-06-27	pol	DIFF	B-050	כמו ‏12/2025: אותו נוסח בכל ההודעות
+TDG	2026-09-30	pol	DIFF	B-050	כמו ‏12/2025: אותו נוסח בכל ההודעות
+TECH	2025-12-31	pol	DIFF	B-051	כמו ‏6/2026: אותו נוסח בגישור
+TECH	2026-03-31	pol	DIFF	B-051	כמו ‏6/2026: אותו נוסח בגישור
+TKO	2025-12-31	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+TPL	2026-03-31	sbc	DIFF	sys≠pr;moot:pol0	הסכום בהודעה שונה מ־SEC; המדיניות 0 — אין ניכוי
+TPL	2026-06-30	sbc	DIFF	sys≠pr;moot:pol0	הסכום בהודעה שונה מ־SEC; המדיניות 0 — אין ניכוי
+TRGP	2025-12-31	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+TRGP	2026-03-31	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+TRGP	2026-06-30	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+TRGP	2026-09-30	street	DIFF	B-059	Yahoo שונה מההודעה (בלי מדד מותאם — מול GAAP; SW — ‏0.28 של אשתקד; MMM/PNR/SPGI — הערך לא בהודעה)
+TSN	2026-10-03	sh	V2~	q4-est	רבעון 4 בקירוב — מתחת לסף המשמעות; המדיניות 0 / בלי ניכוי
+TT	2025-12-31	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+TT	2026-03-31	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+TT	2026-06-30	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+TT	2026-09-30	gaap	V2	pr-contops	ההודעה מדפיסה את הרווח מפעילות נמשכת; המערכת = SEC (הסך הכולל)
+TYL	2025-12-31	sh	DIFF	B-029	q4Shares מול המדולל בהודעה (RF ‏915 מול 880 — המדיניות 0; ‏TYL ‏0.85% ו־VICI ‏1.2% ברבעון אחד — פחות מ־0.1% ברווח)
+UAL	2025-12-31	pol	DIFF	B-052	כמו ‏9/2026: profit sharing … excluding share-based compensation
+UAL	2026-03-31	pol	DIFF	B-052	כמו ‏9/2026: profit sharing … excluding share-based compensation
+UAL	2026-06-30	pol	DIFF	B-052	כמו ‏9/2026: profit sharing … excluding share-based compensation
+UHS	2026-06-30	pol	DIFF	moot:yGaap	המסווג "מוציא", הקוראים "לא"; הרחוב = GAAP ב־3 רבעונים לפחות → הניכוי 0 בכל מקרה (כמו ב־r7)
+ULTA	2025-11-01	sbc	NOSRC	qfill	התגמול הרבעוני מ־Yahoo; ב־SEC רק שנתי (גל 1)
+ULTA	2026-01-31	sbc	NOSRC	qfill	התגמול הרבעוני מ־Yahoo; ב־SEC רק שנתי (גל 1)
+ULTA	2026-08-01	sbc	NOSRC	qfill	התגמול הרבעוני מ־Yahoo; ב־SEC רק שנתי (גל 1)
+VICI	2025-12-31	sh	DIFF	B-029	q4Shares מול המדולל בהודעה (RF ‏915 מול 880 — המדיניות 0; ‏TYL ‏0.85% ו־VICI ‏1.2% ברבעון אחד — פחות מ־0.1% ברווח)
+VST	2025-12-31	sh	V2~	q4-est	רבעון 4 בקירוב — מתחת לסף המשמעות; המדיניות 0 / בלי ניכוי
+WDAY	2026-10-31	street	V2	pr-manual	r8 (הודעה מ־19–25/11, אחרי הקוראים): הרחוב של Yahoo = הרווח המותאם בהודעה (קריאה ידנית)
+WDAY	2026-10-31	pol	V2	pr-manual	r8, קריאה ידנית: "Share-based compensation expense (1) | 421" בגישור ל־non-GAAP → מוציא
+WTW	2026-03-31	pol	DIFF	B-054	כמו ‏9/2026: Newfront acquisition-related SBC
+WTW	2026-06-30	pol	DIFF	B-054	כמו ‏9/2026: Newfront acquisition-related SBC
+XYZ	2025-12-31	pol	DIFF	B-053	כמו ‏9/2026: fully burdened
+XYZ	2026-03-31	sbc	DIFF	B-053	הסכום בהודעה (restructuring SBC) מול SEC — במסגרת B-053
+XYZ	2026-03-31	pol	DIFF	B-053	כמו ‏9/2026: fully burdened
+XYZ	2026-06-30	sbc	DIFF	B-053	הסכום בהודעה (restructuring SBC) מול SEC — במסגרת B-053
+XYZ	2026-06-30	pol	DIFF	B-053	כמו ‏9/2026: fully burdened
+XYZ	2026-09-30	sbc	DIFF	B-053	הסכום בהודעה (restructuring SBC) מול SEC — במסגרת B-053
