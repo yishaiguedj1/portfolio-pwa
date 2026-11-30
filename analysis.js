@@ -384,6 +384,47 @@ function wave2(co, L) {
   const avg = ra.length ? Math.max(0, ra.reduce((t, x) => t + x.v, 0) / ra.length) : 0;
   return { raAvg: avg, raRec: rec(ra) && avg > 0, raN: ra.length, raLast: ra.filter((x) => x.j > L - 4).reduce((t, x) => t + x.v, 0), soRec: rec(so) };
 }
+/* גל 4 — כוח רווח נורמלי (§5.2, ‏§6.10 במחקר; החלטת המשתמש 19/11 ו־30/11/2026: "כמו שבאפט מחשב", בלי תחזיות אנליסטים).
+   באפט מתמחר לפי "normal earning power" — מה שהעסק כבר הוכיח שהוא מרוויח בשנה רגילה, לאורך מחזור (1991, ‏2010, ‏2017), ו"future
+   projections are of little interest to us" (קריטריון הרכישה). אין לו נוסחה כתובה; זה התרגום הנאמן ביותר:
+   שולי הרווח לפני מס "של באפט" בכל שנה = (רווח לפני מס − רווחי השקעות + הפחתה מרכישות) ÷ הכנסות — אחרי ריבית, פחת ותגמול במניות
+   (GAAP מוריד אותם), בלי רווחי השקעות ובלי הפחתה מרכישות (§6.1). החציון של 7 השנים האחרונות (לפחות 5) — שנת שיא, שנת משבר
+   וחיוב חד־פעמי לא מזיזים אותו (נרמול סימטרי, §6.1 סעיף 5) × ההכנסות של 12 החודשים × (1 − τ הרגיל של החברה) ÷ המניות.
+   פחות מ־5 שנים (young) או חציון לא חיובי (neg) — אין כוח רווח מוכח ("demonstrated consistent earning power"). ריט — אין
+   היסטוריה של AFFO (reit). השדות: eps, m (השוליים הנורמליים), m7 (חציון 7 השנים), tr (בלי מחזור — 3 השנים האחרונות), mNow (שולי 12 החודשים לפי באפט), yrs [{y, m}], rev, t, ig — בכמה שנים ירדו רווחי השקעות */
+function nepCalc(co, b, c) {
+  if (b.reit) return { why: 'reit' };
+  const bf = (co.bx && Array.isArray(co.bx.fy) ? co.bx.fy : []), L = co.q.length - 1, D = co.Q.sh ? co.Q.sh[L] : null;
+  const rowOf = (p) => bf.find((x) => Math.abs(Date.parse(x[0]) - Date.parse(p.end)) <= 5 * D864) || [];
+  const fys = fyList(co).slice(-7);
+  // רווחי השקעות (שורות השרתון: [סוף, הפחתה, ני"ע הוניים, השקעות, ני"ע הוניים שלא מומשו]): כל שנה עומדת בפני עצמה, ולכן התגית
+  // נבחרת לכל שנה — ני"ע הוניים, ואם אין, שלא מומשו (Amazon ‏2021–2022, ‏Rivian), ואם אין — השקעות בכלל
+  const fin0 = (v) => v != null && isFinite(v);
+  const yrs = [];
+  let ic = 0;
+  for (const p of fys) {
+    const rev = raw(co, 'rev', p);
+    let pt = raw(co, 'pretax', p);
+    if (pt == null || !isFinite(pt)) { const ni = raw(co, 'ni', p), tx = raw(co, 'tax', p); pt = ni != null && tx != null && isFinite(ni + tx) ? ni + tx : null; }
+    if (!(rev > 0) || pt == null) continue;
+    const r = rowOf(p), ig = fin0(r[2]) ? r[2] : fin0(r[4]) ? r[4] : fin0(r[3]) ? r[3] : 0, am = r[1] > 0 ? r[1] : 0;
+    if (ig) ic++;
+    yrs.push({ y: p.label, m: (pt - ig + am) / rev });
+  }
+  if (yrs.length < 5) return { why: 'young', n: yrs.length };
+  const m7 = median(yrs.map((x) => x.m));
+  if (!(m7 > 0)) return { why: 'neg', m: m7, yrs };
+  /* מחזור מול שינוי מבני (בקשת המשתמש 30/11: "איך באפט היה מסדר את זה"). הנרמול של באפט הוא למחזור: "earnings will bob around this
+     figure cyclically" (1991), אמצע המחזור של BNSF (2010), "a cyclical peak" (Scott Fetzer, 1994). עסק שלא עבר שנת ירידה — See's
+     (1983): הרווח של היום "conservatively representative of future earning power". מחזור = שנת הפסד או ירידה של יותר מרבע מתחת לשיא
+     שקדם לה, ולפחות 2 נקודות אחוז (Salesforce ‏1.8%←1.2% — רעש, לא מחזור). בלי מחזור, וכל 3 השנים האחרונות מעל החציון — כוח הרווח המוכח הוא החציון של 3 השנים האחרונות (לא 12 החודשים — שמרני) */
+  let pk = -Infinity, cyc = false;
+  for (const x of yrs) { if (x.m <= 0 || (pk > 0 && x.m < 0.75 * pk && pk - x.m >= 0.02)) cyc = true; pk = Math.max(pk, x.m); }
+  const l3 = yrs.slice(-3), tr = !cyc && l3.every((x) => x.m >= m7), m = tr ? median(l3.map((x) => x.m)) : m7;
+  if (!(c.rev > 0) || !(D > 0) || !(b.tl < 1)) return null;
+  const mNow = b.eps > 0 ? b.eps / (1 - b.tl) * D / c.rev : null;
+  return { eps: m * c.rev * (1 - b.tl) / D, m, m7, tr, mNow, yrs, rev: c.rev, t: b.tl, ig: ic };
+}
 function bufCalc(co) {
   if (!co || co.fxMix || co.fxNote || !co.q || !co.Q) return null;
   const n = co.q.length, L = n - 1, p = nowP(co);
@@ -457,20 +498,7 @@ function bufCalc(co) {
   const out = { st, g, gap: st - g, ded, eps: st - ded - ra, sbcAt, ra, raOne, so, nAe: rows.filter((r) => r.rep === 'ae').length, ig: rows.filter((r) => r.rep === 'ig').reduce((t, r) => t + (r.s0 - r.s), 0),
     reit: !!reit, t: pre > 0 ? 1 - sbcAt / pre : last.t, ts: last.ts, asrc: last.as, oth: rows.some((r) => r.oth && r.pol === 1), pp: rows.some((r) => r.as === 'pp' && r.pol === 1),
     yGaap, pol: p1 && p0 ? 'mix' : p1 ? 'ex' : p0 ? 'in' : '?', f: null, tl: last.t, raOneP: raOne > 0 ? w2.raLast : 0 };
-  const e1 = (co.est || []).find((e) => e.p === '+1y') || {};
-  const fe = co.fe > 0 ? co.fe : e1.eps;
-  if (fe != null && isFinite(fe) && !reit) {
-    // fut — הרווח המותאם מוציא את התגמול גם מעכשיו; chg — ההודעה האחרונה מוציאה, אבל הודיעה שמעכשיו לא (INTU). מוציאה ממילא לא = לא שינוי
-    const er = (Array.isArray(co.sbcX) ? co.sbcX : []).slice(-1)[0], fut = er ? !!er[2] : null, chg = !!er && !!er[1] && !er[2];
-    const frac = exAt > 0 ? exDed / exAt : fut ? 1 : 0;
-    // שיעור התגמול מההכנסות — מאותם סכומים שנוכו (לא Q.sbc המעורב)
-    const rate = pre > 0 && c.rev > 0 ? rows.reduce((t, r, j) => t + r.pre * Q.sh[L - 3 + j], 0) / c.rev : null;
-    const fs = rate != null ? rate * (e1.rev > 0 ? e1.rev : c.rev) : 0;
-    const fd = fut === false ? 0 : frac * fs * (1 - last.t) / Q.sh[L], fra = raOn ? 4 * w2.raAvg * (1 - last.t) / Q.sh[L] : 0;
-    // השנה ומספר האנליסטים — רק כשהרווח של המכפיל הצפוי הוא ממוצע +1y (עד 1%)
-    const same = e1.eps != null && Math.abs(fe - e1.eps) <= 0.01 * Math.max(Math.abs(e1.eps), 0.05);
-    out.f = { base: fe, ded: fd, ra: fra, eps: fe - fd - fra, end: same ? e1.end || null : null, n: same ? e1.n || null : null, rate, fut, chg, t: last.t };
-  }
+  out.f = nepCalc(co, out, c);
   return out;
 }
 const bufEps = (co) => (!co ? null : '_buf' in co ? co._buf : (co._buf = bufCalc(co)));
@@ -510,6 +538,7 @@ const pebtOf = (co) => { const e = ebtPs(co), px = pxF(co); return e && px ? px 
 const bondOf = () => (!MAC ? null : MAC.rf30 > 0 ? { r: MAC.rf30, y: 30 } : MAC.rf > 0 ? { r: MAC.rf, y: 10 } : null);
 const bondFor = (co) => (/\.TA$/.test(co.sym) ? (MAC && MAC.rfIL > 0 ? { r: MAC.rfIL, y: 10, il: 1 } : null) : bondOf());
 const bpeOf = (co) => { const b = bufEps(co), px = pxF(co); return b && px && b.eps > 0 ? px / b.eps : null; };
+// גל 4: מכפיל באפט נורמלי — מחיר ÷ כוח הרווח הנורמלי למניה (nepCalc). המפתח 'bfpe' נשאר (עריכת מחיר, השוואה, מטמון)
 const bfpeOf = (co) => { const b = bufEps(co), px = pxF(co); return b && b.f && px && b.f.eps > 0 ? px / b.f.eps : null; };
 // "רווח הרחוב" רחוק מהרווח המדווח — המכפיל הצפוי של Yahoo מחושב על רווח מותאם
 const isAdj = (co) => { const b = bufEps(co); return !!b && Math.abs(b.gap) > 0.05 * Math.max(Math.abs(b.st), 0.05); };
@@ -2010,7 +2039,7 @@ async function loadPeers() {
 }
 const CMP_MET = [['g', 'anMGrowth', 'anCagr5', 'pct', 1], ['om', 'anMOm', 'anTtm12', 'pct', 1], ['roic', 'anMRoic', 'anTtm12', 'pct', 1],
   ['fy', 'anMFy', 'anHiCheap', 'pct', 1], ['pe', 'anLPe', 'anLoCheap', 'x', -1], ['fpe', 'anFFpe', 'anCmpFwd', 'x', -1],
-  ['bpe', 'anFBpe', 'anLoCheap', 'x', -1], ['bfpe', 'anFBfpe', 'anCmpFwd', 'x', -1], ['sh3', 'anMSh3', 'anMSh3s', 'pct', -1]];
+  ['bpe', 'anFBpe', 'anLoCheap', 'x', -1], ['bfpe', 'anFBfpe', 'anLoCheap', 'x', -1], ['sh3', 'anMSh3', 'anMSh3s', 'pct', -1]];
 function pageCmp(co, pg) {
   if (!S.peers) {
     pg.append(card(h('h2', {}, T('anCmpTitle')), h('div', { class: 'an-skel an-skel-in' }), sub(T('anCmpLoading'))));
@@ -2256,33 +2285,45 @@ function factSheet(key) {
 }
 /* מכפיל באפט — החישוב שורה אחר שורה, ומאיפה בא כל מספר (ההודעות לעיתונות, הדוחות, האנליסטים) */
 function bufSheet(key) {
-  const co = S.co, b = bufEps(co), fwd = key === 'bfpe', px = pxF(co), yr = b && b.f && b.f.end ? String(b.f.end).slice(0, 4) : '';
+  const co = S.co, b = bufEps(co), fwd = key === 'bfpe', px = pxF(co);
   openSheet(T(fwd ? 'anFBfpe' : 'anFBpe'), (bd, rec) => {
     bd.append(h('p', { class: 'an-ex an-ex-lg' }, T(fwd ? 'anXBfpe' : 'anXBpe')));
-    if (!b || (fwd && !b.f)) { bd.append(h('p', { class: 'an-ex' }, T('anXBufNone'))); return; }
-    const ps = (v) => fmt(v, 'ps', co), tx = pct(fwd ? b.f.t ?? b.t : b.t, 0), eps = fwd ? b.f.eps : b.eps, ded = fwd ? b.f.ded : b.ded;
+    // גל 4: בלי כוח רווח מוכח — הסיבה (צעירה, שוליים לא חיוביים, ריט)
+    if (!b || (fwd && !(b.f && b.f.eps > 0))) {
+      const w = fwd && b && b.f ? b.f.why : null;
+      bd.append(h('p', { class: 'an-ex' }, w === 'young' ? T('anNepYoung', { n: b.f.n }) : w === 'neg' ? T('anNepNeg', { m: strip(pct(b.f.m, 1)) }) : w === 'reit' ? T('anNepReit') : T('anXBufNone')));
+      return;
+    }
+    const ps = (v) => fmt(v, 'ps', co), tx = pct(b.t, 0), eps = fwd ? b.f.eps : b.eps, ded = b.ded;
     const row = (tt, s, v, strong) => h('div', { class: 'an-row' }, h('div', { class: 'an-rt' }, h('b', {}, tt), s ? h('span', {}, s) : null),
       h('div', { class: 'an-rv', style: strong ? 'font-weight:800' : null }, v));
     const rows = fwd
-      ? [row(yr ? T('anBFwd', { y: yr }) : T('anBFwd0'), b.f.n ? T('anNAnalysts', { n: b.f.n }) : T('anBFwdY'), ps(b.f.base)),
-        row(T('anBSbcF'), ded > 0 && b.f.rate != null ? T('anBSbcFS', { r: strip(pct(b.f.rate)), t: strip(tx) }) : null, ps(-ded))]
+      ? [row(T('anNepM', { n: b.f.tr ? 3 : b.f.yrs.length }), b.f.yrs.map((x) => x.y + ' ' + strip(pct(x.m, 1))).join(' · '), pct(b.f.m, 1)),
+        b.f.mNow != null ? row(T('anNepNow'), null, pct(b.f.mNow, 1)) : null,
+        row(T('anNepRev'), null, fmt(b.f.rev, 'money', co)),
+        row(T('anNepTax'), null, pct(b.f.t, 0))].filter(Boolean)
       : [row(T(b.reit ? 'anBAffo' : 'anBStreet'), T(b.reit ? 'anBAffoS' : 'anBStreetS'), ps(b.st)), row(T('anBSbc'), ded > 0 ? T({ reit: 'anBSbcSR', tb: 'anBSbcSB', pr: 'anBSbcSP', d: 'anBSbcSD' }[b.ts] || 'anBSbcS', { t: strip(tx) }) : null, ps(-ded))];
-    // גל 2: ארגון מחדש ורכישות חוזרים (§13.6) — שורה משלהם, גם בצפוי
-    const ra = fwd ? b.f.ra : b.ra;
-    if (ra > 0) rows.push(row(T('anBRa'), T('anBRaS', { t: strip(tx) }), ps(-ra)));
-    rows.push(row(T('anBEps'), null, ps(eps), true),
-      row(T(fwd ? 'anFBfpe' : 'anFBpe'), px ? T('anBMultS', { p: strip(ps(px)) }) : null, eps > 0 && px ? fmt(px / eps, 'x', co, 1) : T('anBNeg'), true));
+    // גל 2: ארגון מחדש ורכישות חוזרים (§13.6) — שורה משלהם (בנורמלי הם כבר בתוך הרווח לפני מס של כל שנה)
+    if (!fwd && b.ra > 0) rows.push(row(T('anBRa'), T('anBRaS', { t: strip(tx) }), ps(-b.ra)));
+    rows.push(row(T(fwd ? 'anNepEps' : 'anBEps'), null, ps(eps), true),
+      row(T(fwd ? 'anFBfpe' : 'anFBpe'), px ? T(fwd ? 'anNepMultS' : 'anBMultS', { p: strip(ps(px)) }) : null, eps > 0 && px ? fmt(px / eps, 'x', co, 1) : T('anBNeg'), true));
     if (!fwd) rows.push(row(T('anBGaap'), T('anBGaapS'), ps(b.g)));
     bd.append(h('div', { class: 'an-list' }, ...rows));
+    if (fwd) {
+      if (b.f.tr) bd.append(h('p', { class: 'an-ex' }, T('anNepTr', { m: strip(pct(b.f.m7, 1)) })));
+      bd.append(h('p', { class: 'an-ex' }, T('anNepNote')));
+      if (MED[key] && canEdM(co, key)) medForm(bd, key, rec);
+      return;
+    }
     const same = Math.abs(b.gap) <= 0.02 * Math.max(Math.abs(b.st), 0.05);
-    const note = fwd && b.f.chg ? 'anBFutIn' : same ? 'anBPolGaap' : { ex: 'anBPolEx', in: 'anBPolIn', mix: 'anBPolMix' }[b.pol] || 'anBPolUnk';
+    const note = same ? 'anBPolGaap' : { ex: 'anBPolEx', in: 'anBPolIn', mix: 'anBPolMix' }[b.pol] || 'anBPolUnk';
     bd.append(h('p', { class: 'an-ex' }, T(note)));
-    if (!fwd && b.oth && b.ded > 0) bd.append(h('p', { class: 'an-ex' }, T('anBOth')));
-    if (!fwd && b.pp && b.ded > 0) bd.append(h('p', { class: 'an-ex' }, T('anBPart')));
-    if (!fwd && b.so > 0) bd.append(h('p', { class: 'an-ex' }, T('anBSo')));
-    if (!fwd && b.nAe > 0) bd.append(h('p', { class: 'an-ex' }, T('anBAe')));
-    if (!fwd && b.ig) bd.append(h('p', { class: 'an-ex' }, T('anBIg', { v: strip(ps(b.ig)) })));
-    if (!fwd && b.raOne > 0) bd.append(h('p', { class: 'an-ex' }, T('anBRaOne', { v: strip(ps(b.raOne)) })));
+    if (b.oth && b.ded > 0) bd.append(h('p', { class: 'an-ex' }, T('anBOth')));
+    if (b.pp && b.ded > 0) bd.append(h('p', { class: 'an-ex' }, T('anBPart')));
+    if (b.so > 0) bd.append(h('p', { class: 'an-ex' }, T('anBSo')));
+    if (b.nAe > 0) bd.append(h('p', { class: 'an-ex' }, T('anBAe')));
+    if (b.ig) bd.append(h('p', { class: 'an-ex' }, T('anBIg', { v: strip(ps(b.ig)) })));
+    if (b.raOne > 0) bd.append(h('p', { class: 'an-ex' }, T('anBRaOne', { v: strip(ps(b.raOne)) })));
     if (MED[key] && canEdM(co, key)) medForm(bd, key, rec);
   }, { small: true });
 }
