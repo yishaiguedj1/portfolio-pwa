@@ -61,7 +61,8 @@ function model(sb, d, mac, fx, pxk) {
     buf: b ? JSON.parse(JSON.stringify(b)) : null, why: b ? null : nullWhy(A, co),
   };
   // אחרי הבדיקות של nullWhy (הקלט) — הסיבות שבתוך החישוב, מהעותק של bufCalc (bufRec)
-  if (!b && out.why === 'units') { sb.__why = null; sb.bufRec(co); out.why = sb.__why || 'units?'; }
+  // (בסדר של bufCalc: רבעון אחרי רבעון, ובכל רבעון ריט בלי AFFO לפני הקלט — REG, ‏VMRK)
+  if (!b && !/^(no-data|fxMix|fxNote|q<4|no-period|last-q-not-now|q-gap)$/.test(out.why)) { sb.__why = null; sb.bufRec(co); if (sb.__why) out.why = sb.__why; else if (out.why === 'units') out.why = 'units?'; }
   const p = A.periodList(co, 'fy').slice(-1)[0];
   out.now = p ? { kind: p.kind, end: p.end } : null;
   if (p) {

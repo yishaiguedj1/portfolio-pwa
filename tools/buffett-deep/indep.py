@@ -32,7 +32,8 @@ DAY = 1.0
 
 def d(s):
     y, m, dd = (int(x) for x in s[:10].split('-'))
-    return date(y, m, dd)
+    # יום שלא קיים בחודש (המסווג: ‏MNST ‏"2025-06-31", ‏B-060) — מתגלגל קדימה, כמו Date.parse
+    return date.fromordinal(date(y, m, 1).toordinal() + dd - 1)
 
 
 def days(a, b):

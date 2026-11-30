@@ -50,7 +50,7 @@ snap('NOH', { pol: [1, 1, 1, 1], hist: null });           // אין רחוב →
 snap('ANN', { pol: [1, 1, 1, 1], extraQ: false });        // הרבעון האחרון = סוף השנה → "עכשיו" = השנה
 // גל 1–2 של ההגדרה (§2א–2ב): רשומות מלאות של המסווג (19 שדות), לכל אחד מ־12 הרבעונים האחרונים
 // [filed, ex, fut, n, tr, sa, nt, qe, k, tb, ns, pp, rx, u, yo, so, ae, af, ig]
-const rel19 = (e, o) => [new Date(Date.parse(e) + 30 * 864e5).toISOString().slice(0, 10), o.ex ?? 1, o.ex ?? 1, 5000, o.tr ?? null, o.sa ?? null, 0, e, 3,
+const rel19 = (e, o) => [new Date(Date.parse(e) + 30 * 864e5).toISOString().slice(0, 10), o.ex ?? 1, o.ex ?? 1, 5000, o.tr ?? null, o.sa ?? null, o.nt ?? 0, e, 3,
   o.tb ?? 0, o.ns ?? null, 0, o.rx ?? null, o.u ?? 0, o.yo ?? 0, o.so ?? null, o.ae ?? null, o.af ?? null, o.ig ?? null];
 function snap2(sym, o, f) {
   snap(sym, { pol: [1, 1, 1, 1], d: o.d });
@@ -70,6 +70,10 @@ snap2('AEX', {}, (i, L, d) => ({ ae: Math.round((d.Q.eps[i] + 1) * 1.1 * 100) / 
 snap2('RAX', {}, () => ({ rx: [[1, 50]], u: 1e6 }));
 // ריט: הבסיס = AFFO מההודעה, מס 0
 snap2('RET', { extra: { sic: 6798 } }, (i, L, d) => ({ af: Math.round((d.Q.eps[i] + 2) * 100) / 100 }));
+// הכללים שאינם רצים היום באף חברה ביקום (r9): ‏tb, ‏"net of tax" ותגמול נוסף חוזר
+snap2('TBX', {}, () => ({ tb: 1 }));
+snap2('NTX', {}, (i, L, d) => ({ sa: [Math.round(d.Q.sbc[i] * 0.8 / 1e4) / 100], nt: 1 }));
+snap2('SOX', {}, (i, L, d) => ({ sa: [Math.round(d.Q.sbc[i] / 1e6)], so: [[40]] }));
 // סדרה מעורבת: שני רבעונים = GAAP, והחברה מוציאה → אין אריח
 snap2('MXS', { d: (j) => (j < 2 ? 0 : 0.5) }, () => ({}));
 
@@ -99,6 +103,9 @@ ok(M.AEX.rows.every((x) => x.rep === 'ae'), 'הרחוב מול ההנהלה: כ�
 ok(M.RAX.buf.ra > 0 && Math.abs(M.RAX.buf.eps - (M.RAX.buf.st - M.RAX.buf.ded - M.RAX.buf.ra)) < 1e-12, 'ארגון מחדש חוזר: יורד מהרווח');
 ok(M.RET.buf && M.RET.buf.reit && M.RET.rows.every((x) => x.t === 0 && x.rep === 'af') && M.RET.buf.f.why === 'reit', 'ריט: AFFO, מס 0, בלי מכפיל נורמלי');
 ok(M.MXS.buf === null && M.MXS.why === 'mixed-street', 'סדרה מעורבת → null עם הסיבה');
+ok(M.TBX.rows.every((x) => x.t === 0 && x.ts === 'tb'), 'tb: המס של המדד כבר כולל את ההטבה — הניכוי לפני מס');
+ok(M.NTX.rows.every((x) => x.as === 'pr' && x.ts === 'x' && Math.abs(x.sbAt * x.sh - Math.round(x.sbc * 0.8 / 1e4) * 1e4) < 1), '"net of tax": הסכום בשורה כבר אחרי מס');
+ok(M.SOX.buf.so > 0 && M.SOX.rows.every((x) => Math.abs(x.amt - (Math.round(x.sbc / 1e6) + 40) * 1e6) < 1), 'תגמול נוסף חוזר: נוסף לסכום של הרבעון');
 
 const py = (f, args) => spawnSync('python3', ['-I', path.join(T, f), ...args], { encoding: 'utf8' });
 r = py('indep.py', [snapD, iOut]);
