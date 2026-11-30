@@ -48,6 +48,30 @@ snap('UNK', { d: (j) => [0.01, 0.5, 2, 0.3][j] });        // בלי הודעות
 snap('YGA', { pol: [1, 1, 1, 1], d: (j) => (j === 2 ? 0.4 : 0.01) }); // רחוב = GAAP ב־3 מ־4
 snap('NOH', { pol: [1, 1, 1, 1], hist: null });           // אין רחוב → null
 snap('ANN', { pol: [1, 1, 1, 1], extraQ: false });        // הרבעון האחרון = סוף השנה → "עכשיו" = השנה
+// גל 1–2 של ההגדרה (§2א–2ב): רשומות מלאות של המסווג (19 שדות), לכל אחד מ־12 הרבעונים האחרונים
+// [filed, ex, fut, n, tr, sa, nt, qe, k, tb, ns, pp, rx, u, yo, so, ae, af, ig]
+const rel19 = (e, o) => [new Date(Date.parse(e) + 30 * 864e5).toISOString().slice(0, 10), o.ex ?? 1, o.ex ?? 1, 5000, o.tr ?? null, o.sa ?? null, 0, e, 3,
+  o.tb ?? 0, o.ns ?? null, 0, o.rx ?? null, o.u ?? 0, o.yo ?? 0, o.so ?? null, o.ae ?? null, o.af ?? null, o.ig ?? null];
+function snap2(sym, o, f) {
+  snap(sym, { pol: [1, 1, 1, 1], d: o.d });
+  const p = path.join(snapD, sym + '.json'), d = JSON.parse(fs.readFileSync(p, 'utf8')), L = d.q.length - 1;
+  d.sbcX = [];
+  for (let i = L - 11; i <= L; i++) d.sbcX.push(rel19(d.q[i], f(i, L, d)));
+  Object.assign(d, o.extra || {});
+  fs.writeFileSync(p, JSON.stringify(d));
+}
+// המס מההודעה (18%) והסכום מהשורה בגישור, במיליונים (90% מה־XBRL)
+snap2('TAU', {}, (i, L, d) => ({ tr: 0.18, sa: [Math.round(d.Q.sbc[i] * 0.9 / 1e6)] }));
+// Up-C: המדד למניה מחולק על פי 2 מהמניות ב־XBRL
+snap2('UPC', {}, () => ({ ns: 2e9 }));
+// הרחוב מול ההנהלה: ההודעה 10% מעל Yahoo בכל הרבעונים → הרחוב = ההודעה
+snap2('AEX', {}, (i, L, d) => ({ ae: Math.round((d.Q.eps[i] + 1) * 1.1 * 100) / 100 }));
+// ארגון מחדש חוזר: 50 מיליון בכל רבעון → הממוצע יורד אחרי מס
+snap2('RAX', {}, () => ({ rx: [[1, 50]], u: 1e6 }));
+// ריט: הבסיס = AFFO מההודעה, מס 0
+snap2('RET', { extra: { sic: 6798 } }, (i, L, d) => ({ af: Math.round((d.Q.eps[i] + 2) * 100) / 100 }));
+// סדרה מעורבת: שני רבעונים = GAAP, והחברה מוציאה → אין אריח
+snap2('MXS', { d: (j) => (j < 2 ? 0 : 0.5) }, () => ({}));
 
 const run = (args) => spawnSync(process.execPath, [path.join(T, 'model.js'), ...args], { encoding: 'utf8' });
 const mOut = path.join(tmp, 'm.jsonl'), iOut = path.join(tmp, 'i.jsonl');
@@ -57,7 +81,10 @@ const M = Object.fromEntries(fs.readFileSync(mOut, 'utf8').trim().split('\n').ma
 ok(M.EXA.buf.pol === 'ex' && M.EXA.rows.every((x) => x.pol === 1 && x.ded === x.sbAt && x.polBy.how === 'win'), 'מוציא: כל התגמול בכל רבעון, ההודעה מהחלון');
 ok(M.INC.buf.ded === 0 && M.INC.note === 'anBPolIn', 'כולל: אין ניכוי, ההערה "כולל"');
 ok(M.MIX.buf.pol === 'mix' && M.MIX.rows[2].ded === 0 && M.MIX.rows[0].ded > 0, 'מעורב: הניכוי רק ברבעונים שמוציאים');
-ok(M.CHG.buf.f.chg === true && M.CHG.buf.f.ded === 0 && M.CHG.noteF === 'anBFutIn', '"מעכשיו כולל": בלי ניכוי צפוי, ההערה בצפוי');
+{ // גל 4 — מכפיל באפט נורמלי: שולי רווח לפני מס 25% בכל 6 השנים, בלי מחזור → חציון 3 השנים האחרונות × הכנסות 12 החודשים × (1−τ) ÷ מניות
+  const f = M.CHG.buf.f, c = M.CHG.ttm;
+  ok(f && f.tr === true && Math.abs(f.m - 0.25) < 1e-12 && Math.abs(f.eps - 0.25 * c.rev * (1 - M.CHG.buf.tl) / M.CHG.qL) < 1e-9, 'נורמלי: חציון 3 השנים כשאין מחזור, על הכנסות 12 החודשים');
+}
 { // לא ידוע (מ־#721): הפער של 12 החודשים פחות ההפחתה מרכישות, עד התגמול אחרי מס — כסכום, לא לפי רבעון
   const u = M.UNK.rows, gap = u.reduce((t, r) => t + r.hq.a - r.g - r.amz, 0), cap = u.reduce((t, r) => t + r.sbAt, 0);
   ok(M.UNK.buf.pol === '?' && Math.abs(M.UNK.buf.ded - Math.min(Math.max(gap, 0), cap)) < 1e-9 && M.UNK.buf.ded <= cap + 1e-12, 'לא ידוע: עד גובה הפער, ולא יותר מהתגמול');
@@ -66,6 +93,12 @@ ok(M.YGA.buf.yGaap && M.YGA.buf.ded === 0, 'רחוב = GAAP ב־3 מ־4: אין 
 ok(M.NOH.buf === null && /^no-hist:/.test(M.NOH.why), 'אין רחוב → null עם סיבה');
 ok(M.ANN.now.kind === 'fy' && M.ANN.buf, '"עכשיו" = השנה האחרונה — מחושב');
 ok(M.EXA.inv.bpe && Math.abs(M.EXA.inv.bpe.back - M.EXA.inv.bpe.m11) < 1e-9, 'עריכת מחיר: מכפיל → מחיר → אותו מכפיל');
+ok(M.TAU.rows.every((x) => x.t === 0.18 && x.ts === 'pr' && x.as === 'pr'), 'המס מההודעה (18%) והסכום מהשורה בגישור');
+ok(M.UPC.rows.every((x) => x.ns === 2e9), 'Up-C: התגמול מחולק על בסיס המניות של המדד');
+ok(M.AEX.rows.every((x) => x.rep === 'ae'), 'הרחוב מול ההנהלה: כל הרבעונים הוחלפו');
+ok(M.RAX.buf.ra > 0 && Math.abs(M.RAX.buf.eps - (M.RAX.buf.st - M.RAX.buf.ded - M.RAX.buf.ra)) < 1e-12, 'ארגון מחדש חוזר: יורד מהרווח');
+ok(M.RET.buf && M.RET.buf.reit && M.RET.rows.every((x) => x.t === 0 && x.rep === 'af') && M.RET.buf.f.why === 'reit', 'ריט: AFFO, מס 0, בלי מכפיל נורמלי');
+ok(M.MXS.buf === null && M.MXS.why === 'mixed-street', 'סדרה מעורבת → null עם הסיבה');
 
 const py = (f, args) => spawnSync('python3', ['-I', path.join(T, f), ...args], { encoding: 'utf8' });
 r = py('indep.py', [snapD, iOut]);

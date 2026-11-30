@@ -6,8 +6,8 @@
 - i<N>.jsonl — המימוש העצמאי (indep.py) — זהות בחישוב
 - x<N>.jsonl — החילוץ העצמאי מ־companyfacts ו־frames (xbrl.py)
 - read/{A,B}/*.jsonl — הקוראים הבלתי תלויים של ההודעות (גל 2): המדיניות, וחלק ב׳ (המספרים מההודעה). לא חובה.
-הרכיבים לרבעון: street (רווח הרחוב), gaap, sbc, sh, pol, ded. לחברה: t (שיעור המס), ‏eps (באפט 12 חודשים), ‏fe/rate/fd (הצפוי),
-ארבעת האריחים.
+הרכיבים לרבעון: street (רווח הרחוב), gaap, sbc, sh, pol, ded. לחברה: t (שיעור המס של הרבעון האחרון, ‏b.tl), ‏ra (ארגון מחדש
+ורכישות חוזרים), ‏eps (באפט 12 חודשים), ‏nep/nm (המכפיל הנורמלי של גל 4: הרווח והשוליים), ארבעת האריחים.
 פסיקה: V3 — שלושה מקורות שבהם לפחות מסמך אחד נפרד מהדוח (ההודעה לעיתונות) מסכימים; V2 — המערכת + מקור עצמאי אחד;
 DIFF — מקור עצמאי לא מסכים מעבר לסובלנות; SPLIT — מקורות עצמאיים חלוקים ביניהם; MISS — למערכת אין ערך ויש לו מקור;
 EXTRA — למערכת יש ערך שלא היה צריך; DEF — פער בהגדרה (מתועד); PEND — ממתין למקור (הקוראים); NOSRC — אין ערך בשום מקור;
@@ -28,7 +28,7 @@ TOL = {'eps': lambda a, b: abs(a - b) <= (0.005 * abs(b) if abs(b) > 2 else 0.01
        'tax': lambda a, b: abs(a - b) <= 0.01 + 1e-12,
        'mult': lambda a, b: abs(a - b) <= 0.01 * max(abs(b), 1e-12) + 1e-9}
 KIND = {'street': 'eps', 'gaap': 'eps', 'ded': 'eps', 'sbc': 'rel', 'sh': 'rel', 't': 'tax', 'eps': 'eps',
-        'pe': 'mult', 'fpe': 'mult', 'bpe': 'mult', 'bfpe': 'mult', 'fe': 'eps', 'fd': 'eps', 'rate': 'rel'}
+        'pe': 'mult', 'fpe': 'mult', 'bpe': 'mult', 'bfpe': 'mult', 'ra': 'eps', 'nep': 'eps', 'nm': 'rel'}
 
 
 def same(k, a, b):
@@ -327,10 +327,9 @@ def main():
             add(sym, e, 'ded', r.get('ded'), 'V2' if same('ded', r.get('ded'), ir.get('ded')) else 'DIFF', indep=ir.get('ded'))
         # לחברה: מס, באפט 12 חודשים, הצפוי, האריחים — זהות מול המימוש העצמאי
         ib = i.get('buf') or i
-        for comp, sv, iv in (('t', b.get('t'), ib.get('t')), ('eps', b.get('eps'), ib.get('eps')),
-                             ('fe', (b.get('f') or {}).get('base'), (ib.get('f') or {}).get('base')),
-                             ('rate', (b.get('f') or {}).get('rate'), (ib.get('f') or {}).get('rate')),
-                             ('fd', (b.get('f') or {}).get('ded'), (ib.get('f') or {}).get('ded'))):
+        fb, fi = b.get('f') or {}, ib.get('f') or {}
+        for comp, sv, iv in (('t', b.get('tl'), ib.get('tl')), ('ra', b.get('ra'), ib.get('ra')), ('eps', b.get('eps'), ib.get('eps')),
+                             ('nep', fb.get('eps'), fi.get('eps')), ('nm', fb.get('m'), fi.get('m'))):
             add(sym, '', comp, sv, 'V2' if sv is None and iv is None or same(comp, sv, iv) else 'DIFF', indep=iv)
         # מס ושיעור התגמול — גם מול המקור: סכום ארבעת הרבעונים מהחילוץ העצמאי (xbrl.py: התג של המערכת, ואם אין — החלופי)
         es = [r['e'] for r in m['rows']]
@@ -345,12 +344,16 @@ def main():
                 v.append(y)
             return sum(v) if len(v) == 4 and all(isinstance(y, (int, float)) for y in v) else None
         pt, tx, sb4, rv4 = x4('pretax'), x4('tax'), x4('sbc'), x4('rev')
-        # כמו בהגדרה: רווח לפני מס לא חיובי → 0.21 (רק כשיש את כל שמונת הערכים — חוסר במקור אינו 0.21)
-        xt = (min(max(tx / pt, 0.10), 0.35) if pt > 0 else 0.21) if pt is not None and tx is not None else None
-        xr = sb4 / rv4 if sb4 and sb4 > 0 and rv4 and rv4 > 0 else None
-        for comp, sv, xv in (('t.src', b.get('t'), xt), ('rate.src', (b.get('f') or {}).get('rate'), xr)):
-            k = comp.split('.')[0]
-            add(sym, '', comp, sv, 'NOSRC' if xv is None else ('V2' if same(k, sv, xv) else 'DIFF'), xb=xv, src='xbrl:4q')
+        # המס מול המקור — רק כשהוא נלקח מהדוחות (ts=x): ‏12 החודשים מהחילוץ העצמאי, בתחום 10%–30% (§2א). ‏ts=d ‏(21%) — נכון רק כשאין
+        # שיעור תקף בדוחות; pr — מההודעה (הקוראים), reit/tb — 0 לפי ההגדרה
+        ts = (m['rows'][-1] or {}).get('ts')
+        xt = tx / pt if pt is not None and tx is not None and pt > 0 and 0.10 <= tx / pt <= 0.30 else None
+        if ts == 'x':
+            add(sym, '', 't.src', b.get('tl'), 'NOSRC' if xt is None else ('V2' if same('t', b.get('tl'), xt) else 'DIFF'), xb=xt, src='xbrl:4q')
+        elif ts == 'd':
+            add(sym, '', 't.src', b.get('tl'), 'NOSRC' if pt is None or tx is None else ('V2' if xt is None else 'DIFF'), xb=xt, src='xbrl:4q')
+        else:
+            add(sym, '', 't.src', b.get('tl'), 'DEF' if ts in ('reit', 'tb') else 'NOSRC', src=ts or '')
         for comp in ('pe', 'fpe', 'bpe', 'bfpe'):
             sv, iv = (m.get('tiles') or {}).get(comp), (i.get('tiles') or {}).get(comp)
             add(sym, '', comp, sv, 'V2' if (sv is None and iv is None) or same(comp, sv, iv) else 'DIFF', indep=iv)

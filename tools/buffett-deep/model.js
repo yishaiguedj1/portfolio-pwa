@@ -37,7 +37,7 @@ function nullWhy(A, co) {
     if (g == null || !isFinite(g)) return 'no-gaap:' + e;
     if (!(sh > 0)) return 'no-sh:' + e;
   }
-  return 'units';
+  return 'units'; // ‏'units' — עוד לא ידוע: model() שואל את bufRec (ריט בלי AFFO, סדרה מעורבת, יחידות)
 }
 
 // ההודעה שנבחרה לרבעון — sbcRel של analysis.js עצמו (החלון של 100 יום בלי הודעה על רבעון אחר, קודם ספירת האזכורים r[8], אחר כך
@@ -60,6 +60,8 @@ function model(sb, d, mac, fx, pxk) {
     sbcX: co.sbcX || null, est1: (co.est || []).find((e) => e.p === '+1y') || null, hist: co.hist || [],
     buf: b ? JSON.parse(JSON.stringify(b)) : null, why: b ? null : nullWhy(A, co),
   };
+  // אחרי הבדיקות של nullWhy (הקלט) — הסיבות שבתוך החישוב, מהעותק של bufCalc (bufRec)
+  if (!b && out.why === 'units') { sb.__why = null; sb.bufRec(co); out.why = sb.__why || 'units?'; }
   const p = A.periodList(co, 'fy').slice(-1)[0];
   out.now = p ? { kind: p.kind, end: p.end } : null;
   if (p) {
@@ -98,7 +100,6 @@ function model(sb, d, mac, fx, pxk) {
   // ההערה בגיליון (bufSheet)
   const same = Math.abs(b.gap) <= 0.02 * Math.max(Math.abs(b.st), 0.05);
   out.note = same ? 'anBPolGaap' : ({ ex: 'anBPolEx', in: 'anBPolIn', mix: 'anBPolMix' }[b.pol] || 'anBPolUnk');
-  out.noteF = b.f ? (b.f.chg ? 'anBFutIn' : out.note) : null;
   out.qL = co.Q.sh[L];
   return out;
 }
@@ -112,6 +113,10 @@ function addBufRec(sb) {
     ['rows.push({ s: st, ', 'rows.push({ ns, amv, s: st, '],
     ['    st += r.s; g += r.g;', '    r.adj = adj; r.ded = d; st += r.s; g += r.g;'],
     ['  const out = { st, g, gap: st - g,', '  const __rows = rows, __unk = unk; const out = { st, g, gap: st - g,'],
+    // הסיבה ל־null מהקוד עצמו (לא שיקוף): ריט בלי AFFO לרבעון, סדרה מעורבת של Yahoo, יחידות
+    ['    if (reit && !(own && rel[17] != null)) return null;', "    if (reit && !(own && rel[17] != null)) { globalThis.__why = 'reit-affo:' + e; return null; }"],
+    ['rows.some((r) => r.pol === 1 && !eqG(r))) return null;', "rows.some((r) => r.pol === 1 && !eqG(r))) { globalThis.__why = 'mixed-street'; return null; }"],
+    ['(Math.abs(st / g) > 8 || Math.abs(st / g) < 0.125)) return null;', "(Math.abs(st / g) > 8 || Math.abs(st / g) < 0.125)) { globalThis.__why = 'units'; return null; }"],
   ];
   for (const [a, b] of P) { if (src.split(a).length !== 2) throw new Error('bufRec: לא נמצא במקור: ' + a); src = src.replace(a, b); }
   // כל return out — עם השורות
