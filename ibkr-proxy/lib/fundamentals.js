@@ -427,6 +427,7 @@ function bsfIs(have, cur, ours, q) {
   const out = {};
   if (!ann.length) return out;
   const near = (a, b) => Math.abs(a - b) <= Math.max(5e5, 5e-3 * Math.abs(b));
+  const tight = (o, est) => [...o].every(([e, v]) => !est.has(e) || Math.abs(Math.abs(v) - est.get(e)) <= Math.max(1e3, 1e-3 * est.get(e)));
   // כל שורה: {סוף → ערך} בעמודות של 12 חודשים
   const yv = (x) => x.is.rows.map((r) => { const o = new Map(); SECFACE.rowVals(x.is, r).forEach((v, ci) => { const c = x.is.cols[ci]; if (v != null && c && c.months === MON && SECFACE.colOk(c, cur) && !o.has(c.end)) o.set(c.end, v); }); o.tag = r.ns + ':' + r.tag; return o; }).filter((o) => o.size);
   let Y = ann.map(yv);
@@ -473,7 +474,9 @@ function bsfIs(have, cur, ours, q) {
         const fresh = (o) => [...o.keys()].some((e) => !est.has(e));
         const ut = u.filter((o) => t0.has(o.tag)), tr = uniq(Y[i].filter((o) => t0.has(o.tag)));
         if (ut.length === 1) { put(ut[0], i); continue; }
-        if (!tr.length && u.length === 1) { put(u[0], i); continue; }
+        // F44 (גל 11): מעבר לתגית אחרת — עמודה חופפת אחת היא הראיה היחידה, ולכן בהתאמה צמודה (עיגול, לא 0.5M). ב־Tyler
+        // "Other income, net" ‏(88K) נקלט כעוגן מול ריבית של 83K, והשרשור לקח את "הכנסות אחרות" כריבית עד 2015
+        if (!tr.length && u.length === 1 && tight(u[0], est)) { put(u[0], i); continue; }
         if (tr.length === 1 && !u.length && fresh(tr[0])) { put(tr[0], i); continue; }
         if (tr.length || u.length) continue;
       }
