@@ -1837,6 +1837,11 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
     // 12 החודשים לכל תגית (דרך ב — כשחסרים רבעונים): המפתח 'ttm'
     const t = BX_TAGS.map((tg) => tagTTM(tagFacts(tax[tg], unitOf('sbc')), last[last.length - 1]));
     if (t.some((x) => x != null)) (bx = bx || {}).ttm = t;
+    // גל 4 (כוח רווח נורמלי, §6.10): לכל אחת מ־8 השנים האחרונות, כל תגית לחוד — [סוף, הפחתה מרכישות, ני"ע הוניים, השקעות, ני"ע הוניים
+    // שלא מומשו]. Amazon מתייגת את Rivian ב־2021–2022 רק בתגית האחרונה. כל שנה נפרדת (לא סכום של רבעונים), ולכן הלקוח בוחר תגית לכל שנה
+    const fx = [...BX_TAGS.slice(3), 'EquitySecuritiesFvNiUnrealizedGainLoss'].map((tg) => tagFacts(tax[tg], unitOf('sbc')));
+    const yr = fy.slice(-8).map((e) => [e, ...fx.map((f) => tagTTM(f, e))]);
+    if (yr.some((r) => r.slice(1).some((x) => x != null))) (bx = bx || {}).fy = yr;
   }
   return { fy, q: qEnds, shEst: shEst.filter((e) => Q.sh[e] != null), epsNum, noDil, A: pack(A, fy), Q: pack(Q, qEnds), C: Object.keys(C.A).length || Object.keys(C.Q).length ? C : null, cur: cur || 'USD', ifrs: isIfrs, derived, tags, fixes, qmix, cx0, gpx, gpd, opx, splitsUsed, capFace, bsfN, cfy, bx };
 }

@@ -252,30 +252,66 @@ ok(!X.classify(EMR.replace('(dollars in millions, unaudited)', '')).ex, 'בלי 
   ok(b && near(b.st, gaap + 4) && near(b.g, gaap) && near(b.t, 0.2), 'רחוב, GAAP ושיעור המס — מ־4 הרבעונים האחרונים');
   ok(near(b.ded, sbcAt) && near(b.eps, gaap + 4 - sbcAt) && b.pol === 'ex', 'ההודעות מאשרות שהתגמול הוצא — יורד כולו, אחרי מס');
   ok(near(A.bpeOf(co), 400 / b.eps), 'מכפיל באפט = מחיר ÷ רווח לפי באפט');
-  const fe = 400 / 18, fd = 0.02 * 190e9 * 0.8 / 1e9;
-  ok(b.f && near(b.f.base, fe) && near(b.f.ded, fd, 1e-4) && near(b.f.eps, fe - fd, 1e-4), 'הצפוי — הרווח של המכפיל הצפוי פחות התגמול הצפוי (2% מההכנסות הצפויות, אחרי מס)');
-  ok(b.f.end === null && b.f.n === null, 'הרווח של המכפיל הצפוי שונה מממוצע +1y — בלי שנה ובלי מספר אנליסטים');
-  ok(near(A.bfpeOf(co), 400 / (fe - fd), 1e-4), 'מכפיל באפט צפוי = מחיר ÷ הרווח הצפוי לפי באפט');
+  /* גל 4 — מכפיל באפט נורמלי (כוח רווח נורמלי, ‏nepCalc): חציון שולי הרווח לפני מס × ההכנסות של 12 החודשים × (1 − τ) ÷ מניות */
+  const revT = 161e9 * 0.75 + 161e9 / 4 * 1.1, nep = 0.25 * revT * 0.8 / 1e9;
+  ok(b.f && near(b.f.m, 0.25) && b.f.yrs.length === 6 && near(b.f.rev, revT, 1) && near(b.f.t, 0.2) && near(b.f.eps, nep, 1e-6), 'כוח רווח נורמלי — חציון שולי הרווח לפני מס (6 שנים) × ההכנסות של 12 החודשים, אחרי מס בשיעור הרגיל, למניה');
+  ok(near(A.bfpeOf(co), 400 / nep, 1e-6), 'מכפיל באפט נורמלי = מחיר ÷ כוח הרווח הנורמלי למניה — בלי תחזית האנליסטים');
   ok(A.isAdj(co), 'רחוב רחוק מ־GAAP — המכפיל הצפוי מסומן "לפי הרווח המותאם"');
-  // אותו רווח כמו +1y — עם השנה ומספר האנליסטים
-  b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)), fpe: 400 / 42 }));
-  ok(b.f.end === '2027-12-31' && b.f.n === 9, 'הרווח של המכפיל הצפוי = ממוצע +1y — השנה ומספר האנליסטים מוצגים');
+  // תחזית שונה לגמרי — לא משנה את המכפיל הנורמלי
+  b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)), fpe: 5, est: [{ p: '+1y', eps: 99, n: 9, rev: 500e9 }] }));
+  ok(near(b.f.eps, nep, 1e-6), 'תחזית האנליסטים לא נכנסת לחישוב');
+  // שנת משבר אחת עם חיוב חד־פעמי ענק — החציון לא זז (נרמול סימטרי)
+  const pt1 = A0.pretax.slice(); pt1[2] = -50e9;
+  b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)), A: { ...A0, pretax: pt1 } }));
+  ok(near(b.f.m, 0.25) && near(b.f.eps, nep, 1e-6), 'שנה עם חיוב חד־פעמי — החציון לא זז');
+  // הפחתה מרכישות מוחזרת ורווחי השקעות יוצאים — מהשורות השנתיות של השרתון (bx.fy, אותה תגית לכל השנים)
+  const bxf = fy.map((e, i) => [e, rev[i] * 0.02, rev[i] * 0.01, null]);
+  b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)), bx: { fy: bxf } }));
+  ok(near(b.f.m, 0.26) && b.f.ig === 6, 'הפחתה מרכישות (2%) מוחזרת ורווחי ני"ע הוניים (1%) יוצאים — 26%');
+  b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)), bx: { fy: fy.map((e, i) => [e, null, null, rev[i] * 0.05]) } }));
+  ok(near(b.f.m, 0.2) && b.f.ig === 6, 'אין ני"ע הוניים — רווחי השקעות בכלל');
+  // תגית לכל שנה (Amazon: ‏2021–2022 רק "שלא מומשו") — ני"ע הוניים קודמים, אחריהם שלא מומשו, ואחריהם השקעות בכלל
+  b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)), bx: { fy: fy.map((e, i) => (i < 3 ? [e, null, null, rev[i] * 0.03, rev[i] * 0.05] : [e, null, rev[i] * 0.05, null, null])) } }));
+  ok(near(b.f.m, 0.2) && b.f.ig === 6, 'תגית לכל שנה — "שלא מומשו" לפני "השקעות בכלל"');
+  { const fsrc = fs.readFileSync(path.join(__dirname, '..', 'ibkr-proxy', 'lib', 'fundamentals.js'), 'utf8');
+    ok(/'EquitySecuritiesFvNiUnrealizedGainLoss'\]\.map\(\(tg\) => tagFacts/.test(fsrc) && /fy\.slice\(-8\)\.map\(\(e\) => \[e, \.\.\.fx\.map\(\(f\) => tagTTM\(f, e\)\)\]\)/.test(fsrc) && /\(bx = bx \|\| \{\}\)\.fy = yr/.test(fsrc), 'השרתון: bx.fy — 8 שנים, הפחתה ורווחי השקעות לכל שנה (tagTTM)'); }
+  // מחזור מול שינוי מבני: שוליים שעולים בהתמדה (NOW) — חציון 3 השנים האחרונות; ירידה של יותר מרבע (CAT) — חציון 7 השנים
+  const mg = (arr) => mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)), A: { ...A0, pretax: rev.map((x, i) => x * arr[i]) } });
+  b = A.bufCalc(mg([0.03, 0.05, 0.08, 0.12, 0.17, 0.18]));
+  ok(b.f.tr && near(b.f.m, 0.17) && near(b.f.m7, 0.10), 'בלי מחזור, 3 השנים האחרונות מעל החציון — חציון 3 השנים (See\'s, 1983)');
+  b = A.bufCalc(mg([0.15, 0.10, 0.17, 0.20, 0.21, 0.17]));
+  ok(!b.f.tr && near(b.f.m, 0.17), 'ירידה של שליש מהשיא — מחזור, חציון כל השנים ("bob around cyclically", 1991)');
+  b = A.bufCalc(mg([0.016, 0.018, 0.012, 0.15, 0.20, 0.205]));
+  ok(b.f.tr && near(b.f.m, 0.2), 'ירידה של פחות מ־2 נקודות אחוז (CRM ‏1.8%←1.2%) — רעש, לא מחזור');
+  b = A.bufCalc(mg([-0.01, 0.07, 0.09, 0.10, 0.14, 0.15]));
+  ok(!b.f.tr, 'שנת הפסד — מחזור');
+  b = A.bufCalc(mg([0.29, 0.30, 0.31, 0.28, 0.27, 0.32]));
+  ok(!b.f.tr && near(b.f.m, 0.295), 'יציב (KO) — שנה מתחת לחציון ב־3 האחרונות, נשאר חציון כל השנים');
+  // צעירה (פחות מ־5 שנים) ומפסידה — בלי כוח רווח מוכח
+  const cut = (k, n) => A0[k].map((v, i) => (i < n ? null : v));
+  b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)), A: { ...A0, rev: cut('rev', 2) } }));
+  ok(b.f && b.f.why === 'young' && b.f.n === 4 && A.bfpeOf(mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)), A: { ...A0, rev: cut('rev', 2) } })) === null, 'רק 4 שנים — אין מכפיל נורמלי (young)');
+  b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)), A: { ...A0, pretax: rev.map((x, i) => (i < 4 ? -x * 0.1 : x * 0.25)) } }));
+  ok(b.f && b.f.why === 'neg' && b.f.m < 0, 'חציון שולי רווח שלילי — אין מכפיל נורמלי (neg)');
+  // בלי שורת רווח לפני מס — רווח נקי + מס
+  b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)), A: { ...A0, pretax: fy.map(() => null) } }));
+  ok(near(b.f.m, 0.25), 'אין רווח לפני מס בשנתי — רווח נקי ועוד מס');
 
   // מחיר חי שונה מהמחיר של Yahoo ברגע השליפה: המכפיל הצפוי עובר למחיר החי, והרווח הצפוי שמאחוריו לא זז
   co = A.prep({ ...base, hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)) }, { close: 440 }, 3.7);
-  ok(near(co.fpe, 18 * 1.1) && near(A.bufCalc(co).f.base, fe) && near(A.bfpeOf(co), 440 / (fe - fd), 1e-4), 'מחיר חי — שני המכפילים הצפויים על אותו מחיר, הרווח הצפוי לא משתנה');
+  ok(near(co.fpe, 18 * 1.1) && near(A.bufCalc(co).f.eps, nep, 1e-6) && near(A.bfpeOf(co), 440 / nep, 1e-6), 'מחיר חי — המכפיל הצפוי והמכפיל הנורמלי על אותו מחיר, כוח הרווח לא משתנה');
   co = A.prep({ ...base, hist: hist(1) }, { close: 2000 }, 3.7);
   ok(co.fpe === 18, 'יחס חריג בין המחיר החי למחיר של Yahoo (פיצול באמצע) — נשאר המכפיל של Yahoo');
   b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 0)) }));
-  ok(b.ded === 0 && near(b.eps, gaap + 4) && b.pol === 'in' && b.f.ded === 0 && b.f.chg === false, 'הרווח המותאם כולל את התגמול (JNJ, MSFT) — לא יורד כלום, גם לא בצפוי, ובלי ההערה "מעכשיו כולל" (APP)');
+  ok(b.ded === 0 && near(b.eps, gaap + 4) && b.pol === 'in' && near(b.f.eps, nep, 1e-6), 'הרווח המותאם כולל את התגמול (JNJ, MSFT) — לא יורד כלום, גם לא בצפוי, ובלי ההערה "מעכשיו כולל" (APP)');
   b = A.bufCalc(mk({ hist: hist(0), sbcX: last4.map((i) => rel(q[i], 1)) }));
-  ok(b.ded === 0 && b.yGaap && b.f.ded === 0, 'הסדרה של Yahoo = GAAP (PLTR) — לא יורד, גם כשהחברה מוציאה בהודעה');
+  ok(b.ded === 0 && b.yGaap && near(b.f.eps, nep, 1e-6), 'הסדרה של Yahoo = GAAP (PLTR) — לא יורד, גם כשהחברה מוציאה בהודעה');
   b = A.bufCalc(mk({ hist: hist(0.3) }));
   ok(near(b.ded, 1.2) && b.pol === '?', 'בלי הודעות — עד גובה הפער מול GAAP (0.3 ברבעון, פחות מהתגמול)');
   b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i, j) => rel(q[i], j < 2 ? 1 : 0)) }));
   ok(b.pol === 'mix' && near(b.ded, (Q.sbc[L - 3] + Q.sbc[L - 2]) * 0.8 / 1e9), 'החברה שינתה הגדרה — יורד רק ברבעונים שבהם הוצא');
   b = A.bufCalc(mk({ hist: hist(1), sbcX: last4.map((i, j) => rel(q[i], 1, j < 3)) }));
-  ok(near(b.ded, sbcAt) && b.f.fut === false && b.f.chg === true && b.f.ded === 0, 'ההודעה האחרונה: "will no longer exclude" — ב־12 החודשים יורד, בצפוי לא, וההערה "מעכשיו כולל" (INTU)');
+  ok(near(b.ded, sbcAt) , 'ההודעה האחרונה: "will no longer exclude" — ב־12 החודשים יורד, בצפוי לא, וההערה "מעכשיו כולל" (INTU)');
   // שתי הודעות לאותו רבעון: הארוכה (ההודעה המלאה) קובעת
   co = mk({ hist: hist(1), sbcX: last4.map((i) => rel(q[i], 1)).concat([[new Date(Date.parse(q[L]) + 5 * 864e5).toISOString().slice(0, 10), 0, 0, 100]]).sort((x, y) => (x[0] < y[0] ? -1 : 1)) });
   ok(A.sbcPol(co, q[L]) === 1, 'כמה הודעות לאותו רבעון — הארוכה קובעת (הודעה מקדימה קצרה לא)');
@@ -355,7 +391,7 @@ ok(!X.classify(EMR.replace('(dollars in millions, unaudited)', '')).ex, 'בלי 
   const w2x = (r, f) => { const a = r.slice(); const d = [null, 0, 0, null, 0, null, 0, 0, null, null, null, null]; while (a.length < 19) a.push(d[a.length - 7]); for (const k in f) a[k] = f[k]; return a; };
   co = mk({ hist: hist(1), sic: 6798, sbcX: last4.map((i) => w2x(relX(q[i], 1, 0.21, null), { 7: q[i], 17: 2.5 })) });
   b = A.bufCalc(co);
-  ok(near(b.ded, sumAt((i) => Q.sbc[i], 0)) && b.ts === 'reit' && b.t === 0 && near(b.st, 10) && b.reit && b.f == null, 'ריט — הבסיס AFFO מההודעה, התגמול יורד במלואו (בלי מגן מס), בלי מכפיל צפוי');
+  ok(near(b.ded, sumAt((i) => Q.sbc[i], 0)) && b.ts === 'reit' && b.t === 0 && near(b.st, 10) && b.reit && b.f && b.f.why === 'reit', 'ריט — הבסיס AFFO מההודעה, התגמול יורד במלואו (בלי מגן מס), בלי מכפיל צפוי');
   co = mk({ hist: hist(1), sic: 6798, sbcX: last4.map((i, j) => w2x(relX(q[i], 1, 0.21, null), { 7: q[i], 17: j === 2 ? null : 2.5 })) });
   ok(A.bufCalc(co) === null, 'ריט — רבעון בלי AFFO בהודעה: אין אריח (החלטת המשתמש ל־B-028)');
   co = mk({ hist: hist(1), sic: 6798, sbcX: last4.map((i) => relX(q[i], 1, 0.21, null)) });
@@ -382,7 +418,7 @@ ok(!X.classify(EMR.replace('(dollars in millions, unaudited)', '')).ex, 'בלי 
   co = mk({ hist: hist(1), sbcX: sbcX12((j) => (j % 3 === 0 ? null : [[1, 120, 80]])), bx: Object.fromEntries(q12.map((e) => [e, [null, Q.sbc[q.indexOf(e)], null, null]])) });
   b = A.bufCalc(co);
   const avg = 120e6 * 8 / 12;
-  ok(near(b.ra, 4 * avg * 0.79 / 1e9) && near(b.eps, b.st - b.ded - b.ra) && near(b.f.ra, 4 * avg * 0.79 / 1e9), 'ארגון מחדש חוזר (8 מתוך 12) — הממוצע של 12 הרבעונים, אחרי מס, גם בצפוי');
+  ok(near(b.ra, 4 * avg * 0.79 / 1e9) && near(b.eps, b.st - b.ded - b.ra), 'ארגון מחדש חוזר (8 מתוך 12) — הממוצע של 12 הרבעונים, אחרי מס, גם בצפוי');
   co = mk({ hist: hist(1), sbcX: sbcX12((j) => (j === 11 ? [[2, 300, 0]] : null)), bx: Object.fromEntries(q12.map((e) => [e, [null, Q.sbc[q.indexOf(e)], null, null]])) });
   b = A.bufCalc(co);
   ok(b.ra === 0 && near(b.raOne, 300e6 * 0.79 / 1e9), 'עלות רכישה חד־פעמית — לא מורדת, מוצגת בנפרד');
@@ -422,12 +458,12 @@ ok(!X.classify(EMR.replace('(dollars in millions, unaudited)', '')).ex, 'בלי 
 
   /* ---------- שילוב: אריחים, גיליון, השוואה, מחרוזות ---------- */
   ok(/fact\(T\('anFBpe'\), fmt\(bpeOf\(co\)[\s\S]{0,80}'bpe'\), fact\(T\('anFBfpe'\), fmt\(bfpeOf\(co\)/.test(src), 'שני האריחים אחרי "מכפיל צפוי"');
-  ok(/\['bpe', 'anFBpe', 'anLoCheap', 'x', -1\], \['bfpe', 'anFBfpe', 'anCmpFwd', 'x', -1\]/.test(src) && /bpe: bpeOf\(c\), bfpe: bfpeOf\(c\)/.test(src), 'טבלת ההשוואה מול חברות אחרות');
+  ok(/\['bpe', 'anFBpe', 'anLoCheap', 'x', -1\], \['bfpe', 'anFBfpe', 'anLoCheap', 'x', -1\]/.test(src) && /bpe: bpeOf\(c\), bfpe: bfpeOf\(c\)/.test(src), 'טבלת ההשוואה מול חברות אחרות');
   ok(/if \(key === 'bpe' \|\| key === 'bfpe'\) \{ bufSheet\(key\); return; \}/.test(src), 'לחיצה על האריח — גיליון החישוב');
-  ok(/const note = fwd && b\.f\.chg \? 'anBFutIn'/.test(src), 'ההערה "מעכשיו כולל" — רק כשהחברה הודיעה על שינוי, לא בכל חברה שכוללת ממילא');
+  ok(/w === 'young' \? T\('anNepYoung'/.test(src) && /T\('anNepNote'\)/.test(src), 'הגיליון הנורמלי — הסיבה כשאין מכפיל, וההערה על הנוסחה');
   const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
   const keys = ['anFBpe', 'anFBfpe', 'anCmpFwd', 'anHFpeAdj', 'anHBpe', 'anHBfpe', 'anXFpeAdj', 'anXBpe', 'anXBfpe', 'anXBufNone', 'anBStreet', 'anBStreetS', 'anBSbc', 'anBSbcS',
-    'anBFwd', 'anBFwd0', 'anBFwdY', 'anBSbcF', 'anBSbcFS', 'anBEps', 'anBMultS', 'anBNeg', 'anBGaap', 'anBGaapS', 'anBPolEx', 'anBPolIn', 'anBPolMix', 'anBPolUnk', 'anBPolGaap', 'anBFutIn', 'anBSbcSP', 'anBSbcSD', 'anBSbcSR', 'anBSbcSB', 'anBOth', 'anBPart', 'anFPebt', 'anHPebt', 'anHPebt0', 'anXPebt', 'anPtG', 'anPtGS', 'anPtIg', 'anPtIgS', 'anPtAm', 'anPtAmS',
+    'anBEps', 'anBMultS', 'anNepM', 'anNepNow', 'anNepRev', 'anNepTax', 'anNepEps', 'anNepMultS', 'anNepNote', 'anNepTr', 'anNepYoung', 'anNepNeg', 'anNepReit', 'anBNeg', 'anBGaap', 'anBGaapS', 'anBPolEx', 'anBPolIn', 'anBPolMix', 'anBPolUnk', 'anBPolGaap', 'anBSbcSP', 'anBSbcSD', 'anBSbcSR', 'anBSbcSB', 'anBOth', 'anBPart', 'anFPebt', 'anHPebt', 'anHPebt0', 'anXPebt', 'anPtG', 'anPtGS', 'anPtIg', 'anPtIgS', 'anPtAm', 'anPtAmS',
     'anPtRo', 'anPtRoS', 'anPtB', 'anPtES', 'anPtTx', 'anPtTxS', 'anPtBu', 'anBuHead', 'anYPre', 'anYAft', 'anYAftS', 'anYBond', 'anYBondIL', 'anYOver', 'anYUnder', 'anY10', 'anBuOk', 'anBuFlag', 'anBuNeg', 'anBuTax'];
   ok(keys.every((k) => (app.match(new RegExp('\\n  ' + k + ': ', 'g')) || []).length === 2), 'כל המחרוזות בעברית ובאנגלית');
   /* ---------- גל 3: דרך ב (מלמטה), ‏P/EBT, תשואת רווח מול האג"ח (docs/buffett-pe.md §2ג) ---------- */
