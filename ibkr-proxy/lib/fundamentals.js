@@ -427,7 +427,6 @@ function bsfIs(have, cur, ours, q) {
   const out = {};
   if (!ann.length) return out;
   const near = (a, b) => Math.abs(a - b) <= Math.max(5e5, 5e-3 * Math.abs(b));
-  const tight = (o, est) => [...o].every(([e, v]) => !est.has(e) || Math.abs(Math.abs(v) - est.get(e)) <= Math.max(1e3, 1e-3 * est.get(e)));
   // כל שורה: {סוף → ערך} בעמודות של 12 חודשים
   const yv = (x) => x.is.rows.map((r) => { const o = new Map(); SECFACE.rowVals(x.is, r).forEach((v, ci) => { const c = x.is.cols[ci]; if (v != null && c && c.months === MON && SECFACE.colOk(c, cur) && !o.has(c.end)) o.set(c.end, v); }); o.tag = r.ns + ':' + r.tag; return o; }).filter((o) => o.size);
   let Y = ann.map(yv);
@@ -446,6 +445,8 @@ function bsfIs(have, cur, ours, q) {
     const S = ours[k]; if ((!S || !S.size) && (q || k !== 'pretax')) continue;
     const f = (v) => (IS_ABS.has(k) ? Math.abs(v) : v);
     const same = (o, est) => [...est.keys()].some((e) => o.has(e)) && [...o].every(([e, v]) => !est.has(e) || near(f(v), est.get(e)));
+    // F44 (גל 11): התאמה צמודה — עיגול (1K) או 0.5%, בלי הרצפה של 0.5M
+    const tight = (o, est) => [...o].every(([e, v]) => !est.has(e) || Math.abs(f(v) - est.get(e)) <= Math.max(1e3, 5e-3 * Math.abs(est.get(e))));
     // שתי שורות זהות (אותו מספר פעמיים בדוח) — אחת
     const uniq = (c) => c.filter((o, i) => !c.slice(0, i).some((p) => p.size === o.size && [...o].every(([e, v]) => p.get(e) === v)));
     // "עוגן": שורה ששווה לסדרה שלנו בכל השנים שהיא מדפיסה ושיש לנו בהן ערך — לפחות שתיים
