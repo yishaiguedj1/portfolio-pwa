@@ -8484,8 +8484,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.210.1';
-const APP_VERSION = 'v892';
+const APP_RELEASE = '2.210.2';
+const APP_VERSION = 'v893';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -9525,6 +9525,8 @@ function nyseTradingDay(ms) { // ms = חצות UTC של התאריך
   const y = d.getUTCFullYear(), hol = _nyseHolCache[y] || (_nyseHolCache[y] = nyseHolidays(y));
   return !hol[d.toISOString().slice(0, 10)];
 }
+/* 30/11/2026 (בקשת המשתמש): מדדי ארה״ב ותשואות האג״ח — נסחרים בשעות NYSE בלבד; לפני הפתיחה השינוי הוא של יום המסחר הקודם ("שישי") */
+const US_SESSION_IDX = new Set(['^GSPC', '^NDX', '^IXIC', '^DJI', '^RUT', '^VIX', '^SOX', '^OEX', '^MID', '^SP600', '^SPXEW', '^RUI', '^RUA', '^NYA', '^W5000', '^DJT', '^DJU', '^NBI', '^BKX', '^XAU', '^VVIX', '^TNX', '^TYX', '^FVX', '^IRX', '^XNDX', '^SP500TR']);
 function lastSessionKey(sym, nowMs) {
   const s = String(sym || '').toUpperCase();
   const now = nowMs || Date.now();
@@ -9536,10 +9538,17 @@ function lastSessionKey(sym, nowMs) {
     for (let i = 1; i <= 15; i++) { const ms = noon - i * 864e5; if (trading(ms)) return tzDateKey(ms, 'Asia/Jerusalem'); }
     return null;
   }
-  if (s.includes('.') || s.startsWith('^') || mktKind(s)) return null;
+  const usIdx = US_SESSION_IDX.has(s);
+  if (!usIdx && (s.includes('.') || s.startsWith('^') || mktKind(s))) return null;
   const actual = etDateParts(now), ref = etDateParts(now + 4 * 3600e3); // מ־20:00 ניו־יורק מתחיל יום המסחר הבא (הלילי)
   const hm = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date(now));
   const mins = (+hm.find((x) => x.type === 'hour').value % 24) * 60 + (+hm.find((x) => x.type === 'minute').value);
+  if (usIdx) { // 30/11/2026: מדד אמריקאי — אין מסחר לילי; היום מהפתיחה (09:30 ניו־יורק), התווית לפי הלוח של המשתמש
+    const aMs = keyUTC(actual.key);
+    if (nyseTradingDay(aMs) && mins >= 9 * 60 + 30) return actual.key;
+    for (let i = 1; i <= 15; i++) { const ms = aMs - i * 864e5; if (nyseTradingDay(ms)) return new Date(ms).toISOString().slice(0, 10); }
+    return null;
+  }
   const refMs = keyUTC(ref.key);
   if (ref.key === actual.key && nyseTradingDay(refMs) && mins >= 9 * 60 + 30) return null;
   for (let i = 1; i <= 15; i++) { const ms = refMs - i * 864e5; if (nyseTradingDay(ms)) return new Date(ms).toISOString().slice(0, 10); }
