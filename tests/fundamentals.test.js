@@ -616,6 +616,7 @@ const fr = F.parseFred('observation_date,DGS10\n2021-10-20,1.60\n2026-10-21,5.10
 ok(fr.rf === 0.05 && fr.rfDate === '2026-10-23' && near(fr.rf5, 0.0505, 1e-6), 'FRED: הריבית האחרונה וממוצע 5 שנים (בלי ימים ריקים ובלי מה שלפני 5 שנים)');
 const tr = F.parseTreasury('Date,"1 Mo","10 Yr","30 Yr"\n10/23/2026,4.11,5.00,5.33\n10/22/2026,4.11,4.96,5.29\n');
 ok(tr.length === 2 && tr[1][0] === '2026-10-23' && tr[1][1] === 5, 'Treasury: עמודת 10 Yr ותאריך ISO');
+ok(F.parseTreasury('Date,"1 Mo","10 Yr","30 Yr"\n10/23/2026,4.11,5.00,5.33\n', '30 Yr')[0][1] === 5.33, 'Treasury: עמודת 30 Yr — האג"ח הארוך של מכפיל באפט (גל 3)');
 ok(F.industryFor('Internet Content & Information') === 'Software (Internet)' && F.industryFor('Packaged Foods') === 'Food Processing' && F.industryFor('???') === 'Total Market (without financials)', 'ענף Damodaran לפי הענף של Yahoo');
 ok(F.industryFor('Beverages - Non - Alcoholic') === 'Beverage (Soft)' && F.industryFor('Beverages—Non-Alcoholic') === 'Beverage (Soft)' && F.industryFor('Beverages - Brewers') === 'Beverage (Alcoholic)', 'קוקה־קולה = משקאות קלים (Yahoo כותב היום "Non - Alcoholic")');
 ok(JSON.stringify(F.parsePeers({ finance: { result: [{ recommendedSymbols: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ symbol: 'S' + i })) }] } }, 'X')) === '["S1","S2","S3","S4","S5","S6"]' && F.parsePeers(null, 'X').length === 0, 'parsePeers: עד 6, ותשובה ריקה = רשימה ריקה');
@@ -755,6 +756,17 @@ ok(vr.some((c) => c.k === 'rst' && c.m === 'rev' && c.p === '2023-12-31') && !vr
   const dcr = F.normalizeSec(CR, []);
   ok(Math.round(qn(dcr, '2025-01-31')) === -92282000, 'שנה שהוצגה מחדש בלי תשעת החודשים — הרבעון הרביעי כפי שדווח (‎−92.3, לא ‎−88.3)');
   ok(qn(dcr, '2026-01-31') == null && dcr.qmix.some((c) => c.m === 'ni' && c.p === '2026-01-31' && c.x === 'rst'), 'הדוח השנתי שינה בסיס ותשעת החודשים מלפניו — אין רבעון רביעי (qmix)');
+  // גל 10 (F42) — Occidental ‏Q3 2026: סך התזרים התפעולי לא הוצג מחדש (תשעה חודשים של 2025 ‏7,898 בשני הדוחות); רק התגית של
+  // "פעילות נמשכת" הציגה מחדש (‏7,898 → ‏7,208). הרבעון = ‏9,224 − ‏5,552 מאותה תגית (‏3,672), לא "בסיס מעורב"
+  const OX = facts([['Revenues', 'USD', [...yrs([27000e6, 26000e6], 2024), ...[['01-01', '03-31'], ['04-01', '06-30'], ['07-01', '09-30']].map(([x, y]) => qd('2026-' + x, '2026-' + y, 6500e6, '2026-' + y))]], ['NetCashProvidedByUsedInOperatingActivities', 'USD', [...yrs([12000e6], 2024), [...Y(2025), 10532e6, '10-K', '2026-02-18'],
+    qd('2025-01-01', '2025-06-30', 5108e6, '2025-08-06'), qd('2025-01-01', '2025-06-30', 5108e6, '2026-08-05'),
+    qd('2025-01-01', '2025-09-30', 7898e6, '2025-11-10'), qd('2025-01-01', '2025-09-30', 7898e6, '2026-11-09'),
+    qd('2026-01-01', '2026-03-31', 1281e6, '2026-05-05'), qd('2026-01-01', '2026-06-30', 5552e6, '2026-08-05'), qd('2026-01-01', '2026-09-30', 9224e6, '2026-11-09')]],
+  ['NetCashProvidedByUsedInOperatingActivitiesContinuingOperations', 'USD', [qd('2025-01-01', '2025-09-30', 7898e6, '2025-11-10'),
+    qd('2025-01-01', '2025-09-30', 7208e6, '2026-11-09'), qd('2025-01-01', '2025-06-30', 4761e6, '2026-08-05'),
+    qd('2026-01-01', '2026-06-30', 6478e6, '2026-08-05'), qd('2026-01-01', '2026-09-30', 10606e6, '2026-11-09')]]]);
+  const dox = F.normalizeSec(OX, []);
+  ok(dox.Q.ocf[dox.q.indexOf('2026-09-30')] === 3672e6 && !dox.qmix.some((c) => c.m === 'ocf'), 'F42: הצגה מחדש רק בתגית מועמדת אחרת — הרבעון מאותה תגית (‏3,672), בלי qmix');
   const AL = facts([['NetIncomeLoss', 'USD', [[...Y(2024), -278.157e6, '10-K', '2025-02-13'], [...Y(2024), -270e6, '10-K', '2026-02-12'],
     qd('2025-01-01', '2025-09-30', 127.328e6, '2025-10-30'), qd('2025-01-01', '2025-09-30', 202.204e6, '2026-02-12', '10-K'), [...Y(2025), 313.747e6, '10-K', '2026-02-12']]]]);
   ok(Math.round(qn(F.normalizeSec(AL, []), '2025-12-31')) === 111543000, 'תשעה חודשים מתוקנים בתוך הדוח השנתי — הרבעון הרביעי מהם (‎111.5)');
@@ -1690,8 +1702,11 @@ ${row('ro', 'us-gaap_CostOfRevenue', 'Cost of sales', ['1', '2', '3', '4', '5', 
     const p2 = SP.pickItems(sub([['8-K', '9.01', '2022-01-05'], ['8-K', '2.02,9.01', '2022-02-03']]), ['2021-12-31']);
     ok(p1[0].cands.map((c) => c.acc).join() === 'a0' && p2[0].cands.map((c) => c.acc).join() === 'a1', '(36) 8-K בלי 2.02 — רק כשאין 8-K של תוצאות בחלון');
     // רשומת "לא נמצא" מהמפענח הקודם נקראת שוב פעם אחת
-    ok(BS3.prNeed(undefined) && BS3.prNeed({ err: 'nofile' }) && !BS3.prNeed({ err: 'nofile', pv: BS3.PR_V }) && !BS3.prNeed({ rows: [{ label: 'Diluted weighted average shares', v: [1000] }] })
+    ok(BS3.prNeed(undefined) && BS3.prNeed({ err: 'nofile' }) && !BS3.prNeed({ err: 'nofile', pv: BS3.PR_V }) && !BS3.prNeed({ rows: [{ label: 'Diluted weighted average shares', v: [1000] }], pv: BS3.PR_V })
       && BS3.prNeed({ rows: [{ label: 'Diluted EPS', v: [1.5] }] }) && !BS3.prNeed({ rows: [], pv: BS3.PR_V }), '(36) prNeed: רק רשומה חסרה, "לא נמצא" ישנה או ישנה בלי שורת מניות (גל 6)');
+    // גל 8 (PR_V 4): המפענח שינה מספרים בתוך שורות (".45", ‏"($") — גם רשומה תקינה מלפני 4 נקראת שוב, פעם אחת
+    ok(BS3.PR_V === 4 && BS3.prNeed({ rows: [{ label: 'Diluted weighted average shares', v: [1000] }] }) && BS3.prNeed({ rows: [{ label: 'Diluted weighted average shares', v: [1000] }], pv: 3 })
+      && !BS3.prNeed({ rows: [{ label: 'Diluted EPS', v: [1.5] }], pv: 4 }), '(36) גל 8: רשומה מלפני PR_V 4 נקראת שוב פעם אחת');
     // בלי נספח (Halliburton) — ההודעה בגוף ה־8-K
     const docs = { 'index.json': JSON.stringify({ directory: { item: [{ name: 'hal8k.htm', size: 9000 }, { name: 'index.htm' }] } }),
       'hal8k.htm': '<table><tr><td>Diluted income per share</td><td>$</td><td>0.75</td><td>0.80</td></tr><tr><td>Diluted weighted average shares</td><td>890</td><td>880</td></tr></table>' };
@@ -1824,6 +1839,13 @@ ${row('ro', 'us-gaap_CostOfRevenue', 'Cost of sales', ['1', '2', '3', '4', '5', 
       '(39) F32: הצגה מחדש של הרבעון החופף — ממשיכים בשורה באותה תגית');
     const rt2 = F.bsfIs(tq(true), 'USD', ours, true);
     ok(!rt2.op.has('2023-03-31'), '(39) F32: שורה בתגית אחרת ששווה במקרה (המס = 100) — לא נלקחת כשהשורה בתגית שלנו קיימת');
+    // גל 11 (F44, Tyler): ה־10-Q של 2021 בלי שורת ריבית — "Other income, net" ‏(88K) קרוב לריבית שלנו (83K) בסובלנות של 0.5M, אבל
+    // מעבר לתגית אחרת על עמודה אחת דורש התאמה צמודה; אחרת "הכנסות אחרות" נכנסות כריבית לכל השנים הקודמות
+    const ty = (v) => ({ a: QQ('2022-05-01', ['2022-03-31', '2021-03-31'], [['us-gaap', 'InterestIncomeExpenseNet', [-4.8, v]]]),
+      b: QQ('2021-05-01', ['2021-03-31', '2020-03-31'], [['us-gaap', 'OtherNonoperatingIncomeExpense', [0.088, 0.99]]]) });
+    const tyO = { int: M({ '2022-03-31': 4.8, '2021-03-31': 0.083 }) };
+    ok(!F.bsfIs(ty(-0.083), 'USD', tyO, true).int.has('2020-03-31'), '(39א) F44: מעבר תגית בעמודה אחת — 88K מול 83K לא מספיק');
+    ok(F.bsfIs(ty(-0.088), 'USD', { int: M({ '2022-03-31': 4.8, '2021-03-31': 0.088 }) }, true).int.get('2020-03-31').v === 0.99e6, '(39א) F44: מעבר תגית בהתאמה מדויקת — ממשיכים');
     // מקצה לקצה: הערך שלנו לרבעון 2023-Q1 (‏95) הוגש ב־10-K של 2025 (ביאור רבעוני מוצג מחדש), אחרי ה־10-Q של 2024 שמדפיס ‏99 — לא
     // מוחלף. בלי ההגשה המאוחרת הערך שלנו (‏97, מביאור ב־10-Q של 2023 — לא מודפס בשום דף) מוחלף בהצגה האחרונה (‏99)
     const Qa = (y, v, filed) => [y + '-01-01', y + '-03-31', v, '10-Q', filed];
@@ -1856,5 +1878,126 @@ ${row('ro', 'us-gaap_CostOfRevenue', 'Cost of sales', ['1', '2', '3', '4', '5', 
       c: QQ('2023-05-01', ['2023-03-31', '2022-03-31'], [['us-gaap', PT2, [99, 90]]]) };
     const p0 = F.normalizeSec(FP, [], null, bp);
     ok(p0.Q.pretax[p0.q.indexOf('2023-03-31')] === 99e6, '(39) F32: ‏lateOf — עובדה מאוחרת בערך אחר (התגית השנייה) לא שומרת על הערך שלנו');
+  }
+  /* ---------- (40) גל 8: המפענח — ".45" ו־"($" (PR_V 4) ---------- */
+  {
+    const P8 = require(path.join(root, 'ibkr-proxy/lib/secpr.js'));
+    ok(P8.num('.45') === 0.45 && P8.num('(.45)') === -0.45 && P8.num('$.28') === 0.28 && P8.num('(0.45)') === -0.45 && P8.num('2,307.0') === 2307 && P8.num('.') === undefined,
+      '(40) num: מספר בלי אפס מוביל (KeyCorp ‏".28")');
+    // KeyCorp: התאים ".28", ".23", ".26" נבלעו בתווית, ונשארו רק עמודות האחוזים (21.7, 7.7)
+    const K8 = '<table><tr><td>Income from continuing operations per common share — assuming dilution</td><td>.28</td><td>.23</td><td>.26</td><td>21.7</td><td>7.7</td></tr></table>';
+    const k8 = P8.parse(K8);
+    ok(k8.length === 1 && k8[0].v.join() === '0.28,0.23,0.26,21.7,7.7' && !/\.28/.test(k8[0].label), '(40) parse: ‏".28" הוא ערך, לא חלק מהתווית');
+    // FedEx: ‏"($" בתא משלו, אחריו "0.26" ו־")" — הסימן נשמר (גם באמצע השורה)
+    const F8 = '<table><tr><td>Diluted EPS</td><td>($</td><td>0.26</td><td>)</td><td>$</td><td>3.30</td><td>($</td><td>3.16</td><td>)</td><td>$</td><td>2.66</td></tr>'
+      + '<tr><td>Diluted shares</td><td>269</td><td>283</td><td>(</td><td>5</td><td>%)</td></tr></table>';
+    const f8 = P8.parse(F8);
+    ok(f8[0].label === 'Diluted EPS' && f8[0].v.join() === '-0.26,3.3,-3.16,2.66' && f8[1].v.join() === '269,283,-5', '(40) parse: ‏"($" בתא משלו — המספר שאחריו שלילי');
+    const t8 = P8.parseText('<p>Diluted EPS ($ 0.26) $ 3.30 ( 3.16 ) .45 Diluted shares 269 283</p>');
+    ok(t8.length === 2 && t8[0].v.join() === '-0.26,3.3,-3.16,0.45' && t8[1].v.join() === '269,283', '(40) parseText: ‏"($" ו־".45" ברצף הטקסט');
+    // F36 (Dollar Tree): שורת המניות שמתחת ל־"Diluted" בלי המילה "מדולל" — המדוללות; זו שמתחת ל־"Basic" — לא
+    const D8 = '<table><tr><td>Net earnings (loss) per share:</td></tr><tr><td>Basic</td><td>$</td><td>(9.69</td><td>)</td><td>4.38</td></tr><tr><td>Weighted average number of shares</td><td>238.0</td><td>237.2</td></tr>'
+      + '<tr><td>Diluted</td><td>$</td><td>(9.66</td><td>)</td><td>4.37</td></tr><tr><td>Weighted average number of shares</td><td>238.9</td><td>238.2</td></tr></table>';
+    const d8 = P8.parse(D8);
+    ok(d8.length === 2 && d8[1].v.join() === '238.9,238.2' && d8[1].ctx === 'Diluted' && P8.q4From(d8, -2307.0e6, 238.5e6, 1).sh === 238.9e6, '(40) F36: המניות מתחת ל־"Diluted" (‏238.9M), לא מתחת ל־"Basic"');
+    // F34 (Gallagher): אין תגית מניות מדוללת — בסיסי + התוספת מאותה הגשה; בשנת הפסד התוספת מרחיקה את המכפלה מהרווח — נשאר הבסיסי
+    const SB = 'WeightedAverageNumberOfSharesOutstandingBasic', SI = 'IncrementalCommonSharesAttributableToShareBasedPaymentArrangements';
+    const G8 = (inc) => facts([['Revenues', 'USD', yrs([5000e6, 5500e6, 6000e6], 2022)], ['NetIncomeLoss', 'USD', yrs([819e6, 880e6, -100e6], 2022)],
+      ['EarningsPerShareDiluted', 'USD/shares', yrs([4.2, 4.4, -0.5], 2022)], [SB, 'shares', yrs([191e6, 196e6, 200e6], 2022)]].concat(inc ? [[SI, 'shares', yrs([4e6, 4e6, 4e6], 2022)]] : []));
+    const g8 = F.normalizeSec(G8(true), [], null, null), g0 = F.normalizeSec(G8(false), [], null, null);
+    ok(g8.A.sh.join() === [195e6, 200e6, 200e6].join() && g8.tags.sh === SB + '+' + SI && g0.A.sh.join() === [191e6, 196e6, 200e6].join() && g0.tags.sh === SB,
+      '(40) F34: בלי תגית מדוללת — בסיסי + IncrementalCommonShares… (195.0M); בהפסד — הבסיסי');
+    // עם תגית מדוללת — התוספת לא נוגעת
+    const G9 = facts([['Revenues', 'USD', yrs([5000e6, 5500e6], 2022)], ['NetIncomeLoss', 'USD', yrs([819e6, 880e6], 2022)], ['WeightedAverageNumberOfDilutedSharesOutstanding', 'shares', yrs([196e6, 201e6], 2022)],
+      [SB, 'shares', yrs([191e6, 196e6], 2022)], [SI, 'shares', yrs([4e6, 4e6], 2022)]]);
+    ok(F.normalizeSec(G9, [], null, null).A.sh.join() === [196e6, 201e6].join(), '(40) F34: יש תגית מדוללת — היא, בלי תוספת');
+    // IFRS: המדוללות = AdjustedWeightedAverageShares (SAP ‏2023: ‏1,180M; הבסיסי ‏1,167M)
+    const IF = { facts: { 'ifrs-full': Object.assign({ Revenue: { units: { EUR: yrs([31e9, 33e9], 2022).map(([s0, e, val, form, filed]) => ({ start: s0, end: e, val, form, filed, fy: 2099, fp: 'FY' })) } },
+      ProfitLossAttributableToOwnersOfParent: { units: { EUR: yrs([2.28e9, 6.14e9], 2022).map(([s0, e, val, form, filed]) => ({ start: s0, end: e, val, form, filed, fy: 2099, fp: 'FY' })) } },
+      WeightedAverageShares: { units: { shares: yrs([1170e6, 1167e6], 2022).map(([s0, e, val, form, filed]) => ({ start: s0, end: e, val, form, filed, fy: 2099, fp: 'FY' })) } },
+      AdjustedWeightedAverageShares: { units: { shares: yrs([1175e6, 1180e6], 2022).map(([s0, e, val, form, filed]) => ({ start: s0, end: e, val, form, filed, fy: 2099, fp: 'FY' })) } } },
+    Object.fromEntries(Array.from({ length: 25 }, (_, i) => ['Filler' + i, { units: { EUR: [] } }]))) } };
+    const if8 = F.normalizeSec(IF, [], null, null);
+    ok(if8 && if8.ifrs && if8.A.sh.join() === [1175e6, 1180e6].join() && if8.tags.sh === 'AdjustedWeightedAverageShares', '(40) F34: ‏IFRS — המניות המדוללות הן AdjustedWeightedAverageShares');
+    // F36 רק בלי שורת מניות מדוללות מפורשת (Coca-Cola ‏Q4 2020: מתחת ל־"Diluted Net Income Per Share" — הבסיסי ‏4,300, ואחריו "Assuming Dilution" ‏4,329)
+    const KO8 = '<table><tr><td>Diluted Net Income Per Share</td><td>$</td><td>0.34</td><td>$</td><td>0.47</td></tr><tr><td>Average Shares Outstanding</td><td>4,300</td><td>4,282</td></tr>'
+      + '<tr><td>Effect of dilutive securities</td><td>29</td><td>40</td></tr><tr><td>Average Shares Outstanding Assuming Dilution</td><td>4,329</td><td>4,322</td></tr></table>';
+    const ko8 = P8.parse(KO8);
+    ok(!ko8.some((r) => r.label === 'Average Shares Outstanding') && P8.q4From(ko8, 1457e6, 4320e6, 1).sh === 4329e6, '(40) F36: יש "Assuming Dilution" — לא השורה שמתחת ל־"Diluted" (הבסיסי)');
+    // F36 — מה לא: מניות לסוף תקופה (Regions), שורה מתחת ל־"Net income … basic and diluted" (TransDigm), תווית מדוללת שנשברה (Genuine Parts)
+    const tb8 = (rows) => P8.parse('<table>' + rows.map((r) => '<tr>' + r.map((c) => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</table>').map((r) => r.label);
+    ok(tb8([['Diluted', '242.1', '241.7'], ['Actual shares outstanding at year end', '241', '240.6']]).join('|') === 'Diluted'
+      && tb8([['Net income applicable to common stock - basic and diluted', '141,673', '108,157'], ['Weighted-average common shares outstanding', '53,609', '52,579']]).join('|') === 'Net income applicable to common stock - basic and diluted'
+      && !tb8([['Diluted net income per common share', '1.07', '1.07'], ['Weighted average common shares outstanding', '150,552', '152,996'], ['assuming dilution', '151,355', '154,084']]).includes('Weighted average common shares outstanding'),
+    '(40) F36: לא מניות לסוף תקופה, לא מתחת לשורת רווח, ולא כשיש שורה מדוללת מפורשת (גם בתווית שנשברה)');
+    // התקרה (150 שורות, עד גל 8 — 40): טבלת התאמה ארוכה בראש ההודעה לא דוחקת את טבלת המניות (Air Products ‏FY2015)
+    const big = '<table><tr><td>Operating Income Margin Net Income Diluted EPS</td></tr>' + Array.from({ length: 45 }, (_, i) => '<tr><td>Item ' + i + '</td><td>' + (10 + i) + '.5</td><td>.47</td></tr>').join('') + '</table>';
+    const ap8 = P8.parse(big + '<table><tr><td>Diluted EPS</td><td>1.58</td></tr><tr><td>Weighted Average Common Shares Diluted (in millions)</td><td>217.7</td></tr></table>');
+    ok(ap8.length === 47 && ap8[46].label === 'Weighted Average Common Shares Diluted (in millions)' && P8.q4From(ap8, 344.5e6, 217.8e6, 1).sh === 217.7e6, '(40) parse: מעבר ל־40 שורות — הטבלה עם המניות נשמרת (תקרה 150)');
+    // F38 (Capital One ‏2014): ‏"Total other debt" ‏36,833 = ריפו ‏880 + ‏18,684 + ‏17,269 — סכום־ביניים כולל שורה שאינה חוב; לא נספר פעם שנייה
+    const cof = { bs: { cols: [{ end: '2014-12-31' }], scale: { cur: 1e6, sh: 1 }, rows: [{ ns: 'us-gaap', tag: 'Assets', label: 'Total assets', total: true, v: [308167] },
+      { ns: 'us-gaap', tag: 'Deposits', label: 'Total deposits', total: true, v: [205548] }, { ns: 'us-gaap', tag: 'SecuredDebt', label: 'Securitized debt obligations', v: [11624] },
+      { ns: 'us-gaap', tag: 'FederalFundsPurchasedAndSecuritiesSoldUnderAgreementsToRepurchase', label: 'Federal funds purchased and securities loaned or sold under agreements to repurchase', v: [880] },
+      { ns: 'us-gaap', tag: 'UnsecuredDebt', label: 'Senior and subordinated notes', v: [18684] }, { ns: 'us-gaap', tag: 'OtherBorrowings', label: 'Other borrowings', v: [17269] },
+      { ns: 'us-gaap', tag: 'DebtExcludingSecuredDebt', label: 'Total other debt', total: true, v: [36833] }, { ns: 'us-gaap', tag: 'Liabilities', label: 'Total liabilities', total: true, v: [263114] },
+      { ns: 'us-gaap', tag: 'LiabilitiesAndStockholdersEquity', label: 'Total liabilities and stockholders’ equity', total: true, v: [308167] }] } };
+    ok(F.debtFace(cof, 'USD').tot.get('2014-12-31') === 47577e6, '(40) F38: ‏"Total other debt" (כולל ריפו) — סכום־ביניים, לא נספר שוב (47,577, לא 84,410)');
+  }
+  /* ---------- (41) גל 9: ‏F39 (סכום־ביניים בלי "Total"), ‏F40 (איגוח חייבים), ‏F41 (השורות שאחרי הסך), ‏F37 (הרבעון הרביעי מההודעה) ---------- */
+  {
+    const P9 = require(path.join(root, 'ibkr-proxy/lib/secpr.js')), B9 = require(path.join(root, 'ibkr-proxy/lib/bsfiled.js'));
+    const row = (tag, label, v, total) => ({ ns: tag.includes(':') ? tag.split(':')[0] : 'us-gaap', tag: tag.includes(':') ? tag.split(':')[1] : tag, label, v, ...(total ? { total: true } : {}) });
+    // F39 (Dominion ‏10-K ‏2017, עמודת 2016): ‏"Long-Term Debt" ‏30,231 = ‏24,878 + ‏2,980 + ‏2,373 ("Remarketable subordinated notes" — לא זוהתה כחוב)
+    const dom = { bs: { cols: [{ end: '2017-12-31' }, { end: '2016-12-31' }], scale: { cur: 1e6, sh: 1 }, rows: [row('Assets', 'Total assets', [76585, 71610], 1),
+      row('LongTermDebtCurrent', 'Securities due within one year', [3078, 1709]), row('ShortTermBorrowings', 'Short-term debt', [2298, 3155]),
+      row('LiabilitiesCurrent', 'Total current liabilities', [9636, 8115], 1), row('LongTermLineOfCredit', 'Long-term debt', [25588, 24878]),
+      row('d:SubordinatedDebtLongTermAffiliates', 'Junior subordinated notes', [3981, 2980]), row('d:RemarketableSubordinatedNotesNoncurrent', 'Remarketable subordinated notes', [1379, 2373]),
+      row('LongTermDebtNoncurrent', 'Long-Term Debt', [30948, 30231]), row('DeferredTaxLiabilitiesNoncurrent', 'Deferred income taxes', [4523, 8602]),
+      row('Liabilities', 'Total liabilities', [57215, 54770], 1), row('LiabilitiesAndStockholdersEquity', 'Total liabilities and equity', [76585, 71610], 1)] } };
+    const d9 = F.debtFace(dom, 'USD');
+    ok(d9.tot.get('2016-12-31') === 35095e6 && d9.tot.get('2017-12-31') === 36324e6, '(41) F39: סכום־ביניים בלי "Total" שכולל שורה שלא זוהתה כחוב — במקום השורות (35,095, לא 62,953)');
+    // ...אבל רצף שיש בו שורה שאינה חוב במפורש (ריפו) — השורה לא נכנסת (הכלל של F38)
+    const rp = JSON.parse(JSON.stringify(dom)); rp.bs.rows[6] = row('FederalFundsPurchasedAndSecuritiesSoldUnderAgreementsToRepurchase', 'Securities sold under agreements to repurchase', [1379, 2373]);
+    ok(F.debtFace(rp, 'USD').tot.get('2016-12-31') === (1709 + 3155 + 24878 + 2980) * 1e6, '(41) F39: ריפו ברצף — לא סכום של חוב, השורות נשארות');
+    // F40 (Targa ‏2015): ‏"Accounts receivable securitization facility" ב־CollateralizedFinancings — חוב
+    const trg = { bs: { cols: [{ end: '2015-12-31' }], scale: { cur: 1e6, sh: 1 }, rows: [row('Assets', 'Total assets', [13253.7], 1),
+      row('AccountsPayableAndAccruedLiabilitiesCurrent', 'Accounts payable and accrued liabilities', [657.1]), row('CollateralizedFinancings', 'Accounts receivable securitization facility', [219.3]),
+      row('LiabilitiesCurrent', 'Total current liabilities', [881.6], 1), row('LongTermDebtNoncurrent', 'Long-term debt', [5718.8]),
+      row('NotesReceivableNet', 'Notes receivable', [12]), row('LiabilitiesAndStockholdersEquity', 'Total liabilities and owners’ equity', [13253.7], 1)] } };
+    ok(Math.abs(F.debtFace(trg, 'USD').tot.get('2015-12-31') - 5938.1e6) < 1, '(41) F40: איגוח חייבים — חוב (5,938.1); "Notes receivable" — לא');
+    // F41: slim שומר את החלויות שאחרי "סך התחייבויות והון" (Seagate ‏10-Q ‏2020), ומאזן ישן בלעדיהן נקרא שוב רק כשהשוטפות לא מסתכמות
+    const stx = { cols: [{ end: '2020-10-02' }], scale: { cur: 1e6, sh: 1 }, rows: [row('Assets', 'Total assets', [8000], 1), row('AccountsPayableCurrent', 'Accounts payable', [1500]),
+      row('LiabilitiesCurrent', 'Total current liabilities', [1525], 1), row('LongTermDebtNoncurrent', 'Long-term debt, less current portion', [4138]),
+      row('LiabilitiesAndStockholdersEquity', 'Total liabilities and equity', [8000], 1), row('LongTermDebtCurrent', 'Less: current portion of debt', [25]), row('Goodwill', 'Goodwill', [1237])] };
+    const sl = B9.slim(stx), old = { ...sl, rows: sl.rows.slice(0, 5) }; delete old.t;
+    ok(sl.t === 1 && sl.rows.length === 6 && sl.rows[5].tag === 'LongTermDebtCurrent' && F.debtFace({ bs: sl }, 'USD').tot.get('2020-10-02') === 4163e6, '(41) F41: slim — החלויות שאחרי הסך נשמרות (4,163)');
+    ok(B9.needBs({ bs: old }) && !B9.needBs({ bs: sl }) && !B9.needBs({ bs: { ...old, rows: old.rows.map((r) => (r.tag === 'LiabilitiesCurrent' ? { ...r, v: [1500] } : r)) } }),
+      '(41) F41: needBs — רק מאזן ישן שהשוטפות שלו גדולות מהשורות שלפניהן');
+    const got = [];
+    const gt = async (u) => { got.push(u); if (/FilingSummary/.test(u)) return '<Report><HtmlFileName>R2.htm</HtmlFileName><ShortName>Condensed Consolidated Balance Sheets</ShortName><MenuCategory>Statements</MenuCategory></Report>'; throw new Error('http_404'); };
+    const rm = await B9.readMissing({ form: '10-Q', bs: old, is: { rows: [] } }, 'https://x/', null, gt);
+    ok(rm && rm.bs && rm.bs.t === 1 && !B9.needBs({ bs: rm.bs }), '(41) F41: readMissing — דף שלא נמצא: מסומן t, לא נקרא שוב בכל סבב');
+    // F37: שורות הרווח בהודעה (CrowdStrike ‏Q4 FY2026), והרבעון שנמחק בכוונה — מההודעה, לא מ־Yahoo
+    const CR = '<table><tr><td></td><td>Three Months Ended</td><td>Year Ended</td></tr><tr><td>Net income (loss)</td><td>40,775</td><td>(86,735)</td><td>(161,165)</td><td>(12,566)</td></tr>'
+      + '<tr><td>Net income (loss) attributable to non-controlling interest</td><td>2,084</td><td>(449)</td><td>1,337</td><td>2,675</td></tr>'
+      + '<tr><td>Net income (loss) attributable to CrowdStrike</td><td>$</td><td>38,691</td><td>$</td><td>(86,286)</td><td>$</td><td>(162,502)</td><td>$</td><td>(15,241)</td></tr>'
+      + '<tr><td>Net income (loss) per share attributable to CrowdStrike common stockholders, diluted</td><td>$</td><td>0.15</td><td>$</td><td>(0.35)</td><td>$</td><td>(0.65)</td><td>$</td><td>(0.06)</td></tr></table>';
+    const ni9 = P9.parseNi(CR);
+    ok(ni9.length === 2 && ni9[1].v.join() === '38691,-86286,-162502,-15241' && !ni9.some((r) => /non-controlling|per share/.test(r.label)), '(41) F37: parseNi — שורות הרווח, בלי זכויות מיעוט ובלי רווח למניה');
+    const E = ['2025-04-30', '2025-07-31', '2025-10-31', '2026-01-31'];
+    const mk = () => ({ fy: ['2025-01-31', '2026-01-31'], q: E.slice(), A: { ni: [-19271e3, -162502e3] }, Q: { ni: [-104264e3, -70153e3, -33997e3, null], eps: [-0.42, -0.28, -0.14, null], sh: [248e6, 250e6, 251e6, 252e6] },
+      qmix: [{ k: 'qmix', m: 'ni', p: E[3], x: 'rst' }, { k: 'qmix', m: 'op', p: E[3], x: 'rst' }, { k: 'qmix', m: 'op', p: E[2], x: 'rst' }], shEst: [E[3]], derived: {}, splitsUsed: [] });
+    const s9 = mk(), P = { [E[3]]: { end: E[3], ni: ni9, rows: P9.parse(CR).concat([{ t: 0, label: 'Weighted-average shares used, diluted', v: [258133, 248000, 246000, 245000] }]) } };
+    const o9 = F.q4Ni(s9, P);
+    ok(o9.length === 1 && s9.Q.ni[3] === 38691e3 && !s9.qmix.some((x) => x.m === 'ni') && s9.qmix.some((x) => x.m === 'op'), '(41) F37: q4Ni — הרבעון מהשורה המאומתת בעמודה השנתית (38.7M); הסימון qmix של הרווח יורד');
+    F.q4Press(s9, P);
+    ok(s9.Q.eps[3] === 0.15, '(41) F37: הרווח למניה של הרבעון — מאותה הודעה (0.15)');
+    const s0 = mk(); s0.A.ni[1] = -170000e3;
+    ok(F.q4Ni(s0, P).length === 0 && s0.Q.ni[3] == null, '(41) F37: העמודה השנתית לא שווה לשנתי שלנו — לא נוגעים');
+    const s1 = mk(), y1 = { q: E.slice(), Q: { ni: [-104e6, -70e6, -34e6, 59377e3], op: [1, 2, 3, 13786e3] } }; s1.Q.op = [5, 6, null, null];
+    F.yQuarterFill(s1, y1, true, []);
+    ok(s1.Q.ni[3] == null && s1.Q.op[3] == null && s1.Q.op[2] === 3, '(41) F37: רבעון רביעי שנמחק בכוונה (qmix rst) — לא ממלאים מ־Yahoo; רבעון באמצע השנה — כמו קודם');
+    ok(B9.prNeed({ rows: [{ label: 'Diluted EPS', v: [1] }], pv: 4 }, '2026-01-31', Date.parse('2026-11-19')) && !B9.prNeed({ rows: [{ label: 'Diluted EPS', v: [1] }], pv: 4 }, '2020-01-31', Date.parse('2026-11-19'))
+      && !B9.prNeed({ rows: [{ label: 'Diluted EPS', v: [1] }], pv: 4, nv: 1 }, '2026-01-31', Date.parse('2026-11-19')), '(41) F37: prNeed — רשומה מהשנתיים האחרונות בלי nv נקראת שוב פעם אחת');
   }
 })().catch((e) => { console.error('נכשל:', e.stack || e.message); process.exit(1); });

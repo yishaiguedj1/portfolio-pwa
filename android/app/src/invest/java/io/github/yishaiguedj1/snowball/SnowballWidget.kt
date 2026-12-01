@@ -19,12 +19,15 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.ColorFilter
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.LocalSize
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -44,6 +47,7 @@ import androidx.glance.layout.Row
 import androidx.glance.layout.RowScope
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
@@ -66,6 +70,8 @@ import java.util.Locale
  * בהיר/כהה לפי מצב המערכת. נגיעה בכרטיס → האפליקציה על אותה מניה (‎#stock=SYM, openStockFromHash באתר).
  */
 class SnowballWidget : GlanceAppWidget() {
+    // הגודל האמיתי (LocalSize) — בווידג'ט צר הכותרת והבועה מתקצרות
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
@@ -111,41 +117,41 @@ class RefreshAction : ActionCallback {
     }
 }
 
-// הצבעים של העיצוב המאושר (אותם משתנים כמו lib/widget-html.js: --w, --w2, --on, --var …)
+// הצבעים — 20/11/2026 (בקשת המשתמש): זכוכית כמו Invest (invest-glass.css). הרקע, הכרטיסים, הכפתורים והקפסולות = משאבי ציור
+// 20/11/2026 (תיקון אחרי הצילום מהטלפון — שכבות XML יצאו שטוחות): חומר הזכוכית = תמונות 9-patch שמצולמות מאותו CSS של התצוגה
+// המקדימה שאושרה (tools/widget-glass.js → drawable(-night)-xxhdpi): צל, שפה בהירה וזוהר פנימי — אותם פיקסלים. כל תמונה כוללת
+// שוליים לצל (G_*): הקופסה בקוד גדולה בהם, והתוכן מרופד בהם. כאן רק טקסט וגלולות.
 private object C {
-    // 30/09 (בקשת המשתמש): כמו באפליקציה — רקע systemGroupedBackground / שחור (‎--bg), כרטיס לבן / ‎#1C1C1E (‎.stock)
-    val w = ColorProvider(Color(0xFFF2F2F7), Color(0xFF000000))
-    val w2 = ColorProvider(Color(0xFFFFFFFF), Color(0xFF1C1C1E))
     val on = ColorProvider(Color(0xFF111413), Color(0xFFF3F5F4))
     val variant = ColorProvider(Color(0xFF5D6561), Color(0xFFA3A9A6))
     val pos = ColorProvider(Color(0xFF16A34A), Color(0xFF34C759))
     val neg = ColorProvider(Color(0xFFDC2626), Color(0xFFFF453A))
-    val pill = ColorProvider(Color(0xFFEEF0EF), Color(0xFF2B2D31))
-    val posBg = ColorProvider(Color(0x2934C759), Color(0x2934C759))
-    val negBg = ColorProvider(Color(0x26FF453A), Color(0x26FF453A))
-    val tagBg = ColorProvider(Color(0x24FF453A), Color(0x24FF453A))
-    val manBg = ColorProvider(Color(0x2634C759), Color(0x2634C759))
-    val white: GColor = ColorProvider(Color.White, Color.White)
-    val tileEdge = ColorProvider(Color(0xFFE3E3E8), Color(0xFF1C1C1E))
-    // 30/09 (בקשת המשתמש): הבועה כמו .ext-sess באפליקציה — רקע ‎--surface-2 (‎#E9E9EE / ‎#2C2C2E על ‎#1C1C1E), ירוק/אדום ‎--gain/‎--loss
-    val bubBg = ColorProvider(Color(0xFFE9E9EE), Color(0xFF2C2C2E))
-    // 30/09 (בקשת המשתמש): מה שיושב על הרקע (טאבים, חיצים, רענון, שער הדולר) = בצבע הכרטיסים — בולט ואחיד (כמו קבוצות של אפל);
-    // הטאב הפעיל = כמו .tab.active באפליקציה: ‎--primary עם טקסט ‎--on-primary
-    val chip = ColorProvider(Color(0xFFFFFFFF), Color(0xFF1C1C1E))
-    val primary = ColorProvider(Color(0xFF30D158), Color(0xFF30D158))
-    val onPrimary = ColorProvider(Color(0xFF06281A), Color(0xFF06281A))
-    val bubPos = ColorProvider(Color(0xFF30D158), Color(0xFF30D158))
-    val bubNeg = ColorProvider(Color(0xFFFF453A), Color(0xFFFF453A))
     val letter: GColor = ColorProvider(Color(0xFF3A3A3C), Color(0xFF3A3A3C))
-    val dot = ColorProvider(Color(0xFF8E9490), Color(0xFF8E9490))
-    val btnBorder = ColorProvider(Color(0xFFDFE2E0), Color(0xFF3C3E42))
+    val onPrimary = ColorProvider(Color(0xFF06281A), Color(0xFF06281A))
 }
 
 private fun ltr(s: String) = "\u2066$s\u2069"
 private fun dirColor(d: Dir) = when (d) { Dir.POS -> C.pos; Dir.NEG -> C.neg; Dir.FLAT -> C.on }
 private fun softColor(d: Dir) = when (d) { Dir.POS -> C.pos; Dir.NEG -> C.neg; Dir.FLAT -> C.variant }
-private fun bubColor(d: Dir) = when (d) { Dir.POS -> C.bubPos; Dir.NEG -> C.bubNeg; Dir.FLAT -> C.variant }
-private fun chipBg(d: Dir) = when (d) { Dir.POS -> C.posBg; Dir.NEG -> C.negBg; Dir.FLAT -> C.pill }
+/** הגלולה והנקודה — תמונות מעוגלות (tools/widget-glass.js): cornerRadius של Glance לא נחתך בכל מכשיר */
+private fun dayBg(d: Dir) = when (d) { Dir.POS -> R.drawable.day_pos; Dir.NEG -> R.drawable.day_neg; Dir.FLAT -> R.drawable.day_flat }
+private fun dotImg(d: Dir) = when (d) { Dir.POS -> R.drawable.dot_pos; Dir.NEG -> R.drawable.dot_neg; Dir.FLAT -> R.drawable.dot_flat }
+
+@Composable
+private fun Dot(d: Dir) { Image(ImageProvider(dotImg(d)), contentDescription = null, modifier = GlanceModifier.size(6.dp)) }
+
+/** הרקע של Invest (‎--gl-ambient: ירוק, טורקיז וסגול) — תמונה מוכנה בבהיר ובכהה, נמתחת לגודל הווידג'ט */
+/** שולי הצל בתמונות הזכוכית (dp) — זהים ל־tools/widget-glass.js */
+/** הכרטיס העליון בתיק — שקע ללוגו (tools/widget-glass.js, NOTCH): L גודל הלוגו, p הריפוד מעליו, d עומק השקע */
+private data class NotchG(val L: Int, val p: Int, val d: Int, val res: Int)
+/** ראש עמודת השם בכרטיס עם השקע — כך שהאותיות יוצאות בדיוק במקום של הכרטיסים האחרים (נמדד ב־widget-shots) */
+private const val NAME_TOP = 13
+/** השקע שנבחר (20/11/2026, אפשרות ב): לוגו 84dp, ריפוד 2dp מעליו, השקע בעומק 18dp — 2dp מעל אותיות השם */
+private val NOTCH = NotchG(84, 2, 18, R.drawable.glass_card_notch)
+
+private object G { const val CARD_T = 1; const val CARD_S = 3; const val CARD_B = 6; const val S = 2; const val T = 1; const val B3 = 3; const val B4 = 4 }
+
+private val BG = GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_bg), ContentScale.FillBounds).cornerRadius(28.dp)
 
 private fun stockIntent(context: Context, sym: String, extra: String = ""): Intent =
     Intent(Intent.ACTION_VIEW, Uri.parse(context.getString(R.string.launchUrl) + "#stock=" + Uri.encode(sym) + extra))
@@ -180,6 +186,9 @@ private class Dirn(context: Context, lang: String) {
 private typealias Part = @Composable RowScope.() -> Unit
 
 @Composable
+private fun narrow() = LocalSize.current.width < 340.dp
+
+@Composable
 private fun DRow(d: Dirn, modifier: GlanceModifier = GlanceModifier, parts: List<Part>) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) { d.order(parts).forEach { it() } }
 }
@@ -189,7 +198,8 @@ private fun Content(context: Context, model: WidgetModel?, logos: Map<String, Bi
     val lang = WidgetStore.lang(context)
     val lc = localized(context, lang)
     val d = Dirn(context, lang)
-    Box(GlanceModifier.fillMaxSize().background(C.w).cornerRadius(28.dp)) {
+    val ng = NOTCH
+    Box(BG) {
         Column(GlanceModifier.fillMaxSize()) {
             Header(lc, d, model?.fx, updated)
             if (model == null || model.rows.isEmpty()) {
@@ -205,9 +215,9 @@ private fun Content(context: Context, model: WidgetModel?, logos: Map<String, Bi
                 }
             } else {
                 // בלי פס גלילה: הסגנון Glance.AppWidget.List נדרס ב־res/values/styles.xml
-                LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight().padding(start = 10.dp, end = 10.dp)) {
+                LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight().padding(start = 7.dp, end = 7.dp)) {
                     items(model.rows, itemId = { it.sym.hashCode().toLong() }) { row ->
-                        Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) { Card(context, lc, d, row, logos[row.sym]) }
+                        Column(GlanceModifier.fillMaxWidth()) { Card(context, lc, d, row, logos[row.sym], notch = if (row === model.rows.first()) ng else null) }
                     }
                 }
             }
@@ -215,10 +225,10 @@ private fun Content(context: Context, model: WidgetModel?, logos: Map<String, Bi
         /* הלוגו (98dp מ־30/09/2026, היה 84dp — בקשת המשתמש) — בשכבה מעל הרשימה, עולה ~28dp על הכרטיס הראשון (הכותרת לא גדלה).
            נגיעה בכל הלוגו — גם בחלק שמעל הכרטיס — פותחת את האפליקציה (בקשת המשתמש). רק ריבוע הלוגו לוחץ;
            מחוץ לו הנגיעה עוברת לכרטיס. גלילה שמתחילה על הלוגו לא גוללת (הוא תופס את המגע). */
-        Box(GlanceModifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.TopCenter) {
+        Box(GlanceModifier.fillMaxWidth().padding(top = ng.p.dp), contentAlignment = Alignment.TopCenter) {
             Image(
                 ImageProvider(R.drawable.widget_logo), contentDescription = lc.getString(R.string.app_name),
-                modifier = GlanceModifier.size(98.dp).clickable(actionStartActivity(tabIntent(context, "stocks"))),
+                modifier = GlanceModifier.size(ng.L.dp).clickable(actionStartActivity(tabIntent(context, "stocks"))),
             )
         }
     }
@@ -228,25 +238,31 @@ private fun Content(context: Context, model: WidgetModel?, logos: Map<String, Bi
    מהצד השני בועת שער הדולר כמו באפליקציה (נקודה + "שער הדולר", מתחת ₪3.06). בועת מצב השוק הוסרה (בקשת המשתמש) —
    מצב המסחר כבר מופיע בבועה של כל כרטיס. תצוגה מקדימה אושרה 28/09/2026. */
 @Composable
-private fun Header(lc: Context, d: Dirn, fx: Fx?, updated: Long) {
+private fun Header(lc: Context, d: Dirn, fx: Fx?, updated: Long, logo: (@Composable () -> Unit)? = null) {
     val time = if (updated <= 0L) "—" else DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(updated))
-    Column(GlanceModifier.fillMaxWidth().height(74.dp).padding(start = 14.dp, end = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+    // ווידג'ט המעקב (20/11/2026): הלוגו באמצע שורת הכותרת — לא חופף לטאבים, והחלק העליון נמוך יותר
+    Column(
+        if (logo == null) GlanceModifier.fillMaxWidth().height(74.dp).padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
+        else GlanceModifier.fillMaxWidth().height(90.dp).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 2.dp),
+        verticalAlignment = if (logo == null) Alignment.Bottom else Alignment.CenterVertically,
+    ) {
         DRow(d, GlanceModifier.fillMaxWidth(), listOf(
             {
-                // מסגרת דקה: עיגול בצבע המסגרת ובתוכו עיגול הרקע (ל־Glance אין border)
+                // עיגול זכוכית, הסמל בצבע הטקסט — כמו כפתורי ההדר ב־Invest
                 Box(
-                    GlanceModifier.size(34.dp).cornerRadius(17.dp).background(C.btnBorder).padding(1.dp)
-                        .clickable(actionRunCallback<RefreshAction>()),
+                    GlanceModifier.width((36 + 2 * G.S).dp).height((36 + G.T + G.B3).dp).background(ImageProvider(R.drawable.glass_circle))
+                        .padding(top = G.T.dp, bottom = G.B3.dp).clickable(actionRunCallback<RefreshAction>()),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(C.chip), contentAlignment = Alignment.Center) {
-                        Image(ImageProvider(R.drawable.ic_widget_refresh), contentDescription = lc.getString(R.string.wRefresh), modifier = GlanceModifier.size(19.dp))
-                    }
+                    Image(ImageProvider(R.drawable.ic_widget_refresh), contentDescription = lc.getString(R.string.wRefresh),
+                        modifier = GlanceModifier.size(19.dp), colorFilter = ColorFilter.tint(C.on))
                 }
             },
             { Spacer(GlanceModifier.width(8.dp)) },
-            { Text(lc.getString(R.string.wUpdated, time), style = TextStyle(color = C.variant, fontSize = 12.sp), maxLines = 1) },
+            { Text(if (narrow()) time else lc.getString(R.string.wUpdated, time), style = TextStyle(color = C.variant, fontSize = 12.sp), maxLines = 1) },
             { Spacer(GlanceModifier.defaultWeight()) },
+            { if (logo != null) logo() },
+            { if (logo != null) Spacer(GlanceModifier.defaultWeight()) },
             { if (fx != null) FxPill(lc, d, fx) },
         ))
     }
@@ -254,68 +270,68 @@ private fun Header(lc: Context, d: Dirn, fx: Fx?, updated: Long) {
 
 @Composable
 private fun FxPill(lc: Context, d: Dirn, fx: Fx) {
-    val dot = if (!fx.open) C.dot else when (fx.dir) { Dir.POS -> C.pos; Dir.NEG -> C.neg; Dir.FLAT -> C.dot }
-    Column(
-        // 30/09 (בקשת המשתמש): בצבע של .fx-pill באפליקציה (‎--surface-2) — כמו הבועה
-        GlanceModifier.cornerRadius(12.dp).background(C.bubBg).padding(start = 11.dp, end = 11.dp, top = 4.dp, bottom = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        DRow(d, parts = listOf(
-            { Box(GlanceModifier.size(6.dp).cornerRadius(3.dp).background(dot)) {} },
-            { Spacer(GlanceModifier.width(5.dp)) },
-            { Text(lc.getString(R.string.wFx), style = TextStyle(color = C.variant, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1) },
-        ))
-        // "₪3.06" — הסימן קטן מהמספר (כמו .fx-cur באפליקציה), תמיד משמאל: Row מסדר לפי כיוון הטלפון, אז הופכים ב־RTL
-        val cur: Part = { Text("₪", style = TextStyle(color = C.variant, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1) }
-        val num: Part = { Text(fx.value, style = TextStyle(color = C.on, fontSize = 15.sp, fontWeight = FontWeight.Bold), maxLines = 1) }
-        Row(verticalAlignment = Alignment.Bottom) { (if (d.rtlPhone) listOf(num, cur) else listOf(cur, num)).forEach { it() } }
-    }
+    val dot = if (!fx.open) Dir.FLAT else fx.dir
+    // 20/11/2026: קפסולת זכוכית בשורה אחת "● דולר ₪3.33" — כמו ‎.fx-pill בהדר של Invest
+    // "₪3.33" — הסימן קטן מהמספר, תמיד משמאל: Row מסדר לפי כיוון הטלפון, אז הופכים ב־RTL
+    val cur: Part = { Text("₪", style = TextStyle(color = C.on, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1) }
+    val num: Part = { Text(fx.value, style = TextStyle(color = C.on, fontSize = 15.sp, fontWeight = FontWeight.Bold), maxLines = 1) }
+    DRow(d, GlanceModifier.height((34 + G.T + G.B3).dp).background(ImageProvider(R.drawable.glass_pill))
+        .padding(start = (12 + G.S).dp, end = (12 + G.S).dp, top = G.T.dp, bottom = G.B3.dp), listOf(
+        { Dot(dot) },
+        { Spacer(GlanceModifier.width(5.dp)) },
+        { Text(lc.getString(R.string.wFxShort), style = TextStyle(color = C.variant, fontSize = 12.5.sp, fontWeight = FontWeight.Medium), maxLines = 1) },
+        { Spacer(GlanceModifier.width(5.dp)) },
+        { Row(verticalAlignment = Alignment.Bottom) { (if (d.rtlPhone) listOf(num, cur) else listOf(cur, num)).forEach { it() } } },
+    ))
 }
 
+/** 20/11/2026 (בקשת המשתמש, תצוגה מקדימה "קומפקטי" אושרה): כרטיס זכוכית כמו כרטיס המניה ב־Invest — לוגו עגול; סימבול + תגית + שם,
+ *  מתחת בועת המסחר המורחב; מחיר, מתחת גלולת השינוי היומי באותו סדר כמו באפליקציה ("−$3.12 −1.35%"). אותו גובה (74dp). */
 @Composable
-private fun Card(context: Context, lc: Context, d: Dirn, r: WidgetRow, logo: Bitmap?, extra: String = "") {
+private fun Card(context: Context, lc: Context, d: Dirn, r: WidgetRow, logo: Bitmap?, extra: String = "", notch: NotchG? = null) {
     DRow(
         d,
-        GlanceModifier.fillMaxWidth().height(74.dp).cornerRadius(18.dp).background(C.w2)
-            .padding(start = 11.dp, end = 11.dp).clickable(actionStartActivity(stockIntent(context, r.sym, extra))),
+        GlanceModifier.fillMaxWidth().height((74 + G.CARD_T + G.CARD_B).dp).background(ImageProvider(notch?.res ?: R.drawable.glass_card))
+            .padding(start = (11 + G.CARD_S).dp, end = (11 + G.CARD_S).dp, top = G.CARD_T.dp, bottom = G.CARD_B.dp).clickable(actionStartActivity(stockIntent(context, r.sym, extra))),
         listOf(
             {
-                // אריח לבן על כרטיס לבן — קו מתאר עדין כמו באפליקציה (בכהה הקו בצבע הכרטיס = לא נראה). אותו גודל 40dp
-                Box(GlanceModifier.size(40.dp).cornerRadius(11.dp).background(C.tileEdge).padding(1.dp), contentAlignment = Alignment.Center) {
-                    Box(GlanceModifier.fillMaxSize().cornerRadius(10.dp).background(C.white), contentAlignment = Alignment.Center) {
-                        if (logo != null) Image(ImageProvider(logo), contentDescription = null, modifier = GlanceModifier.size(if (r.sym.endsWith(".TA")) 38.dp else 31.dp), contentScale = ContentScale.Fit)
+                // לוגו עגול (‎.stock-logo) — דיסק לבן; התמונה בתוך העיגול (ת"א — מלאה, נחתכת לעיגול באנדרואיד 12+)
+                Box(GlanceModifier.width((40 + 2 * G.S).dp).height((40 + G.T + G.B4).dp).background(ImageProvider(R.drawable.logo_disc))
+                    .padding(start = G.S.dp, end = G.S.dp, top = G.T.dp, bottom = G.B4.dp), contentAlignment = Alignment.Center) {
+                    Box(GlanceModifier.size(40.dp).cornerRadius(20.dp), contentAlignment = Alignment.Center) {
+                        if (logo != null) Image(ImageProvider(logo), contentDescription = null, modifier = GlanceModifier.size(if (r.sym.endsWith(".TA")) 40.dp else 27.dp), contentScale = ContentScale.Fit)
                         else Text(r.disp.take(1), style = TextStyle(color = C.letter, fontSize = 17.sp, fontWeight = FontWeight.Bold))
                     }
                 }
             },
-            { Spacer(GlanceModifier.width(10.dp)) },
+            { Spacer(GlanceModifier.width(8.dp)) },
             {
-                // סימבול + תגית + שם החברה בשורה אחת; מתחת — הבועה של האפליקציה
-                Column(GlanceModifier.defaultWeight(), horizontalAlignment = d.s) {
+                // בכרטיס עם השקע: השם באותו מקום כמו בשאר הכרטיסים (השקע נעצר 2dp מעל האותיות), אבל מקובע למעלה —
+                // בגופן מוגדל העמודה גדלה רק כלפי מטה ולא עולה על השקע
+                Column(if (notch == null) GlanceModifier.defaultWeight() else GlanceModifier.defaultWeight().fillMaxHeight().padding(top = NAME_TOP.dp),
+                    horizontalAlignment = d.s, verticalAlignment = if (notch == null) Alignment.CenterVertically else Alignment.Top) {
                     DRow(d, GlanceModifier.fillMaxWidth(), listOf(
-                        { Text(ltr(r.disp), style = TextStyle(color = C.on, fontSize = 17.sp, fontWeight = FontWeight.Bold), maxLines = 1) },
-                        { Spacer(GlanceModifier.width(6.dp)) },
-                        { Tag(lc, r.src) },
-                        { Spacer(GlanceModifier.width(6.dp)) },
-                        { Text(r.name, modifier = GlanceModifier.defaultWeight(), style = TextStyle(color = C.variant, fontSize = 12.5.sp, textAlign = d.ts), maxLines = 1) },
+                        // 20/11/2026 (בקשת המשתמש): בלי תגית המקור — יותר מקום לשם המלא של החברה
+                        { Text(ltr(r.disp), style = TextStyle(color = C.on, fontSize = 16.5.sp, fontWeight = FontWeight.Bold), maxLines = 1) },
+                        { Spacer(GlanceModifier.width(7.dp)) },
+                        { Text(r.name, modifier = GlanceModifier.defaultWeight(), style = TextStyle(color = C.variant, fontSize = 12.sp, textAlign = d.ts), maxLines = 1) },
                     ))
                     val b = r.bubble
                     if (b != null) {
-                        Spacer(GlanceModifier.height(4.dp))
-                        SessionBubble(d, b)
+                        if (!b.closed || b.l2.isNotEmpty() || b.pct.isNotEmpty()) { Spacer(GlanceModifier.height(5.dp)); SessionBubble(d, b) }
                     } else if (r.sub.isNotEmpty()) { // שרתון ישן בלי bubble
-                        Spacer(GlanceModifier.height(4.dp))
+                        Spacer(GlanceModifier.height(5.dp))
                         Text(r.sub + (if (r.subPct.isNotEmpty()) " " + ltr(r.subPct) else ""), style = TextStyle(color = C.variant, fontSize = 11.sp), maxLines = 1)
                     }
                 }
             },
-            { Spacer(GlanceModifier.width(10.dp)) },
+            { Spacer(GlanceModifier.width(8.dp)) },
             {
                 Column(horizontalAlignment = d.e) {
-                    Text(ltr(r.price), style = TextStyle(color = C.on, fontSize = 19.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-                    Spacer(GlanceModifier.height(5.dp))
-                    if (r.chg.isNotEmpty()) Box(GlanceModifier.cornerRadius(9.dp).background(chipBg(r.dir)).padding(start = 7.dp, end = 7.dp, top = 2.dp, bottom = 2.dp)) {
-                        Text(ltr(r.chg), style = TextStyle(color = dirColor(r.dir), fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text(ltr(r.price), style = TextStyle(color = C.on, fontSize = 20.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    Spacer(GlanceModifier.height(4.dp))
+                    if (r.chg.isNotEmpty()) Box(GlanceModifier.background(ImageProvider(dayBg(r.dir))).padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)) {
+                        Text(ltr(dayChip(r.chg)), style = TextStyle(color = dirColor(r.dir), fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                     }
                 }
             },
@@ -323,53 +339,42 @@ private fun Card(context: Context, lc: Context, d: Dirn, r: WidgetRow, logo: Bit
     )
 }
 
-/** הבועה — כמו .ext-sess באפליקציה, מותאמת לגודל: סגור = שתי שורות על רקע אפור; מסחר מורחב = שורה אחת צבעונית */
+/** "−$3.12 (−1.35%)" מהשרתון → "−$3.12  −1.35%" — הסכום משמאל והאחוז מימין, כמו ‎.day-chg באפליקציה (בלי סוגריים) */
+internal fun dayChip(chg: String): String {
+    val i = chg.lastIndexOf(" (")
+    return if (i > 0 && chg.endsWith(")")) chg.substring(0, i) + "  " + chg.substring(i + 2, chg.length - 1) else chg
+}
+
+/** הבועה — כמו ‎.ext-sess באפליקציה: קפסולת זכוכית, נקודה + המסחר המורחב + האחוז בצבע הכיוון.
+ *  השוק סגור — כמו באפליקציה: בלי שורת "השוק סגור" ובלי הנקודה, רק שורת המסחר האחרון ("מסחר־מאוחר +0.3%") */
 @Composable
 private fun SessionBubble(d: Dirn, b: Bubble) {
-    if (b.closed) {
-        Column(GlanceModifier.cornerRadius(10.dp).background(C.bubBg).padding(start = 7.dp, end = 7.dp, top = 3.dp, bottom = 3.dp), horizontalAlignment = d.s) {
-            DRow(d, parts = listOf(
-                { Box(GlanceModifier.size(6.dp).cornerRadius(3.dp).background(C.dot)) {} },
-                { Spacer(GlanceModifier.width(4.dp)) },
-                { Text(b.l1, style = TextStyle(color = C.variant, fontSize = 10.5.sp, fontWeight = FontWeight.Medium), maxLines = 1) },
-            ))
-            if (b.l2.isNotEmpty() || b.pct.isNotEmpty()) DRow(d, parts = listOf(
-                { Text(b.l2, style = TextStyle(color = C.variant, fontSize = 10.5.sp, fontWeight = FontWeight.Medium), maxLines = 1) },
-                { Spacer(GlanceModifier.width(4.dp)) },
-                { Text(ltr(b.pct), style = TextStyle(color = bubColor(b.dir), fontSize = 10.5.sp, fontWeight = FontWeight.Bold), maxLines = 1) },
-            ))
-        }
+    val parts = mutableListOf<Part>()
+    if (narrow()) {
+        // צר: רק נקודה ואחוז — בלי שם המסחר שנחתך ל"מסחר…"
+        parts += { Dot(b.dir) }
+        if (b.pct.isNotEmpty()) parts += { Spacer(GlanceModifier.width(5.dp)) }
+        if (b.pct.isNotEmpty()) parts += { Text(ltr(b.pct), style = TextStyle(color = softColor(b.dir), fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1) }
+    } else if (b.closed) {
+        if (b.l2.isNotEmpty()) parts += { Text(b.l2, style = TextStyle(color = C.variant, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1) }
+        if (b.l2.isNotEmpty() && b.pct.isNotEmpty()) parts += { Spacer(GlanceModifier.width(5.dp)) }
+        if (b.pct.isNotEmpty()) parts += { Text(ltr(b.pct), style = TextStyle(color = softColor(b.dir), fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1) }
     } else {
-        DRow(d, GlanceModifier.cornerRadius(10.dp).background(C.bubBg).padding(start = 9.dp, end = 9.dp, top = 3.dp, bottom = 3.dp), listOf(
-            { Box(GlanceModifier.size(6.dp).cornerRadius(3.dp).background(bubColor(b.dir))) {} },
-            { Spacer(GlanceModifier.width(5.dp)) },
-            { Text(b.l1, style = TextStyle(color = bubColor(b.dir), fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1) },
-            { Spacer(GlanceModifier.width(5.dp)) },
-            { Text(ltr(b.pct), style = TextStyle(color = bubColor(b.dir), fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1) },
-        ))
+        parts += { Dot(b.dir) }
+        parts += { Spacer(GlanceModifier.width(5.dp)) }
+        parts += { Text(b.l1, style = TextStyle(color = softColor(b.dir), fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1) }
+        parts += { Spacer(GlanceModifier.width(5.dp)) }
+        parts += { Text(ltr(b.pct), style = TextStyle(color = softColor(b.dir), fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1) }
     }
+    DRow(d, GlanceModifier.background(ImageProvider(R.drawable.glass_fill)).padding(start = 9.dp, end = 9.dp, top = 2.dp, bottom = 3.dp), parts)
 }
-
-@Composable
-private fun Tag(lc: Context, src: Src) {
-    when (src) {
-        Src.IBKR -> Box(GlanceModifier.height(18.dp).width(25.dp).cornerRadius(9.dp).background(C.tagBg), contentAlignment = Alignment.Center) {
-            Image(ImageProvider(R.drawable.tag_ibkr), contentDescription = "IBKR", modifier = GlanceModifier.size(12.dp))
-        }
-        Src.MANUAL -> Box(GlanceModifier.height(18.dp).cornerRadius(9.dp).background(C.manBg).padding(start = 5.dp, end = 5.dp), contentAlignment = Alignment.Center) {
-            Text(lc.getString(R.string.wManual), style = TextStyle(color = C.pos, fontSize = 10.sp, fontWeight = FontWeight.Bold))
-        }
-        // v249: פריטי מעקב מופיעים רק בווידג'ט "רשימות מעקב" — שם כל השורות ממעקב, בלי תגית (רעש)
-        Src.WATCH -> {}
-    }
-}
-
 
 /* ---------------- v249: ווידג'ט "רשימות מעקב" ----------------
    ווידג'ט נפרד מהתיק (בקשת המשתמש): אותה כותרת, אותו לוגו ואותם כרטיסים, ומתחת לכותרת טאבים — אחד לכל רשימה,
    כמו בטאב המעקב באפליקציה. נגיעה בטאב מחליפה את הרשימה בווידג'ט הזה בלבד (כל ווידג'ט זוכר את שלו) —
    אפשר לשים כמה ווידג'טים, כל אחד על רשימה אחרת. יותר מ־3 רשימות: חלון של 3 טאבים + חצים. */
 class SnowballWatchWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             val st = currentState<Preferences>()
@@ -420,9 +425,15 @@ private fun WatchContent(context: Context, lists: List<WatchList>, sel: WatchLis
     val lang = WidgetStore.lang(context)
     val lc = localized(context, lang)
     val d = Dirn(context, lang)
-    Box(GlanceModifier.fillMaxSize().background(C.w).cornerRadius(28.dp)) {
+    Box(BG) {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(lc, d, model?.fx, updated)
+            // 20/11/2026 (בקשת המשתמש): הלוגו (80dp) באמצע שורת הכותרת — לא מסתיר את הטאבים, והחלק העליון מינימלי
+            Header(lc, d, model?.fx, updated) {
+                Image(
+                    ImageProvider(R.drawable.widget_logo), contentDescription = lc.getString(R.string.app_name),
+                    modifier = GlanceModifier.size(80.dp).clickable(actionStartActivity(tabIntent(context, "wishlist", sel?.id))),
+                )
+            }
             if (lists.isNotEmpty()) WatchTabs(d, lang, lists, sel)
             if (lists.isEmpty() || model == null || model.rows.isEmpty()) {
                 Box(
@@ -438,24 +449,18 @@ private fun WatchContent(context: Context, lists: List<WatchList>, sel: WatchLis
                 // v251: מזהה השורה כולל את הרשימה — עם מזהה לפי הסימבול בלבד מסך הבית שמר שורות (ואת הקישור שלהן, עם ‎wl= של
                 // הרשימה הקודמת) בין טאבים: הרשימה נראתה "תקועה", ונגיעה במניה פתחה את הרשימה הקודמת
                 val listKey = sel?.id ?: ""
-                LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight().padding(start = 10.dp, end = 10.dp)) {
+                LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight().padding(start = 7.dp, end = 7.dp)) {
                     items(model.rows, itemId = { (listKey + "|" + it.sym).hashCode().toLong() }) { row ->
-                        Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) { Card(context, lc, d, row, logos[row.sym], "&tab=wishlist&wl=" + Uri.encode(listKey)) }
+                        Column(GlanceModifier.fillMaxWidth()) { Card(context, lc, d, row, logos[row.sym], "&tab=wishlist&wl=" + Uri.encode(listKey)) }
                     }
                 }
             }
         }
-        Box(GlanceModifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.TopCenter) {
-            Image(
-                ImageProvider(R.drawable.widget_logo), contentDescription = lc.getString(R.string.app_name),
-                modifier = GlanceModifier.size(98.dp).clickable(actionStartActivity(tabIntent(context, "wishlist", sel?.id))),
-            )
-        }
     }
 }
 
-/* הטאבים: גלולות שממלאות את הרוחב (כמו segmented control של Apple), הנבחר ירוק מלא (כמו הצ'יפים באפליקציה).
-   עד 3 גלויים; יותר — חלון סביב הנבחר עם ‹ › לרשימה הקודמת/הבאה. מתחת ללוגו (שעולה ~14dp מתחת לכותרת). */
+/* הטאבים: קפסולות זכוכית שממלאות את הרוחב, הנבחר — טיפת זכוכית ירוקה (כמו באפליקציה). עד 3 גלויים; יותר — חלון סביב
+   הנבחר עם ‹ › לרשימה הקודמת/הבאה. צמודים מתחת לכותרת (הלוגו בתוכה מ־20/11/2026). */
 @Composable
 private fun WatchTabs(d: Dirn, lang: String, lists: List<WatchList>, sel: WatchList?) {
     val max = 3
@@ -466,22 +471,22 @@ private fun WatchTabs(d: Dirn, lang: String, lists: List<WatchList>, sel: WatchL
     val parts = mutableListOf<Part>()
     if (start > 0) parts += { TabArrow(if (rtl) "›" else "‹", lists[start - 1].id) }
     win.forEachIndexed { k, l ->
-        if (k > 0 || start > 0) parts += { Spacer(GlanceModifier.width(8.dp)) }
+        if (k > 0 || start > 0) parts += { Spacer(GlanceModifier.width(4.dp)) } // + שולי הצל של התמונות (2+2) = 8dp בעין
         parts += { TabChip(l, l.id == (sel?.id ?: lists.first().id)) }
     }
     if (start + max < lists.size) {
-        parts += { Spacer(GlanceModifier.width(8.dp)) }
+        parts += { Spacer(GlanceModifier.width(4.dp)) }
         parts += { TabArrow(if (rtl) "‹" else "›", lists[start + max].id) }
     }
-    DRow(d, GlanceModifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 30.dp, bottom = 8.dp), parts) // v271: מתחת ללוגו 98dp — שלא יסתיר את הטאבים
+    DRow(d, GlanceModifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 0.dp, bottom = 4.dp), parts)
 }
 
 @Composable
 private fun RowScope.TabChip(l: WatchList, on: Boolean) {
     Box(
         // 30/09/2026 (בקשת המשתמש): טאבים גדולים ונוחים ללחיצה — 44dp (היה 32), טקסט 15 (היה 13)
-        GlanceModifier.defaultWeight().height(44.dp).cornerRadius(22.dp).background(if (on) C.primary else C.chip)
-            .clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to l.id))),
+        GlanceModifier.defaultWeight().height((44 + G.T + G.B4).dp).background(ImageProvider(if (on) R.drawable.glass_tab_on else R.drawable.glass_tab))
+            .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to l.id))),
         contentAlignment = Alignment.Center,
     ) {
         Text(l.name, modifier = GlanceModifier.padding(start = 8.dp, end = 8.dp),
@@ -492,10 +497,10 @@ private fun RowScope.TabChip(l: WatchList, on: Boolean) {
 @Composable
 private fun TabArrow(glyph: String, target: String) {
     Box(
-        GlanceModifier.size(44.dp).cornerRadius(22.dp).background(C.chip)
-            .clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to target))),
+        GlanceModifier.width((44 + 2 * G.S).dp).height((44 + G.T + G.B4).dp).background(ImageProvider(R.drawable.glass_arrow))
+            .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to target))),
         contentAlignment = Alignment.Center,
     ) {
-        Text(glyph, style = TextStyle(color = C.primary, fontSize = 22.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        Text(glyph, style = TextStyle(color = C.on, fontSize = 22.sp, fontWeight = FontWeight.Bold), maxLines = 1)
     }
 }

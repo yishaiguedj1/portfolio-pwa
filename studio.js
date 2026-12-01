@@ -223,6 +223,8 @@ export const PH_CAP_VC = 4;   // 30/10/2026: Studio שמעלה גם את הסר�
 export const PH_CAP_NU = 5;
 /* 5/11/2026: Studio שמעביר את הסרטון שבחר (nu) לדף לתצוגה בעורך — "חיתוך לפני התרגום" בלי בחירה שנייה (phpv) */
 export const PH_CAP_PV = 6;
+export const PH_CAP_Q = 7;    // 20/11/2026: phq — כמה עבודות בפתיחה אחת, ההעלאות אחת אחרי השנייה (תור עבודות)
+export const PH_CAP_YD = 8;   // 20/11/2026: phq2 — בתור גם קישורים שיורדים בטלפון (יוטיוב חוסם את השרת), ובחירה מרובה (‎#phpicks=)
 export function normJob(j) {
   if (!j || typeof j !== 'object' || !JOB_RE.test(String(j.id || ''))) return null;
   const sp = j.spec && typeof j.spec === 'object' ? j.spec : {};
@@ -242,6 +244,7 @@ export function normJob(j) {
   if (sp.vi === 1 && sp.vt === 1 && sp.dry !== 1) spec.vt = 1;   // 18/11/2026: "גם תרגום" (vtJob בשרתון) — וגם הסמל בספרייה (viTr)
   if (sp.bt === 1) spec.bt = 1;   // 01/11/2026 (סבב 3, I3): חצי מחיר — תור החיסכון
   if (WL_RE.test(String(sp.wl || ''))) spec.wl = sp.wl;   // רשימת עבודה — כמה סרטונים יחד
+  if (WL_RE.test(String(sp.qu || ''))) { spec.qu = sp.qu; if (typeof sp.qn === 'string' && sp.qn.trim()) spec.qn = sp.qn.trim().slice(0, 60); }   // 19/11/2026: תור עבודות (= normSpec בשרתון)
   if (sp.src === 'subs') { spec.src = 'subs'; spec.sdh = sp.sdh === 'keep' ? 'keep' : 'rm'; spec.out = []; }   // 22/10/2026: קובץ כתוביות קיים
   // 1/11/2026: nu — תרגום רגיל בשרת, Studio לאנדרואיד מעלה (vc). vc נשמר גם בעבודת טלפון (עד היום נפל אחרי רענון)
   if (sp.nu === 1 && sp.ph !== 1) Object.assign(spec, { nu: 1, vc: 1 });
@@ -277,6 +280,8 @@ export function normJob(j) {
       .map((o) => ({ id: o.id, k: o.k, size: num(o.size) })),
     use: normUse(s.use),   // v359: טוקנים ועלות (מהעובד, דרך השרתון)
     eng: s.eng === 'api' ? 'api' : 'sub',   // מצב API: העבודה רצה על השרת של המערכת (בתור עד ששרת פנוי)
+    qh: s.qh === 1, qo: s.qo > 0 ? +s.qo : 0,   // 19/11/2026: תור — מושהית, ומקום מוקדם ("לראש התור")
+    bwt: num(s.bwt),   // 21/11/2026: כמה שניות חנתה בתור החיסכון בסך הכל — מופרד מזמן העבודה בשורת "מאז ההתחלה"
     bw: s.bw === 1,   // 01/11/2026 (סבב 3): מחכה לתשובה מתור החיסכון — השרת פנוי בינתיים
     // 2/11/2026: מצב הבקשות בתור (השרתון — bqView): g נאספות, s נשלחו ב־t, e השליחה נכשלת, n הסוכן לא מדווח
     bq: s.bq && ['g', 's', 'e', 'n'].includes(s.bq.s) && num(s.bq.t) > 0 ? { s: s.bq.s, t: num(s.bq.t) } : null,
@@ -330,7 +335,7 @@ export function normJob(j) {
   const vm = j.vm && num(j.vm.w) > 0 && num(j.vm.h) > 0 ? { w: Math.min(num(j.vm.w), 16384), h: Math.min(num(j.vm.h), 16384) } : null;   // סבב 2: מידות הסרטון (מהבדיקה בטלפון)
   const gref = FID_RE.test(String(j.gref || '')) ? j.gref : '';   // שלב 4: רצועת ההשוואה מהסרטון (בתיקיית העבודה) — לסט הזהב כשהעבודה מסתיימת
   const org = normOrg(j.org);   // 28/10/2026: מאיפה הגיע כל קובץ (מוצג במסך העבודה)
-  return { id: j.id, created: num(j.created), spec, up, fp, srv, ...(chap.length ? { chap } : {}), ...(vm ? { vm } : {}), ...(gref ? { gref } : {}), ...(org ? { org } : {}) };
+  return { id: j.id, created: num(j.created), spec, up, fp, srv, ...(num(j.sn) ? { sn: num(j.sn) } : {}), ...(chap.length ? { chap } : {}), ...(vm ? { vm } : {}), ...(gref ? { gref } : {}), ...(org ? { org } : {}) };
 }
 /* 28/10/2026 (בקשת המשתמש: "שלכל כתוביות או קובץ אודיו יהיה המקור של מאיפה הוא הגיע בדיוק"): v = הסרטון
    (ph טלפון · dr Drive · bx רשימת הקבצים של Studio ב־Drive · ln קישור · dl הורד בטלפון מקישור · pa Studio לאנדרואיד),
@@ -408,7 +413,9 @@ export const wlNew = () => (Date.now().toString(36) + Math.random().toString(36)
 // 02/11/2026 (צילום המשתמש): גם סרטון שנבחר דרך Studio לאנדרואיד (ph.nu — תרגום רגיל בשרת) — לא רק מהדפדפן
 // 02/11/2026 (בקשת המשתמש): חצי מחיר — כרגע רק למנהל (גם נאכף בשרתון: create)
 const btOk = (f) => !!(ui.api && ui.api.admin) && !!(f && (f.fileObj || f.drive || (f.ph && f.ph.nu)) && !f.link && !f.ka && !(f.ph && !f.ph.nu) && !f.subs && !f.vi && apiMode());
-const listOk = (f) => !!(btOk(f) && f.fileObj);
+// 20/11/2026 (בקשת המשתמש): גם בתור עם כמה קבצים/תיקייה — "מתי" מוצג כשיש לפחות מקור אחד שמתאים (כל עבודה בודקת שוב ב־btOk שלה)
+const btQb = (f) => btOk(f) || !!(ui.api && ui.api.admin && apiMode() && !f.ka && !f.vi && qbN(f) && f.qb.some((x) => x.t === 'f' || x.t === 'd' || (x.t === 'p' && x.ph && x.ph.nu)));
+const listOk = (f) => !!(btOk(f) && f.fileObj && !f.qd);   // 19/11/2026: בתור — עבודה אחת לכל טופס
 export function startEstimate(mode, dur, norm, api, apiOn) {
   const d = dur > 0 ? dur : 0, m = modeById(mode);
   if (!d) return { min: 0, usd: 0, left: null, over: false };
@@ -1037,7 +1044,7 @@ export function normStore(o) {
   // 29/10/2026 (S1 בסרטון): מצב השרת האחרון — הקפסולה בהדר נכונה כבר בציור הראשון ("שרת המערכת", לא "חיבור Claude" שמתחלף)
   const st = src.st && typeof src.st === 'object' ? { api: normApi(src.st.api), mf: src.st.mf === true, r2: src.st.r2 === true } : null;
   // 10/11/2026 (PR 1.5ב, V37): המקום בדף הניתוח לכל עבודה — מספרים ומזהי פרקים בלבד (studiovi.js)
-  return { settings: migrateSettings(src.settings), drafts, jobs, conn: c, drive: d, sugx, amd, st, spkc: normSpkc(src.spkc), vip: normPlaces(src.vip), vsp: normVsp(src.vsp) };
+  return { sna: num(src.sna) || Date.now(), settings: migrateSettings(src.settings), drafts, jobs, conn: c, drive: d, sugx, amd, st, spkc: normSpkc(src.spkc), vip: normPlaces(src.vip), vsp: normVsp(src.vsp) };
 }
 /* C3 (סבב 4 של השדרוג): הצבע שבחרת לכל שם דובר — { שם: 0–5 }, עד SPKC_MAX שמות (האחרונים) */
 export const SPKC_MAX = 100;
@@ -1485,6 +1492,7 @@ async function refreshStatus(force) {
     ui.access = 'ok'; ui.kinds = Array.isArray(j.kinds) ? j.kinds : [];
     store.conn = j.conn ? { hint: String(j.conn.hint || ''), ok: num(j.conn.ok), since: num(j.conn.since) } : null;
     store.drive = j.drive ? { connected: !!j.drive.connected, email: String(j.drive.email || ''), configured: j.drive.configured !== false } : null;
+    if (store.drive && store.drive.connected) lbWarmSoon();   // 23/11/2026: הספרייה מוכנה לפני שפותחים אותה
     ui.normR = normNorms(j.norm) || ui.normR;
     ui.normA = normNorms(j.normA) || ui.normA;   // 11/10: הרגיל לפי המנוע — curNorm() בוחר
     ui.sh = normSh(j.sh);   // v384: מצב צל לכל מצב (כמה עבודות עד אכיפה)
@@ -1597,10 +1605,12 @@ const jobRec = (id) => store.jobs.find((x) => x.id === id) || null;
 /* ---------------- ידיות לקבצים (File System Access) — המשך אחרי רענון בלי לבחור שוב ---------------- */
 // סבב 8: גרסה 2 — גם 'drafts' (טיוטות העורך). שדרוג לא מוחק: רק מה שחסר נוצר
 // 21/10/2026: גרסה 3 — גם 'thumbs' (התמונות הממוזערות של העבודות)
-const IDB_STORES = ['handles', 'drafts', 'thumbs'];
+// 20/11/2026: גרסה 4 — גם 'qdr' (העבודות שמחכות ל"להתחיל" בתור — עם הקובץ עצמו, בלי לבחור שוב)
+// 23/11/2026: גרסה 5 — גם 'lib' (תמונת המצב של ספריית הסרטונים לפי החשבון — הפתיחה מציירת ממנה מיד)
+const IDB_STORES = ['handles', 'drafts', 'thumbs', 'qdr', 'lib'];
 function hdb() {
   return new Promise((ok, no) => {
-    const r = indexedDB.open('snb-studio', 3);
+    const r = indexedDB.open('snb-studio', 5);
     r.onupgradeneeded = () => { for (const n of IDB_STORES) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
   });
@@ -1610,13 +1620,18 @@ async function idbOp(store, mode, id, val) {
   try {
     const db = await hdb();
     return await new Promise((ok) => {
-      const tx = db.transaction(store, mode === 'get' ? 'readonly' : 'readwrite'), os = tx.objectStore(store);
-      const rq = mode === 'get' ? os.get(id) : mode === 'put' ? os.put(val, id) : os.delete(id);
-      rq.onsuccess = () => ok(mode === 'get' ? rq.result || null : null); rq.onerror = () => ok(null);
+      const tx = db.transaction(store, mode === 'get' || mode === 'keys' ? 'readonly' : 'readwrite'), os = tx.objectStore(store);
+      const rq = mode === 'get' ? os.get(id) : mode === 'keys' ? os.getAllKeys() : mode === 'put' ? os.put(val, id) : os.delete(id);
+      rq.onsuccess = () => ok(mode === 'get' || mode === 'keys' ? rq.result || null : null); rq.onerror = () => ok(null);
     });
   } catch (e) { return null; }
 }
 const handleOp = (mode, id, val) => idbOp('handles', mode, id, val);
+/* 21/11/2026 (בקשת המשתמש — צילומים: בתור של חצי מחיר רק שתי הראשונות הסתיימו, והשאר "לבחור שוב את הסרטון"): קובץ שנבחר
+   בלי ידית (בחירת קובץ רגילה בטלפון) היה רק בזיכרון של הדף — כשהדף נסגר/נטען מחדש באמצע ההעלאות, העבודות שעוד לא עלו איבדו
+   את המקור. עכשיו עותק של הקובץ נשמר ב־IndexedDB ('handles', ‏{f}) עד שהסרטון עלה במלואו (videoDone / bgResume מוחקים),
+   או עד שהעבודה נמחקת. resumeJob קורא אותו, וההעלאות שחוזרות לבד עוברות בשרשרת אחת (quChain) — לא כולן בבת אחת */
+function keepFile(id, file) { if (typeof Blob !== 'undefined' && file instanceof Blob) handleOp('put', id, { f: file }); }
 
 /* ---------------- 21/10/2026 (בקשת המשתמש — לפי ת־נגן): תמונה ממוזערת לכל עבודה ----------------
    פריים מהסרטון עצמו, בטלפון בלבד (בלי שרת ובלי עלות): מהקובץ המקומי כשמתחילים עבודה, ואחרת מהסרטון בענן דרך ה־SW
@@ -1694,7 +1709,8 @@ function thumbsLoad() {
       const os = db.transaction('thumbs', 'readonly').objectStore('thumbs'), rq = os.openCursor();
       // 29/10/2026: כל תמונה גם מפוענחת מראש (thumbEl) — הציור הראשון של הבית (מחכה עד 400ms) כבר עם התמונות, בלי אריח ריק
       const dec = [];
-      rq.onsuccess = () => { const c = rq.result; if (!c) { Promise.all(dec).then(() => ok()); return; } if (typeof c.value === 'string' && c.value && !thumbs.has(c.key)) { thumbs.set(c.key, c.value); try { dec.push(thumbEl(c.key, c.value).decode().catch(() => {})); } catch (e) {} } c.continue(); };
+      rq.onsuccess = () => { const c = rq.result; if (!c) { Promise.all(dec).then(() => ok()); return; } if (typeof c.value === 'string' && c.value && !thumbs.has(c.key) && !/^lib:/.test(c.key)) {   // התמונות של הספרייה — רק כשצריך (lbThumbOf)
+         thumbs.set(c.key, c.value); try { dec.push(thumbEl(c.key, c.value).decode().catch(() => {})); } catch (e) {} } c.continue(); };
       rq.onerror = () => ok();
     } catch (e) { ok(); }
   })).catch(() => {});
@@ -2296,7 +2312,7 @@ async function bgResume(id) {
     if (!j.ok) throw new Error('bg');
     await register(id, 'v', st.id, up.folder);
     up.v = { done: true, id: st.id, size, uri: '', sent: size };
-    save();
+    save(); handleOp('del', id);   // 21/11/2026: העותק של הקובץ (keepFile) — כבר לא צריך
     if (!up.started) await tryStart(id);
     run.phase = 'done';
     return true;
@@ -2322,6 +2338,7 @@ async function resumeJob(id, byUser) {
   if (!file) {
     const hnd = await handleOp('get', id);
     if (hnd && hnd.inbox) { const e = await inboxOp('get', hnd.inbox); if (e && e.f instanceof Blob) file = e.f; }   // 22/10/2026: מההורדה בטלפון
+    else if (hnd && hnd.f instanceof Blob) file = hnd.f;   // 21/11/2026: העותק שנשמר (keepFile)
     else if (hnd && typeof hnd.getFile === 'function') {
       try {
         let perm = typeof hnd.queryPermission === 'function' ? await hnd.queryPermission({ mode: 'read' }) : 'granted';
@@ -2338,7 +2355,9 @@ async function resumeJob(id, byUser) {
     repaint();
     return;
   }
-  startRun(id, file);
+  if (byUser) { startRun(id, file); return; }
+  quPend.add(id); paintSoon();   // חוזרות לבד — אחת אחרי השנייה, כמו בתור
+  quChain = quChain.then(() => { if (!quPend.delete(id)) return null; paintSoon(); return startRun(id, file); }).catch(() => {});
 }
 /* 1/11/2026: חזרה לאפליקציה — העלאה של סרטון שנעצרה בזמן שהעבודה כבר רצה ממשיכה לבד (ידית עם הרשאה / Background Fetch
    שעוד רץ); אחרת המסך מראה "לבחור שוב" (upHalt) */
@@ -2416,8 +2435,8 @@ const viJob = (id) => !!(store && store.jobs && store.jobs.some((r) => r && r.id
    (30/10) אבל ההורה שלו נשאר "ההגדרות" — stDialSync מסתיר את החוגה בכל דף שההגדרות בשרשרת שלו, ובנחיתה על המגדל (ועל כל
    דפי המשנה שלו) החוגה כולה ירדה. עכשיו המגדל אח בחוגה: ההורה = הבית, כמו הקריוקי והעבודה */
 export function chainFor(v, p) {
-  if ((v === 'lang' && p !== 'def') || v === 'tracks' || v === 'link' || v === 'linkfmt' || v === 'linksec' || v === 'fmthelp' || v === 'grab' || v === 'cutsrc' || v === 'dpick') { v = 'new'; p = form && form.ka ? 'ka' : form && form.vi ? 'vi' : null; }   // הטופס (והקובץ) לא שורדים רענון; 30/10: טופס של שיר — תחת הקריוקי
-  const parent = (x, y) => (x === stRoot() ? null : x === 'connect' || (x === 'def' && y === 'cap') ? ['eng', null] : x === 'def' || (x === 'lang' && y === 'def') ? ['defs', null] : x === 'tower' || x === 'act' || x === 'lib' || x === 'home' || x === 'ka' || x === 'vi' || x === 'settings' ? [stRoot(), null] : (x === 'lang' || x === 'guide' || x === 'adv' || x === 'eng' || x === 'defs' || x === 'store' || x === 'push' || x === 'credits') ? ['settings', null] : x === 'gloss' || x === 'series' ? ['rules', null] : x === 'ser' ? ['series', null] : x === 'alert' || x === 'inc' ? ['alerts', null] : x === 'prob' ? ['probs', null] : x === 'rules' || x === 'towerx' || x === 'rlb' || x === 'rlm' ? ['tower', null] : x === 'agents' || x === 'server' || x === 'value' || x === 'scan' || x === 'slo' || x === 'anom' || TW_SUBS.includes(x) ? ['towerx', null] : x === 'edit' ? ['project', y] : x === 'play' || x === 'subs' || x === 'rr' ? ['job', y] : x === 'cut' || x === 'sty' || x === 'ov' ? ['rr', y] : x === 'ai' ? ['subs', y] : x === 'ideas' ? ['job', y] : x === 'litem' ? ['lib', null] : x === 'vids' ? (vidsParent(y) || ['store', null]) : x === 'kasty' ? ['new', 'ka'] : (x === 'new' && y === 'ka') || (x === 'job' && kaJob(y)) ? ['ka', null] : (x === 'new' && y === 'vi') || (x === 'job' && viJob(y)) ? ['vi', null] : ['home', null]);   // 10/11/2026: ניתוח — תחת לשונית הניתוח   // 30/10: שיר — תחת הקריוקי
+  if ((v === 'lang' && p !== 'def') || v === 'tracks' || v === 'link' || v === 'qlinks' || v === 'linkfmt' || v === 'linksec' || v === 'fmthelp' || v === 'grab' || v === 'cutsrc' || v === 'dpick') { v = 'new'; p = form && form.ka ? 'ka' : form && form.vi ? 'vi' : null; }   // הטופס (והקובץ) לא שורדים רענון; 30/10: טופס של שיר — תחת הקריוקי
+  const parent = (x, y) => (x === stRoot() ? null : x === 'connect' || (x === 'def' && y === 'cap') ? ['eng', null] : x === 'def' || (x === 'lang' && y === 'def') ? ['defs', null] : x === 'qnew' ? ['act', null] : x === 'tower' || x === 'act' || x === 'lib' || x === 'home' || x === 'ka' || x === 'vi' || x === 'settings' ? [stRoot(), null] : (x === 'lang' || x === 'guide' || x === 'adv' || x === 'eng' || x === 'defs' || x === 'store' || x === 'push' || x === 'credits') ? ['settings', null] : x === 'gloss' || x === 'series' ? ['rules', null] : x === 'ser' ? ['series', null] : x === 'alert' || x === 'inc' ? ['alerts', null] : x === 'prob' ? ['probs', null] : x === 'rules' || x === 'towerx' || x === 'rlb' || x === 'rlm' ? ['tower', null] : x === 'agents' || x === 'server' || x === 'value' || x === 'scan' || x === 'slo' || x === 'anom' || TW_SUBS.includes(x) ? ['towerx', null] : x === 'edit' ? ['project', y] : x === 'play' || x === 'subs' || x === 'rr' ? ['job', y] : x === 'cut' || x === 'sty' || x === 'ov' ? ['rr', y] : x === 'ai' ? ['subs', y] : x === 'ideas' ? ['job', y] : x === 'litem' ? ['lib', null] : x === 'vids' ? (vidsParent(y) || ['store', null]) : x === 'kasty' ? ['new', 'ka'] : (x === 'new' && y === 'ka') || (x === 'job' && kaJob(y)) ? ['ka', null] : (x === 'new' && y === 'vi') || (x === 'job' && viJob(y)) ? ['vi', null] : ['home', null]);   // 10/11/2026: ניתוח — תחת לשונית הניתוח   // 30/10: שיר — תחת הקריוקי
   const out = [{ v, p }];
   for (let c = parent(v, p); c; c = parent(c[0], c[1])) out.unshift({ v: c[0], p: c[1] });
   return out;
@@ -2426,6 +2445,8 @@ export function chainFor(v, p) {
 function leaving() {              // יציאה מדף: המפתח שהודבק באשף לא נשאר בזיכרון
   if (ui.view === 'play') playClose();   // מ1: הנגן נעצר ומשחרר את הסרטון
   if (ui.view === 'job') vaClose();
+  if (ui.view === 'act') { actSel = null; actDr = null; }   // 20/11/2026: מצב הבחירה לא נשאר אחרי יציאה
+  if (ui.view === 'qnew') quSel = null;
   if (ui.view === 'litem') lpStop();   // 17/11/2026: הנגן של פריט בספרייה       // PR 1.5ב: דף הניתוח — המקום נשמר, הנגן נעצר, תמונות השקפים משוחררות
   if (ui.view === 'subs') seStop();      // מ2: הנגן של העורך נעצר; העריכה נשארת בזיכרון
   if (ui.view === 'cut' || ui.view === 'cutsrc') ceStop();   // מ4–מ5: החיתוך עצמו נשמר (rrEdl / form.edl)
@@ -2518,7 +2539,7 @@ const ST_SIB = ['ka', 'home', 'vi', 'job', 'lib', 'tower'];   // 17/11/2026: ה�
    // 10/11/2026 (בקשת המשתמש): הניתוח במרכז ועמוד הבית; מימינו התרגום ומימין לו הקריוקי (מי שלא רואה אותו — החוגה של היום)
 /* עמוד הבית: הניתוח כשהלשונית זמינה, אחרת התרגום. השורש של כל השרשראות (chainFor), ההחלקה והפתיחה */
 const stRoot = () => (viTabOk() ? 'vi' : 'home');
-const ST_NOSWIPE = ['play', 'subs', 'cut', 'cutsrc', 'tracks', 'dpick', 'vids', 'link', 'linkfmt', 'linksec', 'fmthelp', 'grab', 'sty', 'ov', 'new', 'edit', 'lang', 'connect', 'ai', 'rr', 'litem'];   // עורכים, נגן וטפסים — בלי
+const ST_NOSWIPE = ['qnew', 'play', 'subs', 'cut', 'cutsrc', 'tracks', 'dpick', 'vids', 'link', 'qlinks', 'linkfmt', 'linksec', 'fmthelp', 'grab', 'sty', 'ov', 'new', 'edit', 'lang', 'connect', 'ai', 'rr', 'litem'];   // עורכים, נגן וטפסים — בלי
 const ST_TAB_KEYS = ['d', 't', 'r'];
 let swipePop = 0;
 let stDialJ = '';                 // העבודה שהחוגה פתחה — נשארת "העבודה" גם כשאחרת נעשית פעילה
@@ -2526,20 +2547,19 @@ function stDialJob() {            // הפעילה (בתור / רצה / בהעל�
   const on = store.jobs.find((r) => r && r.srv && !FINAL.includes(r.srv.state) && (r.srv.state !== 'new' || r.up.started));
   return on ? { rec: on, on: true } : (() => { const d = store.jobs.find((r) => r && r.srv && r.srv.state === 'done'); return d ? { rec: d, on: false } : null; })();
 }
-function stDialKeys() { const j = stDialJob() || ui.view === 'act' || (stDialJ && ui.view === 'job' && ui.param === stDialJ); return ST_SIB.filter((k) => (k !== 'job' || j) && (k !== 'ka' || kaOk()) && (k !== 'vi' || viTabOk()) && (k !== 'lib' || libTabOk())); }
+function stDialKeys() { return ST_SIB.filter((k) => (k !== 'ka' || kaOk()) && (k !== 'vi' || viTabOk()) && (k !== 'lib' || libTabOk())); }
 function stKeyOf(v, p) {          // לאיזה פריט בחוגה שייך הדף
-  if (v === 'act') return 'job';   // 17/11/2026: "פעילה" = עמוד העבודות הפעילות
+  if (v === 'act' || v === 'qnew') return 'job';   // 17/11/2026: "פעילה" = עמוד העבודות הפעילות
   const ch = chainFor(v, p);
   if (ch.some((x) => x.v === 'tower')) return 'tower';
   if (ch.some((x) => x.v === 'lib')) return 'lib';
   const j = ch.find((x) => x.v === 'job'), dj = stDialJob();
-  if (j && (j.p === stDialJ || (dj && dj.rec.id === j.p))) return 'job';   // "העבודה" — משותפת לשני הכלים
+  if (j && (j.p === stDialJ || (dj && dj.on && dj.rec.id === j.p))) return 'job';   // "העבודה" — משותפת לשני הכלים
   const sib = ch.slice().reverse().find((x) => x.v === 'ka' || x.v === 'vi' || x.v === 'home');   // העמוק מביניהם (השורש בכל שרשרת)
   return sib ? sib.v : 'home';
 }
 function stSibTarget(k) {
-  if (k === 'job' && stDialJob() && stDialJob().on) return { v: 'act', p: null };   // 17/11/2026 (בקשת המשתמש): יש עבודה פעילה — עמוד הניהול (רצות + תור); אין — האחרונה, כמו קודם
-  if (k === 'job') { const cur = ui.view === 'job' && stKeyOf(ui.view, ui.param) === 'job' ? ui.param : null, dj = stDialJob(); const id = cur || (dj && dj.rec.id); return id ? { v: 'job', p: id } : null; }
+  if (k === 'job') return { v: 'act', p: null };   // 19/11/2026 (בקשת המשתמש): "מנהל עבודות" — תמיד העמוד (פעילות, תור, ומה שהסתיים ולא נפתח); בלי "אחרונה"
   return ST_SIB.includes(k) ? { v: k, p: null } : null;
 }
 function stSibOk() {              // דף ראשי שהבית נמצא ישר מתחתיו
@@ -2590,9 +2610,9 @@ function stSwipePage(next) {
 const ICO_BUB = '<path d="M9.2 11.5H7.2L4.2 14.2V11.5A2.2 2.2 0 0 1 2 9.3V5A3 3 0 0 1 5 2H10A3 3 0 0 1 13 5V8"/><path d="M14 10.5H19A3 3 0 0 1 22 13.5V18A2.2 2.2 0 0 1 19.8 20.2V22.7L17 20.2H14A3 3 0 0 1 11 17.2V13.5A3 3 0 0 1 14 10.5Z"/>';
 const ICO_TR = ICO_BUB + '<path d="M4.9 9.6L7.5 3.9l2.6 5.7M5.9 7.7h3.2" stroke-width="1.7"/><path d="M14 12.8l4.9 5.2M18.9 12.6v.8c0 1-.8 1.7-2.2 2.1M15.7 14.6c-1 .4-1.6 1.2-1.6 2.6v.9" stroke-width="1.7"/>';
 const ST_DIAL_ICO = {
-  // 30/10/2026 (בקשת המשתמש): הבית = תרגום סרטונים, הקריוקי = תו, העבודה = משותפת לשניהם (פעימה)
+  // 30/10/2026 (בקשת המשתמש): הבית = תרגום סרטונים, הקריוקי = תו, העבודה = משותפת לשניהם (מ־19/11: מנהל העבודות — רשימה ושעון)
   home: ICO_TR,   // 18/11/2026: התרגום = שתי בועות דיבור (היה מסך עם כתובית)
-  job: '<path d="M3 12h3.8l2.4-6.5 5.6 13 2.4-6.5H21"/>',
+  job: '<path d="M3 6h10M3 12h5.5M3 18h7"/><circle cx="16.5" cy="15" r="5"/><path d="M16.5 12.6V15l1.7 1.1"/>',   // 19/11/2026 (בקשת המשתמש, חלופה ו׳ מהתצוגה המקדימה): מנהל עבודות — רשימה ושעון (עבודות שמחכות בתור), במקום הפעימה
   tower: '<path d="M9.2 21l.9-8.5h3.8l.9 8.5M7 21h10M6.5 8.5h11l-1.6 4h-7.8zM12 8.5V4.5M9.8 4.5h4.4"/>',
   ka: '<circle cx="8.5" cy="17.5" r="3"/><path d="M11.5 17.5V3.5c0 2.6 4.8 3.4 4.8 7.2"/>',
   vi: '<rect x="3" y="4" width="18" height="12.5" rx="2.5"/><path d="M12 16.5V20M8.5 20h7M7 8.5h5M7 12h3"/><circle cx="15.6" cy="10" r="2.2"/><path d="M17.2 11.6l1.5 1.5"/>',   // 10/11/2026: ניתוח — לוח הרצאה וזכוכית מגדלת
@@ -2605,7 +2625,7 @@ function stDialNav() {
     { k: 'ka', ico: ST_DIAL_ICO.ka, lbl: T('studioDialKa') },
     { k: 'home', ico: ST_DIAL_ICO.home, lbl: T('studioDialHome') },
     { k: 'vi', ico: ST_DIAL_ICO.vi, lbl: T('studioDialVi') },
-    { k: 'job', ico: ST_DIAL_ICO.job, lbl: T('studioDialLast') }, { k: 'lib', ico: ST_DIAL_ICO.lib, lbl: T('studioDialLib') }, { k: 'tower', ico: ST_DIAL_ICO.tower, lbl: T('studioDialTower') },
+    { k: 'job', ico: ST_DIAL_ICO.job, lbl: T('studioDialOn') }, { k: 'lib', ico: ST_DIAL_ICO.lib, lbl: T('studioDialLib') }, { k: 'tower', ico: ST_DIAL_ICO.tower, lbl: T('studioDialTower') },
   ], stDialTo);
   return dialNav;
 }
@@ -2676,7 +2696,7 @@ function stDialSync(instant) {
   if (kb) kb.hidden = !stDialKeys().includes('ka');
   const vb = dialNav.querySelector('.tab[data-tab="vi"]');
   if (vb) vb.hidden = !stDialKeys().includes('vi');
-  if (jb) { jb.hidden = !stDialKeys().includes('job'); dialLabel(jb, dj && dj.on ? T('studioDialOn') : T('studioDialLast')); }
+  if (jb) { jb.hidden = !stDialKeys().includes('job'); dialLabel(jb, T('studioDialOn')); }   // 19/11/2026 (בקשת המשתמש): תמיד "מנהל עבודות" — בלי "אחרונה"
   if (show && !stDialC) dialSync(instant);
 }
 function segAfter() { const seg = root && root.querySelector('.st-page > .st-seg'); const out = []; for (let e = seg && seg.nextElementSibling; e; e = e.nextElementSibling) out.push(e); return out; }
@@ -2880,6 +2900,7 @@ function fnlAdd(k, grp) {
 }
 /* האומדן לפני ההתחלה — צעד 'est'; "לא" = 'quit', ובטופס עולה שאלה אחת בנגיעה: למה (f.why, whyCard) */
 function estAsk(est, f) {
+  if (f && f.qgo) return Promise.resolve(true);   // 20/11/2026: התחלה של התור — האומדן אושר בחלון של כל הרשימה
   fnlAdd('est');
   return new Promise((ok) => askConfirm(cpMode() ? T('studioEstCp') : estText(est, apiMode()), () => ok(true),
     { ok: T('studioEstGo'), onNo: () => { fnlAdd('quit'); if (f && !f.whyDone) f.why = 1; ok(false); } }));
@@ -3217,6 +3238,12 @@ function planFor(rec) {
 }
 /* 2/11/2026 (בקשת המשתמש: "לוודא שהעבודה באמת מחכה בתור ושאין באג שתוקע"): מה קורה בתור החיסכון — נשלח ומתי, או תקלה
    (ואז "להמשיך עכשיו במחיר רגיל" הוא הצעד). בלי דיווח מהשרת (גרסה ישנה) — הנוסח הכללי */
+/* 21/11/2026: חונה בתור החיסכון — באיזה שלב (העובד מדווח את השלב שחנה: tr/tl/rv — BATCH_STAGE) */
+function bwShort(rec) {
+  const st = rec.srv && rec.srv.prog && rec.srv.prog.st;
+  const s = st === 'tr' ? T('studioBwStTr') : st === 'tl' ? T('studioBwStTl') : st === 'rv' ? T('studioBwStRv') : '';
+  return s ? T('studioBwAt', { s }) : T('studioBwShort');
+}
 function bwLine(rec) {
   const q = rec.srv && rec.srv.bq;
   if (!q) return T('studioNowBw');
@@ -3228,7 +3255,7 @@ function bwLine(rec) {
 function modelFor(rec) {
   const run = runs.get(rec.id);
   const pl = planFor(rec);
-  const m = progressModel({ state: rec.srv ? rec.srv.state : 'new', prog: rec.srv && rec.srv.prog, bw: !!(rec.srv && rec.srv.bw) }, pl.s, upState(rec, run), Date.now(), pl.q);
+  const m = progressModel({ state: rec.srv ? rec.srv.state : 'new', prog: rec.srv && rec.srv.prog, bw: !!(rec.srv && rec.srv.bw), spec: { bt: rec.spec.bt } }, pl.s, upState(rec, run), Date.now(), pl.q);   // 21/11/2026: spec.bt — חצי מחיר לא "לוקח יותר מהרגיל" (ההמתנה לתור צפויה)
   m.n = pl.n || 0;
   return m;
 }
@@ -3447,8 +3474,21 @@ function jobsCardIn(rows) {
   return jobsCard(rows);
 }
 /* 17/11/2026: שורת עבודה — הבית (לפי כלי) ועמוד "פעילות" (o.act: כל הכלים, סוג העבודה, ובתור — למה היא מחכה) */
+/* המצב החי של עבודה — תג, שורת מצב ואחוז (אותו מספר בשורה ובכרטיס התור). o.qu — בתוך תור, o.act — במנהל העבודות */
+function jobLive(rec, o = {}) {
+  const run = runs.get(rec.id), ph = jobPhase(rec, run), m = modelFor(rec);
+  const qup = o.qu && ph === 'paused' && quPend.has(rec.id);   // 19/11/2026: תור עבודות — מחכה לתור שלה בהעלאה (הסרטונים עולים אחד אחרי השני)
+  const qrd = o.qu && ph === 'ready' && !rec.up.wait;   // 20/11/2026 (בקשת המשתמש): בתור, הסרטון שלה עוד לא עלה (דרך האפליקציה — אחד אחרי השני) — "בתור", לא "מוכן"
+  const [c, l] = o.qu && quHeld(rec) && !FINAL.includes(ph) ? ['amber', T('studioBHeld')] : qaPending(rec) ? ['amber', T('studioBAsk')] : recovering(rec) ? ['amber', T('studioBRecover')] : qup || qrd || ((o.act || o.qu) && ph === 'queued') ? ['amber', T('studioBQueued')] : rec.spec.vi && (ph === 'running' || ph === 'queued') ? ['green', T('studioBViRun')] : badgeFor(ph);   // 17/11/2026: ניתוח — לא "בתרגום"; בפעילות — התור בנפרד
+  const upping = ph === 'extract' || ph === 'audio' || ph === 'video';
+  const bwq = ph === 'queued' && rec.srv && rec.srv.bw;   // 21/11/2026 (בקשת המשתמש): חונה בתור החיסכון — לא "מחכה בתור · N רצות" (השרת לא מחכה לה; היא מחכה לתשובות)
+  const tx = o.qu && quHeld(rec) && !FINAL.includes(ph) ? T('studioQuHeldS') : bwq && !m.bg ? bwShort(rec) : qup || (qrd && quRunning(rec.spec.qu) < QU_PAR) ? T('studioQuUpWait') : qrd ? T('studioQuWait', { n: QU_PAR }) : o.qu && ph === 'queued' && quRunning(rec.spec.qu) >= QU_PAR ? T('studioQuWait', { n: QU_PAR }) : o.act && ph === 'queued' ? nowLine(rec, run, ph) : upping ? Math.round(100 * (ph === 'video' ? run.p || 0 : m.stages[0].p || 0)) + '%' + (ph === 'video' && !rec.up.noAudio ? ' · ' + T('studioVideoShort') : '')
+    : m.bg ? T('studioNowBg') : ph === 'queued' && rec.srv && rec.srv.bw ? T('studioBwShort') : ph === 'running' || ph === 'queued' ? T('studioLeftShort', { t: fmtLeft(shownLeft(rec, m)) }) : '';
+  const pct = ph === 'done' ? 1 : ph === 'video' ? run.p || 0 : upping ? m.stages[0].p || 0 : ph === 'running' || ph === 'queued' ? shownPct(rec, m.pct, 'h') : m.pct;
+  return { c, l, tx, pct, ph };
+}
 function projRow(rec, o = {}) {
-  const r = btn('st-proj', null, () => { if (o.act) stDialJ = rec.id; go('job', rec.id); }, (o.act ? 'a:' : 'j:') + rec.id);   // מ"פעילות": העבודה נשארת תחת "פעילה" בחוגה
+  const r = btn('st-proj', null, () => { if (o.onSel) { o.onSel(); return; } if (o.act) stDialJ = rec.id; go('job', rec.id); }, (o.onSel ? 's:' : o.act ? 'a:' : 'j:') + rec.id);   // 20/11/2026: onSel — מצב בחירה במנהל העבודות   // מ"פעילות": העבודה נשארת תחת "פעילה" בחוגה
   const th = h('span', 'st-thumb'); th.append(ico('film'));
   paintThumb(th, rec);
   const bar = h('span', 'st-tprog'); const bi = h('i'); bar.append(bi); th.append(bar);
@@ -3459,20 +3499,18 @@ function projRow(rec, o = {}) {
   stat.append(bd, tx);
   const sm = h('small');
   if (o.act) sm.append((rec.spec.ka ? T('studioDialKa') : rec.spec.vi ? T('studioDialVi') : T('studioActTr')) + ' · ');   // בפעילות — כל הכלים יחד: מה סוג העבודה
-  if (rec.spec.ka) sm.append(T('studioKaRow')); else if (rec.spec.vi) sm.append(langName(rec.spec.from, uiLang()) + ' · ', h('bdi', 'st-nw', rec.spec.dry ? T('studioViT') : modeShort(modeById(rec.spec.mode)))); else sm.append(langsText(rec.spec.from, rec.spec.to) + ' · ', h('bdi', 'st-nw', modeShort(modeById(rec.spec.mode))));
+  if (rec.spec.ka) sm.append(T('studioKaRow')); else if (rec.spec.vi) sm.append((rec.spec.from === 'auto' ? T('studioAuto') : langName(rec.spec.from, uiLang())) + ' · ', h('bdi', 'st-nw', rec.spec.dry ? T('studioViT') : modeShort(modeById(rec.spec.mode)))); else sm.append(langsText(rec.spec.from, rec.spec.to) + ' · ', h('bdi', 'st-nw', modeShort(modeById(rec.spec.mode))));
   if (rec.spec.bt) sm.append(' · ' + T('studioBtTag'));   // 01/11/2026 (סבב 3): חצי מחיר
   info.append(nm, sm, stat);
   r.append(th, info);
+  if (o.onSel) { const c = h('span', 'st-check' + (o.sel ? ' on' : '')); c.append(ico('check')); r.append(c); r.setAttribute('role', 'checkbox'); r.setAttribute('aria-checked', o.sel ? 'true' : 'false'); }
+  else if (o.menu) r.addEventListener('contextmenu', (e) => { e.preventDefault(); o.menu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : r); });   // 19/11/2026: לחיצה ארוכה — אפשרויות (תור עבודות)
   live(r, () => {             // אחוז ומצב — מתעדכנים במקום
-    const run = runs.get(rec.id), ph = jobPhase(rec, run), m = modelFor(rec);
-    const [c, l] = qaPending(rec) ? ['amber', T('studioBAsk')] : recovering(rec) ? ['amber', T('studioBRecover')] : o.act && ph === 'queued' ? ['amber', T('studioBQueued')] : rec.spec.vi && (ph === 'running' || ph === 'queued') ? ['green', T('studioBViRun')] : badgeFor(ph);   // 17/11/2026: ניתוח — לא "בתרגום"; בפעילות — התור בנפרד
-    bd.className = 'st-badge ' + c; bd.textContent = l;
-    const upping = ph === 'extract' || ph === 'audio' || ph === 'video';
-    tx.textContent = o.act && ph === 'queued' ? nowLine(rec, run, ph) : upping ? Math.round(100 * (ph === 'video' ? run.p || 0 : m.stages[0].p || 0)) + '%' + (ph === 'video' && !rec.up.noAudio ? ' · ' + T('studioVideoShort') : '')
-      : m.bg ? T('studioNowBg') : ph === 'queued' && rec.srv && rec.srv.bw ? T('studioBwShort') : ph === 'running' || ph === 'queued' ? T('studioLeftShort', { t: fmtLeft(shownLeft(rec, m)) }) : '';
-    const pct = ph === 'done' ? 1 : ph === 'video' ? run.p || 0 : upping ? m.stages[0].p || 0 : ph === 'running' || ph === 'queued' ? shownPct(rec, m.pct, 'h') : m.pct;
-    bar.hidden = FINAL.includes(ph) || ph === 'ready';
-    bi.style.width = Math.round(100 * pct) + '%';
+    const x = jobLive(rec, o);
+    bd.className = 'st-badge ' + x.c; bd.textContent = x.l;
+    tx.textContent = x.tx;
+    bar.hidden = FINAL.includes(x.ph) || x.ph === 'ready';
+    bi.style.width = Math.round(100 * x.pct) + '%';
   });
   return r;
 }
@@ -3482,25 +3520,962 @@ function projRow(rec, o = {}) {
 export function actSplit(jobs, phaseOf) {   // טהורה: [רצות, בתור]
   const on = jobs.filter((r) => r && r.srv && !FINAL.includes(r.srv.state) && (r.srv.state !== 'new' || (r.up && r.up.started)));
   const q = on.filter((r) => phaseOf(r) === 'queued');
-  q.sort((a, b) => ((a.spec || {}).vi === 1) - ((b.spec || {}).vi === 1) || ((a.srv.fired || 0) - (b.srv.fired || 0)));
+  q.sort((a, b) => ((a.spec || {}).vi === 1) - ((b.spec || {}).vi === 1) || ((a.srv.qo || a.srv.fired || 0) - (b.srv.qo || b.srv.fired || 0)));   // 19/11/2026: "לראש התור" (qo) — = quKey בשרתון
   return [on.filter((r) => !q.includes(r)), q];
 }
+/* 19/11/2026 (בקשת המשתמש): תור עבודות — פרויקט גדול של הרבה סרטונים, מעמוד "פעילה". בוחרים סרטונים ומה לעשות בכל אחד
+   (תרגום, ניתוח, קריוקי — כמה יחד), והכל נכנס לתור אחד (spec.qu). השרת מריץ עד QU_PAR מאותו תור במקביל, והשאר מחכות —
+   כדי לא להעמיס ולהשאיר מקום למשתמש אחר. עבודות רגילות — בלי שום מגבלה. ההגדרות — "הרגילות" שלך (כמו טופס חדש).
+   הסרטונים עולים אחד אחרי השני (startRun של הקודם מסתיים), והשרת מתחיל כל עבודה כשהקול שלה עלה */
+export const QU_PAR = 3;    // 20/11/2026: 3 (היה 2) — = QU_PAR בשרתון (lib/studio.js) — tests/studio-queue.test.js משווה
+const quPend = new Set();    // עבודות מהתור שמחכות להעלאה שלהן (בזיכרון; אחרי רענון — resumeJob ממשיך מהעותק של keepFile, באותה שרשרת)
+const quRunning = (qu) => store.jobs.filter((r) => r.spec && r.spec.qu === qu && r.srv && r.srv.state === 'running').length;
+/* 19/11/2026 (בקשת המשתמש, סבב 2): התור נבנה עבודה אחרי עבודה — "להוסיף עבודה" → סוג (תרגום / ניתוח / קריוקי) → הטופס הרגיל
+   של הכלי עם כל ההגדרות שלו, ו"להוסיף לתור" (form.qd) במקום "להתחיל".
+   20/11/2026 (בקשת המשתמש: "שהכל יהיה למשתמש אותו דבר בין אם זה תור או עבודה רגילה"): "להוסיף לתור" = אותה התחלה בדיוק
+   כמו פרויקט רגיל, מכל מקור (סרטון, דרך האפליקציה, קישור, Drive, קובץ כתוביות) — רק עם סימון התור (quStamp), ובסוף חוזרים
+   לעמוד התור (jobOpen) עם כל העבודות שנוספו עד עכשיו. השרת מריץ QU_PAR מהתור במקביל, והשאר מחכות */
+let qf = null;              // { qu, qn } — התור שבעמוד (העבודות עצמן ב־store.jobs, לפי spec.qu)
+const quOk = () => !!(ui.api && ui.api.servers > 0 && ui.r2);   // 19/11/2026 (2.192.1): יש שרת ו־R2 — בלי תלות במנוע שבהגדרות
+/* כפתור הטופס במצב תור: "להוסיף לתור" במקום "להתחיל" */
+const quBtnL = (f, l) => (!f.qd ? l : qbN(f) ? T('studioQbAddN', { n: qbN(f) + (qbHasMain(f) ? 1 : 0) }) : T('studioQuAdd'));   // 20/11/2026: כמה מקורות — "להוסיף N לתור"
+export const quKindOf = (f) => (f.ka ? 'ka' : f.vi ? 'vi' : 'tr');
+const QU_TILE = { tr: ['trans', 'blue'], vi: ['spark', 'teal'], ka: ['note', 'purple'] };
+/* עבודה מטופס במצב תור — תמיד בשרת של המערכת ("המנוי שלי" — התרגום דרך ה־Routine שלך: ry נשאר), עם מזהה התור והשם.
+   העתק־הדבק לא מתאים לתור */
+function quStamp(f, spec) {
+  if (!f || !f.qd || !f.qu || !spec) return spec;
+  if (spec.eng !== 'api') Object.assign(spec, { eng: 'api', cap: store.settings.cap });
+  delete spec.cp;
+  spec.qu = f.qu;
+  const qn = String(f.qn || '').trim().slice(0, 60);
+  if (qn) spec.qn = qn;
+  return spec;
+}
+/* אחרי ההתחלה: עבודה רגילה — לדף העבודה; מהתור — לעמוד התור ("חזור" משם — למנהל העבודות) */
+function jobOpen(f, rec) {
+  if (!(f && f.qd && f.qu)) { replaceView('job', rec.id); return; }
+  if (f.qgo) { paintSoon(); return; }   // בהתחלה של כל הרשימה — נשארים איפה שהמשתמש נמצא
+  if (qf && qf.qu !== f.qu) qf = null;
+  replaceView('qnew', f.qu);
+  if (CW_OK && stack.length === 2 && stRoot() !== 'act') { stack.splice(1, 0, { v: 'act', p: null }); syncState(); }
+}
+/* 20/11/2026 (בקשת המשתמש): התחתית של כל טופס (תרגום, ניתוח, קריוקי) — דבוקה לתחתית: הכפתור הראשי, ומתחתיו "להוסיף לתור"
+   (כפתור משני), ואז ההערה */
+function footStart(f, main, n, no) {
+  const ft = h('div', 'st-foot');
+  const q = !no && !f.qd && quOk() ? btn('st-btn ghost wide st-foot-q', T('studioQuAdd'), () => quPickFor(f, q), 'start-qu') : null;
+  if (q) q.disabled = main.disabled;
+  ft.append(main, q || '', n);
+  return ft;
+}
+/* "להוסיף לתור" מטופס רגיל: לאיזה תור — תור פעיל או תור חדש (אין תור פעיל — ישר לתור חדש). אחר כך — אותה התחלה, ובסוף עמוד התור */
+function quPickFor(f, at) {
+  const take = (qu, qn) => { Object.assign(f, { qd: 1, qx: 1, qu, qn: qn || '' }); qf = { qu, qn: qn || '' }; startFromForm(); };
+  const gs = quGroups(store.jobs).filter((g, i, xs) => xs.findIndex((x) => x.qu === g.qu) === i).concat([...quDr.keys()].filter((qu) => quDrOf(qu).length && !quGroups(store.jobs).some((g) => g.qu === qu)).map((qu) => ({ qu, qn: quNameOf(qu) })));
+  if (!gs.length) { take(wlNew(), ''); return; }
+  lbMenu(at, T('studioQuPickT'), [...gs.slice(0, 8).map((g) => ({ k: 'q-' + g.qu, icon: 'film', label: g.qn || T('studioQuT'), fn: () => take(g.qu, g.qn) })),
+    { k: 'q-new', icon: 'plus', label: T('studioQuNew'), fn: () => take(wlNew(), '') }]);
+}
+/* ההעלאות מהתור — אחת אחרי השנייה (בלי להעמיס על הרשת); עבודה רגילה — מיד */
+let quChain = Promise.resolve();
+function quUp(f, id, run) {
+  if (!(f && f.qd)) return run();
+  quPend.add(id); paintSoon();
+  const pr = quChain.then(() => { if (!quPend.delete(id)) return null; paintSoon(); return run(); }).catch(() => {});   // בוטלה בזמן ההמתנה — בלי העלאה. 21/11/2026: ה־catch היה בתוך ההערה — העלאה אחת שנכשלה עצרה את כל השרשרת
+  quChain = pr;
+  return pr;
+}
+/* 20/11/2026 (בקשת המשתמש — הקלטת מסך: העבודה הראשונה התחילה מיד): "להוסיף לתור" לא מתחיל כלום — העבודה נכנסת לרשימה
+   עם אומדן של עלות וזמן, בלי ליצור אותה בשרת ובלי להעלות. "להתחיל" בעמוד התור פותח חלון עם כל העבודות (זמן ועלות לכל
+   אחת, וסך הכל), ואישור אחד מתחיל את כולן — אותה התחלה בדיוק כמו פרויקט רגיל (f.qgo: בלי שאלת אומדן נוספת).
+   סבב 2 באותו יום ("שהכל יישמר מוכן, בלי לבחור את הסרטונים מחדש — גם מקישור וגם מהמכשיר"): הרשימה נשמרת — הטופס כולו,
+   עם הקובץ עצמו, ב־IndexedDB ('qdr'; File נשמר כמו שהוא), והמזהים ב־QDR_LS (מפתח של החשבון — יציאה מוחקת אותו, ומה שלא
+   ברשימה נמחק מ־IndexedDB בטעינה). דרך Studio לאנדרואיד (nu) — האפליקציה כבר שומרת את הסרטון עם הרשאה קבועה (pid); ב"להתחיל"
+   העבודות נוצרות כבר כשהחלון נפתח, והנגיעה באישור פותחת את האפליקציה פעם אחת לכולן (phq — ההעלאות אחת אחרי השנייה) */
+export const QDR_LS = 'pwa_studio_qdr_v1';
+const quDr = new Map();     // qu → [{ id, at, f, k, name, dur, sec, usd, spec }]
+const quDrOf = (qu) => quDr.get(qu) || [];
+let quDrNames = {};         // qu → שם (נשמר ב־QDR_LS, בלי לכתוב שוב את הקבצים)
+export function quCost(spec, est, vu, bt) {   // טהורה: העלות לעבודה — תרגום (חצי מחיר: bt), ניתוח (+תרגום), קריוקי = 0
+  if (spec.ka) return 0;
+  if (spec.vi) return spec.dry ? 0 : Math.round((vu + (spec.vt ? est : 0)) * 100) / 100;
+  return Math.round((spec.bt ? est * bt : est) * 100) / 100;
+}
+/* כמה זמן עד שהכל מוכן — כל עבודה לחריץ הראשון שמתפנה, n במקביל (= QU_PAR בשרת). טהורה */
+export function quSpan(secs, n) {
+  const sl = new Array(Math.max(1, n | 0)).fill(0);
+  for (const x of secs) { const i = sl.indexOf(Math.min(...sl)); sl[i] += Math.max(0, +x || 0); }
+  return Math.max(...sl);
+}
+/* הטופס לשמירה — כל שדה שאפשר להעתיק (File, ArrayBuffer ואובייקטים רגילים כן; פונקציות ואלמנטים לא). טהורה (clone מוזרק) */
+export function quSer(f, clone) {
+  const o = {};
+  for (const k of Object.keys(f || {})) {
+    if (k === 'qgo' || k === 'qx') continue;
+    try { o[k] = clone(f[k]); } catch (e) {}
+  }
+  return o;
+}
+/* "pid.עבודה.מפתח~…" לאפליקציה (phq) — רק מה שעבר את התבניות של PhCore. טהורה */
+export function phQList(xs) {
+  return (xs || []).filter((x) => x && /^p[0-9a-f]{16}$/.test(x.p) && /^j[A-Za-z0-9_-]{20}$/.test(x.j) && /^[A-Za-z0-9_-]{43}$/.test(x.k) && (!x.u || /^https?:\/\/\S{3,2040}$/i.test(x.u)))
+    .map((x) => x.p + '.' + x.j + '.' + x.k + (x.u ? '.' + b64u(x.u) : '')).join('~');   // 20/11/2026: ‎.<base64url> — קישור להורדה בטלפון (phq2)
+}
+const b64u = (t) => btoa(String.fromCharCode(...new TextEncoder().encode(String(t)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const qdrClone = (v) => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
+function quDrIdx() {
+  const ids = [...quDr.values()].flat().map((x) => x.id);
+  try { if (ids.length) localStorage.setItem(QDR_LS, JSON.stringify({ ids, qn: quDrNames })); else localStorage.removeItem(QDR_LS); } catch (e) {}
+}
+function quDrPut(it) {
+  quDrIdx();
+  idbOp('qdr', 'put', it.id, { id: it.id, at: it.at, k: it.k, name: it.name, dur: it.dur, sec: it.sec, usd: it.usd, spec: it.spec, f: quSer(it.f, qdrClone) });
+}
+function quDrDel(it) {
+  quDr.set(it.f.qu, quDrOf(it.f.qu).filter((x) => x !== it));
+  if (!quDrOf(it.f.qu).length) { quDr.delete(it.f.qu); delete quDrNames[it.f.qu]; }
+  quDrIdx(); idbOp('qdr', 'del', it.id);
+}
+/* בטעינה: הרשימה מ־IndexedDB לפי המזהים של החשבון; מה שלא ברשימה (חשבון אחר, שארית) — נמחק */
+async function quDrLoad() {
+  let ix = null;
+  try { ix = JSON.parse(localStorage.getItem(QDR_LS) || 'null'); } catch (e) {}
+  const ids = ix && Array.isArray(ix.ids) ? ix.ids.filter((x) => typeof x === 'string' && /^q[a-z0-9]{6,30}$/.test(x)) : [];
+  quDrNames = ix && ix.qn && typeof ix.qn === 'object' ? ix.qn : {};
+  const keys = (await idbOp('qdr', 'keys')) || [];
+  for (const k of keys) if (!ids.includes(k)) idbOp('qdr', 'del', k);
+  for (const id of ids) {
+    if ([...quDr.values()].flat().some((x) => x.id === id)) continue;
+    const v = await idbOp('qdr', 'get', id);
+    if (!v || !v.f || !WL_RE.test(String(v.f.qu || ''))) continue;
+    const it = Object.assign({}, v, { f: v.f });
+    quDr.set(v.f.qu, quDrOf(v.f.qu).concat(it).sort((a, b) => a.at - b.at));
+  }
+  quDrIdx();
+  if (quDr.size && root) render('none');
+}
+const quTm = (sec) => { const m = Math.max(1, Math.round((sec || 0) / 60)); return m < 60 ? T('studioMinShort', { m }) : T('studioHMShort', { t: fmtHM(m) }); };
+const quPhOk = (f) => !!(f && f.ph && f.ph.nu && (f.ph.cap || 0) >= PH_CAP_Q);   // Studio ישן — דרך האפליקציה מתחיל מיד, כמו קודם
+function quHold(f, spec, quiet) {   // quiet — מתוך quBatchGo (כמה מקורות): בלי הודעה ובלי מעבר דף לכל אחד
+  if (!f || !f.qd || !f.qu || f.qgo) return false;
+  if (f.ph && !quPhOk(f)) return false;
+  const d = spec.dur || 0, mode = spec.mode;
+  const usd = d ? quCost(spec, startEstimate(mode, d, curNorm(), ui.api, true).usd, spec.vi ? viUsd(mode, spec.from, d) : 0, BT_EST) : 0;
+  let sec = 0;
+  try { const pl = planFor({ spec, srv: null }); sec = d ? Object.values(pl.s || {}).reduce((a, x) => a + (+x || 0), 0) : 0; } catch (e) {}
+  const old = quDrOf(f.qu).find((x) => x.f === f);   // עריכה של עבודה מהרשימה — במקומה
+  const it = { id: old ? old.id : 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), at: old ? old.at : Date.now(),
+    f, k: quKindOf(f), name: fileTitle(spec.name) || T('studioUntitled'), dur: d, sec, usd, spec: JSON.parse(JSON.stringify(spec)) };
+  quDr.set(f.qu, old ? quDrOf(f.qu).map((x) => (x === old ? it : x)) : quDrOf(f.qu).concat(it));
+  if (f.qn) quDrNames[f.qu] = String(f.qn).slice(0, 60);
+  delete f.qx;
+  quDrPut(it);
+  if (quiet) return true;
+  ui.starting = false; form = null;
+  flashSafe(T('studioQuHeldOk'));
+  jobOpen(f, null);
+  return true;
+}
+/* 20/11/2026 (בקשת המשתמש: "שכל היכולות יהיו פתוחות, ולכל עבודה הגדרות וכתוביות שונות"): נגיעה בעבודה שממתינה —
+   מה לערוך בה: ההגדרות (הטופס המלא של הכלי), הכתוביות (מהקובץ ומהרשת — אותו דף כמו בעבודה רגילה), החיתוך, או הסרה.
+   הטופס נפתח עם הבדיקות של הקובץ (inspectFor / tracksFor) — מה שעוד לא רץ (למשל אחרי רענון) רץ עכשיו */
+function quDrPrep(f) {
+  if (f.fileObj && !f.sa) inspectFor(f, f.fileObj);
+  if (f.ka || f.vi || f.link || f.trk || (f.ns && f.ns.st !== 'none')) return;
+  if (f.fileObj) tracksFor(f, f.fileObj);
+  else if (f.drive && f.drive.size > 0) { try { tracksFor(f, net.rangeBlob((force) => gb().token(force), f.drive.id, f.drive.size, f.drive.name)); } catch (e) {} }
+}
+function quDrOpen(it, sub) {
+  form = it.f;
+  quDrPrep(it.f);
+  go('new', it.k === 'tr' ? null : it.k);
+  if (sub) go(sub);   // "חזור" — לטופס של העבודה, ומשם לתור
+}
+function quDrMenu(at, it) {
+  const f = it.f, nt = f.trk ? f.trk.tracks.length : 0;
+  lbMenu(at, it.name, [
+    { k: 'edit', icon: 'edit', label: T('studioQuDrSet'), fn: () => quDrOpen(it) },
+    !f.ka && !f.vi && nt ? { k: 'subs', icon: 'cc', label: T('studioQuDrSubs', { n: nt }), fn: () => quDrOpen(it, 'tracks') } : null,
+    !f.ka && !f.vi && f.fileObj ? { k: 'cut', icon: 'film', label: T('studioQuDrCut'), fn: () => quDrOpen(it, 'cutsrc') } : null,
+    { k: 'rm', icon: 'trash', label: T('studioQuDrRm'), danger: true, fn: () => { quDrDel(it); render('none'); } }]);
+}
+/* השורה: השפות (בתרגום), זמן ועלות, וכתוביות רשמיות בשפת התרגום כשנמצאו */
+function quDrSub(it) {
+  const f = it.f, hv = !f.ka && !f.vi ? nsHave(f) : null;
+  return [it.k === 'tr' && f.to ? langsSum(normTo(f.to)) : '', it.sec ? T('studioQuDrS', { t: quTm(it.sec), usd: it.usd ? fmtUsd(it.usd) : T('studioQuFree') }) : T('studioQuDrNoDur'),
+    hv ? T('studioQuDrNs', { l: langName(hv.l, uiLang()) }) : ''].filter(Boolean).join(' · ');
+}
+const quDrRow = (it) => { const r = rowNav({ tile: tile(QU_TILE[it.k][0], QU_TILE[it.k][1]), label: it.name, sub: quDrSub(it), onClick: () => quDrMenu(r, it), k: 'qdr:' + it.id }); return r; };
+const quNameOf = (qu) => (qf && qf.qu === qu && qf.qn ? String(qf.qn) : quDrNames[qu] || (quDrOf(qu).find((x) => x.f.qn) || { f: {} }).f.qn || '');
+/* דרך האפליקציה: העבודות נוצרות כבר כשהחלון נפתח (רשת — בלי נגיעה), כדי שהנגיעה באישור תפתח את האפליקציה מיד */
+function quPhPrep(items, qn) {
+  const pr = { done: false, res: [] };
+  pr.p = (async () => {
+    for (const it of items) {
+      const spec = Object.assign({}, it.spec); if (qn) spec.qn = qn;
+      const cj = await net.api('create', { spec });
+      if (!cj || !cj.ok || !cj.job) { pr.res.push({ it, err: (cj && cj.error) || 'net' }); continue; }
+      const k = await phKeyFor(cj.job.id);
+      if (!k) { net.api('remove', { job: cj.job.id }).catch(() => {}); pr.res.push({ it, err: 'phkey' }); continue; }
+      pr.res.push({ it, j: cj, k, spec });
+    }
+    pr.done = true;
+    return pr.res;
+  })();
+  return pr;
+}
+function phQOpen(pr) {
+  const ok = pr.res.filter((r) => r.j), yd = ok.some((r) => r.it.f.ph.yd);
+  const q = phQList(ok.map((r) => ({ p: r.it.f.ph.pid, j: r.j.job.id, k: r.k, u: r.it.f.ph.yd ? r.it.f.ph.u : '' })));
+  if (q) location.href = yd ? phIntent('phq2', { b: proxyBase(), q }, 'yqold') : phIntent('phq', { b: proxyBase(), q });   // phq2 — Studio ישן: ‎#phpick=!yqold
+}
+/* החלון של "להתחיל": כל עבודה — זמן ועלות; סך הכל — עלות, זמן עבודה, ומתי הכל מוכן (QU_PAR במקביל); כמה נשאר החודש */
+function quGoAsk(qu) {
+  const l = quDrOf(qu);
+  if (!l.length || ui.qgo) return;
+  const box = h('div', 'st-qgo');
+  for (const it of l) {
+    const r = h('div', 'st-qgo-r');
+    r.append(h('b', null, it.name), h('span', null, [it.k === 'vi' ? T('studioDialVi') : it.k === 'ka' ? T('studioDialKa') : T('studioActTr'), it.sec ? quTm(it.sec) : '—', it.usd ? fmtUsd(it.usd) : it.sec ? T('studioQuFree') : ''].filter(Boolean).join(' · ')));
+    box.append(r);
+  }
+  const usd = Math.round(l.reduce((a, x) => a + x.usd, 0) * 100) / 100, work = l.reduce((a, x) => a + x.sec, 0);
+  const tot = h('div', 'st-qgo-t');
+  tot.append(h('b', null, T('studioQuGoTot', { usd: usd ? fmtUsd(usd) : T('studioQuFree'), t: work ? quTm(work) : '—' })),
+    h('span', null, T('studioQuGoSpan', { t: work ? quTm(quSpan(l.map((x) => x.sec), QU_PAR)) : '—', n: QU_PAR })));
+  const api = ui.api, left = api && !api.nc ? Math.max(0, Math.round((api.cap - api.month) * 100) / 100) : null;
+  if (left != null) tot.append(h('span', usd > left ? 'st-qgo-over' : null, T('studioQuGoLeft', { left: fmtUsd(left) }) + (usd > left ? ' ' + T('studioEstOver') : '')));
+  const phs = l.filter((x) => x.f.ph);
+  if (phs.length) tot.append(h('span', null, T('studioQuGoPh', { n: phs.length })));
+  box.append(tot);
+  const pr = phs.length ? quPhPrep(phs, quNameOf(qu)) : null;
+  askConfirm(T('studioQuGoQ', { n: l.length }), () => quGoAll(qu, pr), { ok: T('studioQuGoOk'), body: box,
+    onNo: () => { if (pr) pr.p.then((res) => { for (const r of res) if (r.j) net.api('remove', { job: r.j.job.id }).catch(() => {}); }); } });
+}
+/* מתחילות אחת אחרי השנייה (כל אחת — היצירה בשרת; ההעלאות מהדפדפן בשרשרת של quUp). מה שלא התחיל (שגיאה) — נשאר ברשימה */
+async function quGoAll(qu, pr) {
+  const l = quDrOf(qu).slice();
+  if (!l.length || ui.qgo) return;
+  if (pr && pr.done) phQOpen(pr);   // עוד בתוך הנגיעה — לפני כל await
+  ui.qgo = qu; render('none');
+  const qn = quNameOf(qu);
+  let bad = 0;
+  if (pr) {
+    const late = !pr.done;
+    await pr.p;
+    for (const r of pr.res) {
+      if (!r.j) { bad++; continue; }
+      const f = r.it.f; if (qn) f.qn = qn;
+      phRec(f, r.spec, r.j, '');
+      quDrDel(r.it);
+    }
+    if (late && pr.res.some((r) => r.j) && typeof askConfirm === 'function') askConfirm(T('studioQuPhOpen'), () => phQOpen(pr), { ok: T('studioQuPhOpenOk') });   // לא הספיק — נגיעה נוספת
+  }
+  for (const it of l.filter((x) => !x.f.ph)) {
+    const f = it.f;
+    Object.assign(f, { qgo: 1, estOk: true }); if (qn) f.qn = qn;
+    form = f;
+    try { await startFromForm(); } catch (e) {}
+    const okd = form !== f;
+    delete f.qgo;
+    if (okd) quDrDel(it);
+    else { bad++; ui.starting = false; form = null; }
+  }
+  ui.qgo = null;
+  flashSafe(bad ? T('studioQuGoPart', { n: bad }) : T('studioQuGoDone', { n: l.length }));
+  render('none');
+}
+/* הקבוצות לעמוד "פעילה" — טהורה: תור שיש בו עבודה שלא הסתיימה; בכל אחד — כל העבודות, כמה הסתיימו ומה עוד פתוח.
+   21/11/2026 (בקשת המשתמש): חצי מחיר — קבוצה נפרדת (bt: 1, גם כשהיא חלק מאותו תור; k = המפתח), ותמיד אחרי התורים הרגילים */
+export function quGroups(jobs) {
+  const m = new Map();
+  for (const r of jobs || []) {
+    const q = r && r.spec && r.spec.qu;
+    if (!q || !r.srv) continue;
+    const bt = r.spec.bt ? 1 : 0, k = q + (bt ? '~b' : '');
+    if (!m.has(k)) m.set(k, { qu: q, k, bt, qn: '', all: [] });
+    const g = m.get(k); g.all.push(r); if (!g.qn && r.spec.qn) g.qn = r.spec.qn;
+  }
+  const t0 = (g) => Math.min(...g.all.map((r) => r.created || 0));
+  return [...m.values()].map((g) => Object.assign(g, { done: g.all.filter((r) => FINAL.includes(r.srv.state)).length, on: g.all.filter((r) => !FINAL.includes(r.srv.state)) }))
+    .filter((g) => g.on.length).sort((a, b) => a.bt - b.bt || t0(a) - t0(b));
+}
+const quPhRank = (ph) => (ph === 'running' ? 0 : ph === 'extract' || ph === 'audio' || ph === 'video' ? 1 : ph === 'queued' ? 2 : 3);
+/* הסדר בתור: מה שרץ, מה שעולה, מה שמחכה (לפי הסדר שבו השרת לוקח — "לראש התור" = qo), ומושהות בסוף */
+const quWaitKey = (r) => (r.srv && (r.srv.qo || r.srv.fired)) || r.created || 0;
+const quHeld = (r) => !!(r.srv && r.srv.qh);
+/* עבודה שעוד לא נלקחה לשרת — אפשר להשהות, להמשיך ולהקדים (= quWaiting בשרתון; השרת בודק שוב) */
+const quFree = (r) => !!(r && r.srv && (r.srv.state === 'new' || r.srv.state === 'queued') && !r.srv.claimed);
+/* מצב בחירה במנהל העבודות: "כל התור" ואז כל עבודה פתוחה בו */
+function quSection(g) {
+  const ph = (r) => jobPhase(r, runs.get(r.id));
+  const on = g.on.slice().sort((a, b) => quHeld(a) - quHeld(b) || quPhRank(ph(a)) - quPhRank(ph(b)) || quWaitKey(a) - quWaitKey(b));
+  const tt = secT(T('studioQuSec', { n: (g.qn || T('studioQuT')) + (g.bt ? ' · ' + T('studioBtTag') : ''), d: g.done, t: g.all.length }));
+  const allOn = on.every((r) => actSel.has(r.id));
+  const pr = rowCheck({ label: T('studioSelProj'), on: allOn, k: 'sel-q:' + g.k, onClick: () => { for (const r of on) { if (allOn) actSel.delete(r.id); else actSel.add(r.id); } render('none'); } });
+  return [tt, list(pr, ...on.map((r) => actSelRow(r, { qu: true })))];
+}
+/* 21/11/2026 (בקשת המשתמש): בעמוד התור — הפקדים של כל התור: השהיה/המשך, להוסיף, למחוק.
+   סבב 2: מיד מתחת לכרטיס המצב, בשורת כפתורים עגולים עם כיתוב קצר (st-qa — כמו הפעולות המהירות במגדל), בלי שורות והסברים */
+function quCtrls(g, noAdd) {
+  const qa = h('div', 'st-qa st-qa-q');
+  const qbtn = (icon, cl, lbl, fn, k) => { const b = btn('st-qa-b ' + cl, null, () => fn(b), k); const i = h('i'); i.append(ico(icon)); b.append(i, h('span', null, lbl)); qa.append(b); };
+  const free = g.on.filter(quFree), allHeld = free.length && free.filter(quHeld).length === free.length;
+  if (free.length) qbtn(allHeld ? 'play' : 'pause', 'amb', allHeld ? T('studioQuRunAll') : T('studioQuHoldAll'), () => quCtl(g.on[0], allHeld ? 'run' : 'hold', true), 'qu-pz:' + g.qu);
+  if (!noAdd) qbtn('plus', 'blu', T('studioQuAddJob'), (b) => quKindMenu(b), 'qu-add:' + g.qu);
+  qbtn('trash', 'neg', T('studioQuDel'), (b) => quDelMenu(b, g), 'qu-del:' + g.qu);
+  return qa;
+}
+/* 21/11/2026 (בקשת המשתמש): כרטיס תור — כל מה שחשוב בלי להיכנס: כמה עבודות, כמה הסתיימו, מה רץ ובכמה אחוזים בדיוק,
+   וההתקדמות של כל התור. חצי מחיר — מסומן ובצבע משלו. o.hero — בראש עמוד התור (לא לחיץ) */
+function quCard(g, o = {}) {
+  const c = o.hero ? h('div', 'st-qcard hero') : btn('st-qcard', null, () => { qf = null; go('qnew', g.qu); }, 'qc:' + g.k);
+  if (g.bt) c.classList.add('bt');
+  return live(c, () => {
+    const xs = g.all.map((r) => [r, jobLive(r, { act: true, qu: true })]);
+    const fin = (x) => FINAL.includes(x[1].ph) || FINAL.includes(x[0].srv.state);
+    const st = (r) => r.srv.state;
+    const done = g.all.filter((r) => st(r) === 'done').length, bad = g.all.filter((r) => st(r) === 'failed' || st(r) === 'cancelled').length;
+    const act = xs.filter((x) => !fin(x) && !quHeld(x[0]) && ['running', 'extract', 'audio', 'video'].includes(x[1].ph));
+    const bw = xs.filter((x) => !fin(x) && x[1].ph === 'queued' && x[0].srv.bw).length, held = xs.filter((x) => !fin(x) && quHeld(x[0])).length;
+    const wait = g.all.length - done - bad - act.length - bw - held;
+    const pct = g.all.length ? xs.reduce((a, x) => a + (fin(x) ? 1 : Math.max(0, Math.min(1, x[1].pct || 0))), 0) / g.all.length : 0;
+    const hd = h('div', 'st-qc-h');
+    const nm = h('b'); nm.append(h('bdi', null, g.qn || T('studioQuT')));
+    hd.append(nm);
+    if (g.bt) hd.append(h('span', 'st-badge amber', T('studioBtTag')));
+    hd.append(h('span', 'st-qc-pct', Math.floor(100 * pct) + '%'));
+    if (!o.hero) hd.append(ico('chev', 'st-chev'));
+    const bar = h('span', 'st-pbar st-qc-bar'); const bi = h('i'); bi.style.width = (100 * pct).toFixed(1) + '%'; bar.append(bi);
+    const chips = h('div', 'st-qc-st');
+    const chip = (n, txt, cl) => { if (n > 0) chips.append(h('span', cl || null, txt)); };
+    const dr = o.dr || 0;
+    chip(g.all.length, T('studioQcJobs', { n: g.all.length })); chip(done, T('studioQcDone', { n: done }), 'ok'); chip(act.length, T('studioQcRun', { n: act.length }), 'run'); chip(bw, T('studioQcBw', { n: bw }), 'amber');
+    chip(wait, T('studioQcWait', { n: wait })); chip(held, T('studioQcHeld', { n: held }), 'amber'); chip(bad, T('studioQcFail', { n: bad }), 'bad'); chip(dr, T('studioQcDr', { n: dr }));
+    const kids = [hd, bar, chips];
+    if (act.length) {
+      const al = h('div', 'st-qc-act');
+      for (const [r, x] of act.slice(0, 6)) {
+        const j = h('div', 'st-qc-j');
+        const t = h('span', 'st-qc-jt'); t.append(h('bdi', null, fileTitle(r.spec.name) || T('studioUntitled')));
+        const jb = h('span', 'st-pbar st-qc-jb'); const ji = h('i'); ji.style.width = (100 * (x.pct || 0)).toFixed(1) + '%'; jb.append(ji);
+        j.append(t, h('span', 'st-qc-jp', Math.floor(100 * (x.pct || 0)) + '%'), jb, h('small', null, x.tx || x.l));
+        al.append(j);
+      }
+      if (act.length > 6) al.append(h('small', 'st-qc-more', T('studioQcMore', { n: act.length - 6 })));
+      kids.push(al);
+    }
+    c.replaceChildren(...kids);
+  });
+}
+/* כל התור (גם מה שהסתיים) בקבוצות — רגיל ואז חצי מחיר. טהורה כמו quGroups, בלי הסינון של "פעיל" */
+function quSplit(all, qu, qn) {
+  const gs = [0, 1].map((bt) => ({ qu, k: qu + (bt ? '~b' : ''), bt, qn, all: all.filter((r) => !!r.spec.bt === !!bt) })).filter((g) => g.all.length);
+  for (const g of gs) Object.assign(g, { done: g.all.filter((r) => FINAL.includes(r.srv.state)).length, on: g.all.filter((r) => !FINAL.includes(r.srv.state)) });
+  return gs;
+}
+/* 20/11/2026 (בקשת המשתמש): מחיקה — עבודה, כמה עבודות (מצב בחירה), התור (מה שלא הסתיים) או כל הפרויקט (גם מה שהסתיים).
+   מחיקה = ביטול (אם עוד לא הסתיימה) ואז remove — כמו "למחוק" בדף העבודה. בזו אחר זו (מגביל הקצב בשרתון) */
+let actSel = null;   // מצב בחירה במנהל העבודות: Set של מזהים, או null
+let actDr = null;    // 21/11/2026: באותו מצב — התורים שעוד לא התחילו שנבחרו (Set של מזהי תור)
+let quSel = null;    // 21/11/2026: בדף התור — בחירה מרובה של העבודות שמחכות ל"להתחיל" (Set של מזהי טיוטה), או null
+const actSelRow = (r, o) => projRow(r, Object.assign({ act: true, sel: actSel.has(r.id), onSel: () => { if (actSel.has(r.id)) actSel.delete(r.id); else actSel.add(r.id); render('none'); } }, o));
+async function jobsDel(ids) {
+  let ok = 0, bad = 0;
+  for (const id of ids) {
+    const rec = jobRec(id);
+    if (!rec) continue;
+    stopRun(id); bgAbort(id); quPend.delete(id);
+    if (rec.srv && !FINAL.includes(rec.srv.state)) await net.api('cancel', { job: id });
+    const j = rec.srv ? await net.api('remove', { job: id }) : { ok: true };
+    if (!j.ok && j.error !== 'no_job') { bad++; continue; }
+    store.jobs = store.jobs.filter((x) => x.id !== id); runs.delete(id); handleOp('del', id); draftDel(id); handleOp('del', 'po:' + id); idbOp('thumbs', 'del', id); thumbs.delete(id);
+    ok++;
+  }
+  save();
+  return { ok, bad };
+}
+function jobsDelAsk(ids, q, after, dn) {   // dn — כמה טיוטות של התור נמחקות יחד (after מוחק אותן)
+  if (!ids.length && !dn) return;
+  askConfirm(q, async () => {
+    const { ok, bad } = ids.length ? await jobsDel(ids) : { ok: 0, bad: 0 };
+    if (after) after();
+    flashSafe(bad ? T('studioSelDelPart', { n: ok + (dn || 0), f: bad }) : T('studioSelDeleted', { n: ok + (dn || 0) }));
+    render('none');
+  }, { danger: true, ok: T('studioDeleteOk') });
+}
+function quDelMenu(at, g) {
+  const quIds = g.on.map((r) => r.id), prIds = g.all.map((r) => r.id);
+  const drop = () => { for (const it of quDrOf(g.qu).slice()) quDrDel(it); };   // גם העבודות שעוד לא התחילו (טיוטות התור)
+  const qu = () => jobsDelAsk(quIds, T('studioQuDelQuQ', { n: quIds.length }), drop), pr = () => jobsDelAsk(prIds, T('studioQuDelPrQ', { n: prIds.length }), drop);
+  if (!g.done) { qu(); return; }
+  lbMenu(at, g.qn || T('studioQuT'), [{ k: 'del-q', icon: 'trash', label: T('studioQuDelQu', { n: quIds.length }), danger: true, fn: qu },
+    { k: 'del-p', icon: 'trash', label: T('studioQuDelPr', { n: prIds.length }), danger: true, fn: pr }]);
+}
+/* לחיצה ארוכה על עבודה בתור — האפשרויות של מנהל עבודות */
+function quJobMenu(at, rec) {
+  const st = rec.srv ? rec.srv.state : 'new', fr = quFree(rec), fin = FINAL.includes(st);
+  lbMenu(at, fileTitle(rec.spec.name) || T('studioUntitled'), [
+    { k: 'open', icon: 'chev', label: T('studioQuMOpen'), fn: () => { stDialJ = rec.id; go('job', rec.id); } },
+    fr && !quHeld(rec) ? { k: 'top', icon: 'up', label: T('studioQuMTop'), fn: () => quCtl(rec, 'top') } : null,
+    fr ? { k: 'hold', icon: quHeld(rec) ? 'play' : 'pause', label: quHeld(rec) ? T('studioQuMRun') : T('studioQuMHold'), fn: () => quCtl(rec, quHeld(rec) ? 'run' : 'hold') } : null,
+    !fin ? { k: 'cancel', icon: 'x', label: T('studioQuMCancel'), danger: true, fn: () => quCancel(rec) } : null,
+    { k: 'del', icon: 'trash', label: T('studioQuMDel'), danger: true, fn: () => jobsDelAsk([rec.id], T('studioJobDelQ')) }]);
+}
+/* השהיה / המשך / לראש התור — בשרתון (op: qctl); all — כל מה שעוד לא נלקח בתור */
+async function quCtl(rec, a, all) {
+  if (!rec) return;
+  const j = await net.api('qctl', { job: rec.id, a, all: !!all });
+  if (!j.ok) { flashSafe(errText(j.error, j)); return; }
+  for (const x of [].concat(j.jobs || [], j.job || [])) { const r = jobRec(x.id); if (r) { const n = normJob({ id: x.id, spec: x.spec || r.spec, srv: x }); if (n) r.srv = n.srv; } }
+  flashSafe(a === 'top' ? T('studioQuTopDone') : a === 'hold' ? T('studioQuHoldDone') : T('studioQuRunDone'));
+  save(); render('none');
+}
+function quCancel(rec) {
+  const doIt = async () => {
+    stopRun(rec.id); bgAbort(rec.id); quPend.delete(rec.id);
+    const j = await net.api('cancel', { job: rec.id });
+    if (j.job) { const r = jobRec(rec.id); if (r) r.srv = normJob({ id: rec.id, srv: j.job }).srv; }
+    else if (!j.ok) flashSafe(errText(j.error, j));
+    save(); render('none');
+  };
+  if (typeof askConfirm === 'function') askConfirm(T('studioJobCancelQ'), doIt, { danger: true, ok: T('studioJobCancelOk') });
+  else doIt();
+}
 function pageAct(p) {
-  p.append(navBar({ back: T('studioShort'), title: T('studioActT'), coll: true }), large(T('studioActT')));
+  const gs = quGroups(store.jobs), inQ = new Set(gs.flatMap((g) => g.all.map((r) => r.id)));
+  const [now, q] = actSplit(store.jobs.filter((r) => !inQ.has(r.id)), (r) => jobPhase(r, runs.get(r.id)));
+  const fin = actUnseen(store.jobs, store.sna, Date.now());   // 19/11/2026: הסתיימו ולא נפתחו (במקום "אחרונה")
+  const shown = [...gs.flatMap((g) => g.on), ...now, ...q, ...fin];
+  const drOnly = [...quDr.keys()].filter((qu) => quDrOf(qu).length && !gs.some((g) => g.qu === qu));   // 20/11/2026: תור שעוד לא התחיל
+  if (actDr) for (const qu of [...actDr]) if (!drOnly.includes(qu)) actDr.delete(qu);
+  if (actSel) for (const id of [...actSel]) if (!shown.some((r) => r.id === id)) actSel.delete(id);   // נמחקה / הסתיימה בינתיים
+  if (actSel && !shown.length && !drOnly.length) actSel = null;
+  // 20/11/2026 (בקשת המשתמש): "לבחור" — בחירה מרובה (עבודות, או פרויקט שלם) ומחיקה
+  const sb = shown.length || drOnly.length ? btn('st-txt', actSel ? T('studioSelDone') : T('studioSelBtn'), () => { actSel = actSel ? null : new Set(); actDr = actSel ? new Set() : null; render('none'); }, 'act-sel') : null;
+  p.append(navBar({ back: T('studioShort'), title: T('studioActT'), coll: true, end: sb }), large(T('studioActT')));
+  if (actSel) { pageActSel(p, gs, now, q, fin, shown, drOnly); return; }
   const ab = accessBanner(); if (ab) p.append(ab);
   const hb = haltBanner(); if (hb) p.append(hb);
-  const [now, q] = actSplit(store.jobs, (r) => jobPhase(r, runs.get(r.id)));
-  if (!now.length && !q.length) {
+  if (quOk()) {   // 19/11/2026: תור עבודות חדש — פרויקט של הרבה סרטונים
+    const nc = btn('st-newcard', null, () => { qf = null; go('qnew'); }, 'qu-new');
+    const plus = h('span', 'st-plus'); plus.append(ico('film'));
+    nc.append(plus, rowTxt(T('studioQuNew'), T('studioQuNewS', { n: QU_PAR })));
+    p.append(nc);
+  }
+  // 21/11/2026 (בקשת המשתמש): רק כרטיסי התורים (כל העבודות — בעמוד של התור); חצי מחיר — בנפרד ותמיד מתחת לרגילים
+  const gR = gs.filter((g) => !g.bt), gB = gs.filter((g) => g.bt), drFor = (g) => (gs.find((x) => x.qu === g.qu) === g ? quDrOf(g.qu).length : 0);
+  if (gR.length) p.append(secT(T('studioQcSec')), ...gR.map((g) => quCard(g, { dr: drFor(g) })));
+  if (drOnly.length) p.append(secT(T('studioQuDrNew')), list(...drOnly.map((qu) => rowNav({ tile: tile('clock', 'orange'), label: quNameOf(qu) || T('studioQuT'),
+    sub: T('studioQuDrSec', { n: quDrOf(qu).length }), onClick: () => { qf = null; go('qnew', qu); }, k: 'qu-drq:' + qu }))));
+  if (gB.length) p.append(secT(T('studioQcBtSec')), ...gB.map((g) => quCard(g, { dr: drFor(g) })));
+  if (!now.length && !q.length && !gs.length && !fin.length && !drOnly.length) {
     const e = h('div', 'st-empty');
     const ic = h('span', 'st-empty-ic'); ic.append(ico('check'));
     e.append(ic, h('b', null, T('studioActEmpty')));
     p.append(e);
-    const last = stDialJob();
-    if (last) p.append(secT(T('studioDialLast')), list(projRow(last.rec, { act: true })));
     return;
   }
   if (now.length) p.append(secT(T('studioActNow', { n: now.length })), list(...now.map((r) => projRow(r, { act: true }))));
   if (q.length) p.append(secT(T('studioActQ', { n: q.length })), list(...q.map((r) => projRow(r, { act: true }))));
+  if (fin.length) p.append(secT(T('studioActDone', { n: fin.length })), list(...fin.map((r) => projRow(r, { act: true }))));
+}
+/* מצב בחירה: "לבחור הכל", כל פרויקט (quSection) ושאר העבודות, ובתחתית "למחוק (N)" */
+function pageActSel(p, gs, now, q, fin, shown, drOnly) {
+  const all = shown.every((r) => actSel.has(r.id)) && drOnly.every((qu) => actDr.has(qu));
+  p.append(note(T('studioSelHint')), list(rowCheck({ label: T('studioSelAll'), on: all, k: 'sel-all', onClick: () => {
+    if (all) { actSel.clear(); actDr.clear(); } else { for (const r of shown) actSel.add(r.id); for (const qu of drOnly) actDr.add(qu); } render('none'); } })));
+  for (const g of gs) p.append(...quSection(g));
+  // 21/11/2026 (בקשת המשתמש — תור של 25 שעוד לא התחיל נמחק רק אחד־אחד): גם תור שלם שעוד לא התחיל
+  if (drOnly.length) p.append(secT(T('studioQuDrNew')), list(...drOnly.map((qu) => rowCheck({ label: quNameOf(qu) || T('studioQuT'), sub: T('studioQuDrSec', { n: quDrOf(qu).length }),
+    on: actDr.has(qu), k: 'sel-drq:' + qu, onClick: () => { if (actDr.has(qu)) actDr.delete(qu); else actDr.add(qu); render('none'); } }))));
+  if (now.length) p.append(secT(T('studioActNow', { n: now.length })), list(...now.map((r) => actSelRow(r))));
+  if (q.length) p.append(secT(T('studioActQ', { n: q.length })), list(...q.map((r) => actSelRow(r))));
+  if (fin.length) p.append(secT(T('studioActDone', { n: fin.length })), list(...fin.map((r) => actSelRow(r))));
+  const dn = [...actDr].reduce((a, qu) => a + quDrOf(qu).length, 0), n = actSel.size + dn, ft = h('div', 'st-foot');
+  const dq = [...actDr];
+  const d = btn('st-btn danger wide', T('studioSelDel', { n }), () => jobsDelAsk([...actSel], T('studioSelDelQ', { n }),
+    () => { for (const qu of dq) for (const it of quDrOf(qu).slice()) quDrDel(it); actSel = null; actDr = null; }, dn), 'sel-del');
+  d.disabled = !n;
+  ft.append(d); p.append(ft);
+}
+/* 19/11/2026 (בקשת המשתמש): במנהל העבודות — עבודות שהסתיימו (או נכשלו) ועוד לא נפתחו. "נפתחה" = rec.sn (בטלפון, נקבע בדף
+   העבודה כשהיא כבר הסתיימה). רק מה שהסתיים מאז שהמכשיר התחיל לסמן (sna — בלי הצפה של עבודות ישנות בעדכון ובמכשיר חדש),
+   ועד ACT_RECENT_MS. טהורה */
+export const ACT_RECENT_MS = 7 * 24 * 3600 * 1000;
+export function actUnseen(jobs, sna, now) {
+  const t = (r) => r.srv.ended || r.created || 0;
+  return (jobs || []).filter((r) => r && r.srv && (r.srv.state === 'done' || r.srv.state === 'failed') && !r.sn && t(r) >= (sna || 0) && now - t(r) < ACT_RECENT_MS)
+    .sort((a, b) => t(b) - t(a));
+}
+/* דף התור (ui.param = תור קיים, או null לתור חדש): השם, כל העבודות שנוספו עד עכשיו (עבודות אמיתיות — כמו במנהל העבודות),
+   ו"להוסיף עבודה" */
+function pageQu(p) {
+  const qu0 = ui.param || null;
+  if (!qf || (qu0 && qf.qu !== qu0)) qf = { qu: qu0 || wlNew(), qn: '' };
+  const q = qf;
+  const all = store.jobs.filter((r) => r.spec && r.spec.qu === q.qu && r.srv).sort((a, b) => (a.created || 0) - (b.created || 0));
+  const dr = quDrOf(q.qu);   // 20/11/2026: מחכות ל"להתחיל" — עוד לא בשרת
+  if (all.length && !q.qn) q.qn = (all.find((r) => r.spec.qn) || { spec: {} }).spec.qn || '';
+  if (!q.qn && dr.length) q.qn = quNameOf(q.qu);
+  const ttl = all.length || dr.length ? q.qn || T('studioQuT') : T('studioQuNew');
+  if (quSel) for (const id of [...quSel]) if (!dr.some((x) => x.id === id)) quSel.delete(id);
+  if (quSel && !dr.length) quSel = null;
+  // 21/11/2026 (בקשת המשתמש): "לבחור" — כמה עבודות שעוד לא התחילו ומחיקה בבת אחת
+  const sb = dr.length && !ui.qgo ? btn('st-txt', quSel ? T('studioSelDone') : T('studioSelBtn'), () => { quSel = quSel ? null : new Set(); render('none'); }, 'qu-sel') : null;
+  p.append(navBar({ back: T('studioActT'), title: ttl, coll: true, end: sb }), large(ttl));
+  if (!quOk()) { p.append(note(T('studioQuNeedSrv'))); return; }
+  if (quSel) { pageQuSel(p, q, dr); return; }
+  if (!all.length) {   // השם — לפני העבודה הראשונה (הוא נשמר בכל עבודה)
+    const inp = h('input', 'st-in'); inp.type = 'text'; inp.dir = 'auto'; inp.maxLength = 60; inp.value = q.qn; inp.placeholder = T('studioQuNamePh');
+    inp.setAttribute('aria-label', T('studioQuName'));
+    inp.addEventListener('input', () => { q.qn = inp.value; for (const x of quDrOf(q.qu)) x.f.qn = inp.value; if (quDrOf(q.qu).length) { quDrNames[q.qu] = inp.value.slice(0, 60); quDrIdx(); } });
+    p.append(secT(T('studioQuName')), inp);
+  }
+  const ph = (r) => jobPhase(r, runs.get(r.id));
+  const ord = (xs) => xs.slice().sort((a, b) => FINAL.includes(a.srv.state) - FINAL.includes(b.srv.state) || quHeld(a) - quHeld(b) || quPhRank(ph(a)) - quPhRank(ph(b)) || quWaitKey(a) - quWaitKey(b));
+  const row = (r) => projRow(r, { act: true, qu: true, menu: (at) => quJobMenu(at, r) });
+  const addRow = rowNav({ tile: tile('plus', 'blue'), label: T('studioQuAddJob'), onClick: () => quKindMenu(addRow), k: 'qu-addjob' });
+  if (dr.length) p.append(secT(T('studioQuDrSec', { n: dr.length })), list(...dr.map(quDrRow), addRow), note(T('studioQuDrHint')),
+    list(rowNav({ tile: tile('trash', 'red'), label: T('studioQuDrRmAll'), sub: T('studioQuDrRmAllS', { n: dr.length }), onClick: () => quDrRmAsk(q.qu, dr.slice(), !all.length), k: 'qu-drrm' })));
+  if (all.length) {   // 21/11/2026: כל העבודות של התור — מתחת לכרטיס שלו; חצי מחיר בנפרד ומתחת
+    const parts = quSplit(all, q.qu, q.qn);
+    const w = { qu: q.qu, qn: q.qn, all, on: all.filter((r) => !FINAL.includes(r.srv.state)), done: all.filter((r) => FINAL.includes(r.srv.state)).length };
+    // המצב, ומיד מתחתיו הפקדים (בקשת המשתמש 21/11, סבב 2); יש מחכות להתחלה — "להוסיף" כבר ברשימה שלהן
+    p.append(...parts.map((g) => quCard(g, { hero: true })), quCtrls(w, dr.length > 0));
+    for (const g of parts) p.append(secT(g.bt ? T('studioQcBtJobs', { n: g.all.length }) : T('studioQuJobs', { n: g.all.length })), list(...ord(g.all).map(row)));
+  } else if (!dr.length) p.append(secT(T('studioQuJobs', { n: 0 })), list(addRow));
+  p.append(note(all.length ? T('studioQuNote', { n: QU_PAR }) : T('studioQuEmpty')));
+  if (dr.length) {   // "להתחיל" — דבוק לתחתית, כמו בטפסים
+    const busy = ui.qgo === q.qu;
+    const go1 = btn('st-btn wide', busy ? T('studioStarting') : T('studioQuGo', { n: dr.length }), () => quGoAsk(q.qu), 'qu-go');
+    go1.disabled = !!ui.qgo;
+    const ft = h('div', 'st-foot'); ft.append(go1, h('p', 'st-foot-n', T('studioQuGoNote')));
+    p.append(ft);
+  }
+}
+/* 21/11/2026: מחיקה של כמה עבודות שעוד לא התחילו (או כולן) — אישור אחד. הכל נמחק ואין עבודות בשרת — חזרה למנהל העבודות */
+function quDrRmAsk(qu, items, toAct) {
+  if (!items.length) return;
+  askConfirm(T('studioQuDrRmQ', { n: items.length }), () => {
+    for (const it of items) quDrDel(it);
+    quSel = null;
+    flashSafe(T('studioSelDeleted', { n: items.length }));
+    if (toAct && !quDrOf(qu).length) back(); else render('none');
+  }, { danger: true, ok: T('studioDeleteOk') });
+}
+function pageQuSel(p, q, dr) {
+  const all = dr.every((x) => quSel.has(x.id));
+  p.append(list(rowCheck({ label: T('studioSelAll'), on: all, k: 'qsel-all', onClick: () => { if (all) quSel.clear(); else for (const x of dr) quSel.add(x.id); render('none'); } })),
+    secT(T('studioQuDrSec', { n: dr.length })),
+    list(...dr.map((x) => rowCheck({ label: x.name, sub: quDrSub(x), on: quSel.has(x.id), k: 'qsel:' + x.id, onClick: () => { if (quSel.has(x.id)) quSel.delete(x.id); else quSel.add(x.id); render('none'); } }))));
+  const n = quSel.size, ft = h('div', 'st-foot');
+  const d = btn('st-btn danger wide', T('studioSelDel', { n }), () => quDrRmAsk(q.qu, dr.filter((x) => quSel.has(x.id)), !store.jobs.some((r) => r.spec && r.spec.qu === q.qu && r.srv)), 'qsel-del');
+  d.disabled = !n;
+  ft.append(d); p.append(ft);
+}
+/* בחירת סוג העבודה — תרגום / ניתוח / קריוקי (רק מה שזמין) */
+function quKindMenu(at) {
+  lbMenu(at, T('studioQuKindT'), [
+    { k: 'tr', icon: QU_TILE.tr[0], label: T('studioActTr'), fn: () => quAdd('tr') },
+    viTabOk() ? { k: 'vi', icon: QU_TILE.vi[0], label: T('studioDialVi'), fn: () => quAdd('vi') } : null,
+    kaOk() ? { k: 'ka', icon: QU_TILE.ka[0], label: T('studioDialKa'), fn: () => quAdd('ka') } : null]);
+}
+/* עבודה חדשה לתור: הטופס הרגיל של הכלי (ההגדרות הרגילות שלך), במצב "להוסיף לתור" */
+function quAdd(k) {
+  const q = qf; if (!q) return;
+  const f = freshForm(null);
+  Object.assign(f, { qd: 1, qu: q.qu, qn: q.qn || '' });
+  if (k === 'ka') f.ka = true;
+  if (k === 'vi') f.vi = true;
+  form = f;
+  go('new', k === 'tr' ? null : k);
+}
+/* 20/11/2026 (בקשת המשתמש): בתור — הרבה מקורות יחד באותן הגדרות ובאותו סוג עבודה. בטופס במצב תור: בורר מרובה מהמכשיר,
+   תיקייה שלמה, קובץ ZIP, בחירה מרובה או תיקייה שלמה מ־Drive (גם מקישור לתיקייה משותפת), ורשימת קישורים — לכל קישור האיכות
+   הרגילה של הורדה מקישור (linkRec: ‏1080 או הכי קרוב מתחתיו, עם הקול שלו). f.qb = המקורות הנוספים (בזיכרון, עד QB_MAX);
+   "להוסיף N לתור" (quBatchGo) = עבודה נפרדת לכל מקור — עותק של הטופס עם המקור שלו — וכולן לרשימה ("להתחיל" כרגיל) */
+export const QB_MAX = 40;   // = PhCore.Q_MAX (כמה עבודות האפליקציה מקבלת בפתיחה אחת)
+const qbUse = (f) => !!(f && f.qd && !f.subs && !(f.ph && !f.ph.nu));   // 20/11/2026: גם כשהראשי נבחר דרך האפליקציה (nu)
+const qbOf = (f) => (qbUse(f) ? f.qb || (f.qb = []) : []);
+const qbN = (f) => (qbUse(f) ? (f.qb || []).length : 0);
+const qbHasMain = (f) => !!(f.fileObj || f.drive || (f.link && f.linkOk) || (f.ph && f.ph.nu));
+const qbAv = (f) => !!(f.ka || f.vi);   // בשיר ובניתוח — גם קבצי קול
+/* רק סרטונים (ובשיר/ניתוח — גם קול), בסדר הטבעי של הנתיב/השם (פרק 2 לפני פרק 10). טהורה */
+export function mediaPick(files, av) {
+  const V = /\.(mp4|m4v|mkv|mov|webm|avi)$/i, A = /\.(mp3|m4a|flac|wav|ogg|opus)$/i;
+  const ok = (x) => x && x.size > 0 && !/(^|\/)\._/.test(String(x.webkitRelativePath || x.name || '')) && (/^video\//.test(x.type || '') || V.test(x.name || '') || (av && (/^audio\//.test(x.type || '') || A.test(x.name || ''))));
+  const key = (x) => String(x.webkitRelativePath || x.name || '');
+  return Array.from(files || []).filter(ok).sort((a, b) => key(a).localeCompare(key(b), undefined, { numeric: true }));
+}
+/* כל הקישורים מטקסט (שורה לכל אחד, או מודבקים בכל צורה) — בלי כפולים ובלי סימני פיסוק בסוף. טהורה */
+export function qbUrls(text) {
+  const out = [];
+  for (const m of String(text || '').matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
+    let u = m[0].replace(/[),.;!?\]]+$/, '');
+    try { u = new URL(u).href; } catch (e) { continue; }
+    if (!/^https?:$/.test(new URL(u).protocol) || out.includes(u)) continue;
+    out.push(u.slice(0, 2048));
+  }
+  return out;
+}
+/* מזהה התיקייה מקישור של Drive (drive/folders/…, ‏open?id=…, ‏folderview?id=…). טהורה */
+export function driveFolderId(s) {
+  const m = /drive\.google\.com\/(?:drive\/(?:u\/\d+\/)?(?:mobile\/)?folders\/|open\?id=|folderview\?id=)([A-Za-z0-9_-]{10,200})/.exec(String(s || ''));
+  return m ? m[1] : '';
+}
+function qbAdd(f, items) {
+  const l = qbOf(f);
+  let full = false;
+  for (const x of items) {
+    if (l.length >= QB_MAX) { full = true; break; }
+    if (x.t === 'd' && (l.some((y) => y.t === 'd' && y.drive.id === x.drive.id) || (f.drive && f.drive.id === x.drive.id))) continue;
+    if (x.t === 'u' && l.some((y) => y.t === 'u' && y.u === x.u)) continue;
+    if (x.t === 'p' && (l.some((y) => y.t === 'p' && y.ph.pid === x.ph.pid) || (f.ph && f.ph.pid === x.ph.pid))) continue;
+    l.push(x);
+  }
+  if (full) flashSafe(T('studioQbMax', { n: QB_MAX }));
+  qbDurs(f); qbProbe(f); qbTrkAll(f);
+  if (form === f && ui.view === 'new') render('none');
+}
+/* הכתוביות (מתוך הקובץ ומהרשת) לכל מקור ברשימה — אותה שרשרת כמו בסרטון בודד (tracksFor → nsFor/listTracks/trkSet/nsMerge):
+   אנגלית מהרשת או מהקובץ — עזר להגהה אוטומטי, והשאר — לבחירה בעריכת העבודה. ברקע, אחד אחרי השני; ב"להוסיף לתור"
+   מחכים למה שעוד רץ (עד QB_TRK_WAIT) */
+const QB_TRK_WAIT = 60e3;
+let qbTrkOn = false;
+function qbTrkAll(f) {
+  if (qbTrkOn) return;
+  qbTrkOn = true;
+  (async () => {
+    try {
+      for (;;) {
+        const x = (f.qb || []).find((y) => (y.t === 'f' || y.t === 'd' || y.t === 'p') && !y.pp);
+        if (!x) break;
+        x.pp = 1;
+        try { if (!qbAv(f)) await qbTrk(x); } catch (e) {}
+        x.pp = 2;
+        qbPaint(f);
+      }
+    } finally { qbTrkOn = false; }
+  })();
+}
+async function qbTrk(x) {
+  const g = x.g = { trk: null, ns: null, _rb: null, dur: (x.t === 'd' ? x.drive.dur : x.dur) || 0 };
+  // p — נבחר דרך האפליקציה: החיפוש ברשת לפי טביעת האצבע (oh), והכתוביות שבקובץ — מה שהאפליקציה החזירה (z), כמו phTracks
+  const file = x.t === 'f' ? x.fileObj : x.t === 'p' ? { name: x.file.name, size: x.file.size, oh: x.oh || '', ph: x.ph.pid }
+    : net.rangeBlob((force) => gb().token(force), x.drive.id, x.drive.size, x.drive.name);
+  if (file.remote) g._rb = file;
+  if (file.size > 0 && net.subsFind) {
+    const key = String(file.name || '') + '|' + file.size;
+    let v = nsCache.get(key);
+    if (!v) {
+      try { const r = await net.subsFind(file, file.name, { dur: g.dur }); v = r && r.ok && r.list.length ? { st: 'ok', id: r.id, list: r.list } : { st: 'none' }; } catch (e) { v = { st: 'none' }; }
+      nsCache.set(key, v);
+    }
+    g.ns = v; g._nsKey = key;
+  }
+  if (x.t === 'p') {
+    if (x.z) try { const L = await phSubs(x.z); if (L.length) { trkSet(g, file, phTrkList(L), true); for (const t of L) g.trk.x['p:' + t.i] = phTrkX(t); } } catch (e) {}
+  } else if (/\.(mkv|mk3d|webm|mp4|m4v|mov)$/i.test(file.name || '')) {
+    try { const L = await listTracks(file); if (L && L.tracks.length) { const h0 = trkSet(g, file, L.tracks, !file.remote); if (h0) await trkEnsure(g, [h0.id]); } } catch (e) {}
+  }
+  if (!g.trk) nsMerge(g, file);
+  if (g.trk && g.trk.busy) await trkWait(g);
+}
+const qbFiles = (f, files) => qbAdd(f, mediaPick(files, qbAv(f)).map((file) => ({ t: 'f', fileObj: file, file: { name: file.name, size: file.size, type: file.type || '' }, dur: 0 })));
+const qbDrive = (x) => ({ t: 'd', drive: { id: x.id, name: x.name, size: x.size, type: x.type, dur: x.dur || 0, bx: true }, file: { name: x.name, size: x.size, type: x.type } });
+const qbPaint = (f) => { if (form === f && ui.view === 'new') render('none'); };
+/* האורך של כל קובץ (לאומדן) — אחד אחרי השני, רק המטא־נתונים */
+let qbDurOn = false;
+async function qbDurs(f) {
+  if (qbDurOn) return;
+  qbDurOn = true;
+  try {
+    for (;;) {
+      const m = (f.qb || []).find((x) => x.t === 'f' && !x.dur && !x.dt);
+      if (!m) break;
+      m.dt = 1;
+      try { const x = await probeVideo(m.fileObj); if (x && x.dur) m.dur = x.dur; } catch (e) {}
+      qbPaint(f);
+    }
+  } finally { qbDurOn = false; }
+}
+/* בדיקת הקישורים בשרת (כמו linkCheckSrv) — עד QB_PAR יחד; מה שלא חזר בזמן — העובד בוחר לבד בהורדה (הכי טוב עד 1080) */
+const QB_PAR = 3;
+let qbPrN = 0;
+function qbProbe(f) {
+  while (qbPrN < QB_PAR) {
+    const x = (f.qb || []).find((y) => y.t === 'u' && y.st === 'busy' && !y.go);
+    if (!x) return;
+    x.go = 1; qbPrN++;
+    qbProbe1(x, f).catch(() => { x.st = 'err'; x.e = 'net'; }).finally(() => { qbPrN--; qbPaint(f); qbProbe(f); });
+  }
+}
+async function qbProbe1(x, f) {
+  // 20/11/2026 (בקשת המשתמש — "מאוד חשוב שיהיה לזה פיתרון"): יוטיוב חוסם את השרת — בתוך Studio לאנדרואיד הקישור יורד בטלפון
+  // (PhYt: אותו מנוע של "הורדה מקישור", ‏1080 או הכי קרוב מתחתיו עם הקול הטוב ביותר), ומשם עולה כמו סרטון שנבחר באפליקציה
+  if (!ui.yc && ytHost(x.u)) { if (qbYdOk(f)) Object.assign(x, { st: 'ok', yd: 1 }); else { x.st = 'err'; x.e = 'yt'; } return; }
+  if (!ui.url) { x.st = 'err'; x.e = 'app'; return; }
+  const t0 = Date.now();
+  let j = await net.api('urlProbe', { url: x.u });
+  while (j && j.ok && j.probe && (j.probe.st === 'q' || j.probe.st === 'r') && Date.now() - t0 < LINK_WAIT_MS) {
+    await sleep(LINK_POLL_MS);
+    if (x.st !== 'busy') return;   // הוסר מהרשימה
+    j = await net.api('urlProbe', { pid: j.probe.id });
+  }
+  if (x.st !== 'busy') return;
+  if (j && j.ok && j.probe && j.probe.st === 'd' && j.probe.r) { const rec = linkRec(j.probe.r); Object.assign(x, { st: 'ok', r: j.probe.r, v: rec ? rec.v : '' }); return; }
+  x.st = 'err';
+  x.e = !j || !j.ok ? (j && j.error === 'bad_url' ? 'bad_url' : 'net') : j.probe && j.probe.st === 'e' ? String(j.probe.e || 'fail').slice(0, 20) : j.probe && j.probe.st === 'q' ? 'no_take' : 'timeout';
+}
+const qbYdOk = (f) => nuPickOk(f);   // בתרגום בלבד (nu: לא קריוקי ולא ניתוח)
+const qbErr = (x) => (x.e === 'yt' ? T('studioQbErrYt') : x.e === 'app' ? T('studioLinkApiOnly') : BLIND_ERRS.includes(x.e) ? T('studioQbBlind') : T('studioQbErr'));
+const qbLinkOk = (x) => x.st === 'ok' || x.st === 'busy' || (x.st === 'err' && BLIND_ERRS.includes(x.e));
+/* ZIP — קוראים רק את הספרייה המרכזית (גם ZIP64). סרטון שנשמר בלי דחיסה = חתיכה מהקובץ עצמו (בלי להעתיק לזיכרון);
+   דחוס (deflate) — פריסה בזרם (DecompressionStream). מוצפן או שיטה אחרת — מדלגים */
+const zu16 = (b, o) => b[o] | (b[o + 1] << 8);
+const zu32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) + b[o + 3] * 0x1000000;
+const zu64 = (b, o) => zu32(b, o) + zu32(b, o + 4) * 0x100000000;
+export function zipEocd(t) {   // טהורה: הזנב של הקובץ → { n, cdSize, cdOff } (ו־z64 = מיקום רשומת ה־ZIP64) או null
+  for (let i = t.length - 22; i >= 0 && i >= t.length - 65557; i--) {
+    if (zu32(t, i) !== 0x06054b50) continue;
+    const o = { n: zu16(t, i + 10), cdSize: zu32(t, i + 12), cdOff: zu32(t, i + 16) };
+    if (o.n === 0xffff || o.cdSize === 0xffffffff || o.cdOff === 0xffffffff) {
+      if (i < 20 || zu32(t, i - 20) !== 0x07064b50) return null;
+      o.z64 = zu64(t, i - 12);
+    }
+    return o;
+  }
+  return null;
+}
+export const zipZ64 = (b) => (b.length >= 56 && zu32(b, 0) === 0x06064b50 ? { n: zu64(b, 32), cdSize: zu64(b, 40), cdOff: zu64(b, 48) } : null);
+export function zipCd(b, n) {   // טהורה: הספרייה המרכזית → [{ name, m, cs, us, lho, enc }]
+  const out = [], dec = new TextDecoder();
+  let p = 0;
+  for (let k = 0; k < n && p + 46 <= b.length && zu32(b, p) === 0x02014b50; k++) {
+    const fl = zu16(b, p + 8), m = zu16(b, p + 10), nl = zu16(b, p + 28), xl = zu16(b, p + 30), cl = zu16(b, p + 32);
+    let cs = zu32(b, p + 20), us = zu32(b, p + 24), lho = zu32(b, p + 42);
+    const name = dec.decode(b.subarray(p + 46, p + 46 + nl));
+    const xe = p + 46 + nl + xl;
+    for (let x = p + 46 + nl; x + 4 <= xe; x += 4 + zu16(b, x + 2)) {
+      if (zu16(b, x) !== 1) continue;   // ZIP64: רק השדות שהיו 0xFFFFFFFF, בסדר הזה
+      let q = x + 4;
+      if (us === 0xffffffff) { us = zu64(b, q); q += 8; }
+      if (cs === 0xffffffff) { cs = zu64(b, q); q += 8; }
+      if (lho === 0xffffffff) lho = zu64(b, q);
+    }
+    out.push({ name, m, cs, us, lho, enc: !!(fl & 1) });
+    p = xe + cl;
+  }
+  return out;
+}
+async function zipMedia(zf, av) {
+  const rd = async (a, b) => new Uint8Array(await zf.slice(a, b).arrayBuffer());
+  let o = zipEocd(await rd(Math.max(0, zf.size - 65557), zf.size));
+  if (o && o.z64 != null) o = zipZ64(await rd(o.z64, o.z64 + 56));
+  if (!o || o.cdSize > 64 * 1024 * 1024 || o.cdOff + o.cdSize > zf.size) throw Object.assign(new Error('zip'), { code: 'zip' });
+  const out = [];
+  for (const x of zipCd(await rd(o.cdOff, o.cdOff + o.cdSize), o.n)) {
+    const base = x.name.split('/').pop();
+    if (!base || x.enc || !x.us || !(x.m === 0 || x.m === 8) || /(^|\/)__MACOSX\//.test(x.name)) continue;
+    if (!mediaPick([{ name: base, size: x.us }], av).length) continue;
+    const lh = await rd(x.lho, x.lho + 30);
+    if (zu32(lh, 0) !== 0x04034b50) continue;
+    const st = x.lho + 30 + zu16(lh, 26) + zu16(lh, 28);
+    let bl = zf.slice(st, st + x.cs);
+    if (x.m === 8) {
+      if (typeof DecompressionStream !== 'function') continue;
+      bl = await new Response(bl.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+    }
+    out.push(new File([bl], base, { type: '', lastModified: zf.lastModified || Date.now() }));
+  }
+  return out;
+}
+/* בורר זמני (נוצר בלחיצה, נמחק אחרי הבחירה או הביטול) */
+function qbInput(o, fn) {
+  const i = document.createElement('input');
+  i.type = 'file'; i.hidden = true; i.className = 'st-file';
+  if (o.multiple) i.multiple = true;
+  if (o.dir) { i.webkitdirectory = true; i.setAttribute('webkitdirectory', ''); }
+  if (o.accept) i.accept = o.accept;
+  i.addEventListener('change', () => { const fs = Array.from(i.files || []); i.remove(); if (fs.length) fn(fs); });
+  i.addEventListener('cancel', () => i.remove());
+  document.body.append(i);
+  i.click();
+}
+function qbPickMenu(f, at) {
+  const acc = qbAv(f) ? 'audio/*,video/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.mkv,.mp4,.webm' : 'video/*,.mkv,.mov,.mp4,.m4v,.webm,.avi';
+  const take = (fs) => { if (!mediaPick(fs, qbAv(f)).length) { flashSafe(T('studioQbNone')); return; } qbFiles(f, fs); };
+  lbMenu(at, T('studioQbAddRow'), [
+    // 20/11/2026 (בקשת המשתמש — "שהעלאה תהיה בלי תקיעות ומהירה"): בתוך Studio לאנדרואיד — בחירה מרובה באפליקציה, וההעלאה
+    // ממנה (UIDT: ממשיכה גם כשהמסך כבוי והדף ברקע), בלי עותק ובלי הדפדפן
+    nuPickOk(f) ? { k: 'qb-app', icon: 'up', label: T('studioQbApp'), fn: () => nuPick(true, true) } : null,
+    { k: 'qb-files', icon: 'film', label: T('studioQbFiles'), fn: () => qbInput({ multiple: true, accept: acc }, take) },
+    { k: 'qb-dir', icon: 'folder', label: T('studioQbDir'), fn: () => qbInput({ dir: true, multiple: true }, take) },
+    { k: 'qb-zip', icon: 'clip', label: T('studioQbZip'), fn: () => qbInput({ accept: '.zip,application/zip,application/x-zip-compressed' }, async (fs) => {
+      flashSafe(T('studioQbZipBusy'));
+      try { const xs = await zipMedia(fs[0], qbAv(f)); if (!xs.length) flashSafe(T('studioQbNone')); else qbFiles(f, xs); } catch (e) { flashSafe(T('studioQbZipErr')); }
+    }) }]);
+}
+/* הרשימה בטופס: כל מקור עם הסרה, ושורת סיכום */
+function qbRows(f) {
+  const l = qbN(f) ? f.qb : null;
+  if (!l) return null;
+  const sub = (x) => {
+    if (x.t === 'u') {
+      if (x.yd) return T('studioQbYd');
+      if (x.st === 'busy') return T('studioQbChk');
+      if (x.st === 'err') return qbErr(x);
+      const o = ((x.r && x.r.q) || []).find((q) => q.v === x.v) || {};
+      return [x.r.d ? fmtDur(x.r.d) : '', qLabel(o.h || 0)].filter(Boolean).join(' · ');
+    }
+    const d = x.t === 'd' ? x.drive.dur : x.dur;   // 20/11/2026: גם p (נבחר דרך האפליקציה) — x.drive.dur הפיל את הציור, והרשימה לא הופיעה
+    return [x.file.size ? fmtSize(x.file.size) : '', d ? fmtDur(d) : ''].filter(Boolean).join(' · ');
+  };
+  const rows = l.map((x, i) => {
+    const r = h('div', 'st-row st-ric');
+    r.append(tile(x.t === 'u' ? 'link' : x.t === 'd' ? 'cloud' : 'film', x.t === 'u' ? (qbLinkOk(x) ? 'red' : 'gray') : x.t === 'd' ? 'teal' : x.t === 'p' ? 'green' : 'blue'));
+    const t = h('span', 'st-l'), nm = h('b');
+    if (x.t === 'u') { const bd = h('bdi', null, x.st === 'ok' && x.r && x.r.t ? x.r.t : hostOf(x.u) || x.u); bd.dir = 'auto'; nm.append(bd); } else nm.append(fileNameEl(x.file.name));
+    t.append(nm, h('small', x.t === 'u' && !qbLinkOk(x) ? 'st-warn' : null, sub(x)));
+    const del = btn('st-advx', null, () => { if (x.t === 'u') x.st = 'rm'; const k = l.indexOf(x); if (k >= 0) l.splice(k, 1); render('none'); }, 'qb-x:' + i);
+    del.append(ico('x')); del.setAttribute('aria-label', T('studioRemoveV'));
+    r.append(t, del);
+    return r;
+  });
+  const box = h('div');
+  box.style.display = 'contents';
+  box.append(secT(T('studioQbSec', { n: l.length })), list(...rows), note(T('studioQbNote', { n: l.length + (qbHasMain(f) ? 1 : 0) })));
+  return box;
+}
+/* pid לקישור שיורד באפליקציה (= PhStore.newPid: ‏p + 16 תווי hex) */
+export const phPidNew = () => 'p' + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+/* "להוסיף N לתור": עבודה לכל מקור — עותק של הטופס (אותן הגדרות), עם המקור שלו */
+const QB_SRC = ['id', 'file', 'fileObj', 'handle', 'drive', 'link', 'linkOk', 'edl', 'pv', 'pvKey', 'sa', 'saX', 'trk', 'dur', 'more', 'subs', 'ph', 'ns', 'dl', '_rb', 'vm', 'qb', 'qlT', '_nsKey', 'why', 'whyDone', 'estOk', 'ryTried', 'qx', 'qgo'];
+function qbForm(f, x) {
+  const g = Object.assign({}, f);
+  for (const k of QB_SRC) delete g[k];
+  g.id = null;
+  g.out = Object.assign({}, f.out); g.to = (f.to || []).slice();
+  if (x.t === 'f') Object.assign(g, { fileObj: x.fileObj, file: x.file, dur: x.dur || 0 });
+  else if (x.t === 'd') Object.assign(g, { drive: Object.assign({}, x.drive), file: x.file });
+  else if (x.t === 'p') Object.assign(g, { ph: Object.assign({}, x.ph), file: x.file, dur: x.dur || 0 });   // נבחר דרך האפליקציה — היא מעלה
+  else if (x.yd) {   // יוטיוב — יורד באפליקציה (PhYt). pid חדש מכאן; הגודל והאורך — מהטלפון אחרי ההורדה
+    const t = String(x.r && x.r.t ? x.r.t : urlTitle(x.u)).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().slice(0, 150) || 'video';
+    Object.assign(g, { ph: { pid: phPidNew(), nu: 1, yd: 1, u: x.u, w: 0, h: 0, dur: 0, cap: PH_CAP_YD }, file: { name: t + '.mp4', size: 1, type: 'video/*' }, dur: 0 });
+    return g;
+  }
+  if (x.g) Object.assign(g, { trk: x.g.trk, ns: x.g.ns, _rb: x.g._rb, _nsKey: x.g._nsKey });   // הכתוביות שנמצאו — כמו בסרטון בודד
+  else {
+    const blind = !(x.st === 'ok' && x.r && x.v);   // לא נבדק / בלי רשימת איכויות — העובד בוחר לבד (הכי טוב עד 1080)
+    g.link = { u: x.u, ref: '', st: 'ok', e: '', r: blind ? { t: urlTitle(x.u), u: x.u, d: 0, q: [], s: '', ch: [] } : x.r, v: blind ? '' : x.v, sec: null, ch: 1, at: Date.now(), to: 'cloud', blind: blind ? 1 : 0 };
+    g.linkOk = true;
+  }
+  return g;
+}
+async function qbSpec(g, x) {
+  if (g.ph) return g.ph.nu ? phSpecOf(g) : null;
+  if (g.link) {
+    if (x && !qbLinkOk(x)) return null;
+    const L = g.link, pick = L.blind ? { h: 0 } : linkPick(L);
+    return pick ? quStamp(g, linkSpecOf(g, L, pick)) : null;
+  }
+  if (g.fileObj) {
+    const sm = g.sa && g.sa.st === 'ok' ? g.sa.m : null;
+    const pr = sm && sm.dur ? { dur: sm.dur } : x && x.dur ? { dur: x.dur } : await probeVideo(g.fileObj).catch(() => null);
+    return quStamp(g, formSpec(g, g.fileObj, pr || { dur: 0 }, sm));
+  }
+  if (g.drive) return quStamp(g, formSpec(g, g.drive, { dur: g.drive.dur || 0 }, null));
+  return null;
+}
+async function quBatchGo(f) {
+  if (ui.starting) return;
+  if (ui.access === 'signin' || ui.access === 'denied') { flashSafe(ui.access === 'signin' ? T('studioErrSignin') : T('studioErrDenied')); return; }
+  if (!f.ka && !f.vi && !langReady(f.from, f.to)) { flashSafe(errText('lang_unsupported')); return; }
+  if (f.ka && !kaOk()) { flashSafe(T('studioKaNoSrv')); return; }
+  ui.starting = true; render('none');
+  qbTrkAll(f);
+  const t0 = Date.now();
+  while ((f.qb || []).some((x) => (x.t === 'f' || x.t === 'd' || x.t === 'p') && x.pp !== 2) && Date.now() - t0 < QB_TRK_WAIT) await sleep(300);   // הכתוביות — לפני שהעבודות נשמרות
+  const xs = f.qb.slice();
+  delete f.qb; delete f.qlT;
+  const devMain = !!(f.link && f.linkOk && f.link.to !== 'cloud');   // קישור שיורד בטלפון — אחרי כולם, בדרך הרגילה
+  const jobs = qbHasMain(f) && !devMain ? [[f, null]] : [];
+  for (const x of xs) jobs.push([qbForm(f, x), x]);
+  let n = 0, skip = 0;
+  for (const [g, x] of jobs) {
+    let spec = null;
+    try { spec = await qbSpec(g, x); } catch (e) { spec = null; }
+    if (spec && quHold(g, spec, true)) n++; else skip++;
+  }
+  ui.starting = false;
+  flashSafe(skip ? T('studioQbAddedSkip', { n, k: skip }) : T('studioQbAdded', { n }));
+  if (devMain) { startLink(f); return; }
+  form = null;
+  jobOpen(f, null);
+}
+/* דף "רשימת קישורים": מדביקים (שורה לכל קישור, או טקסט עם קישורים) → "הוספה" */
+function pageQLinks(p) {
+  const f = form;
+  if (!f || !qbUse(f)) { back(); return; }
+  const ta = h('textarea', 'st-in st-ql');
+  ta.dir = 'ltr'; ta.rows = 8; ta.spellcheck = false; ta.autocomplete = 'off'; ta.dataset.k = 'ql-in';
+  ta.placeholder = T('studioQlPh'); ta.setAttribute('aria-label', T('studioQbLinks'));
+  ta.value = f.qlT || '';
+  const add = btn('st-txt bold', T('studioLinkAdd'), () => qlAdd(f, ta.value), 'ql-add');
+  const cnt = h('p', 'st-foot-n');
+  const upd = () => { f.qlT = ta.value; const n = qbUrls(ta.value).length; add.disabled = !n; cnt.textContent = n ? T('studioQlN', { n }) : ''; };
+  ta.addEventListener('input', upd);
+  const paste = btn('st-btn tint wide', null, async () => {
+    let t = '';
+    try { t = await navigator.clipboard.readText(); } catch (e) { ta.focus(); flashSafe(T('studioLinkPasteNo')); return; }
+    if (!qbUrls(t).length) { flashSafe(T('studioLinkPasteNone')); return; }
+    ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + t.trim(); upd();
+  }, 'ql-paste');
+  paste.append(ico('copy'), h('span', null, T('studioLinkPaste')));
+  p.append(navBar({ back: T('studioNew'), title: T('studioQbLinks'), end: add }), h('div', 'st-gap sm'), ta, cnt, paste, note(T('studioQlNote')));
+  upd();
+}
+function qlAdd(f, text) {
+  const us = qbUrls(text);
+  if (!us.length) return;
+  f.qlT = '';
+  qbAdd(f, us.map((u) => ({ t: 'u', u, st: 'busy' })));
+  back();
+}
+/* Drive: בחירה מרובה, תיקייה שלמה, וקישור לתיקייה (גם משותפת) */
+function dpToggle(f, x) {
+  if (!x || x.folder || !(x.size > 0)) return;
+  const l = qbOf(f), i = l.findIndex((y) => y.t === 'd' && y.drive.id === x.id);
+  if (i >= 0) l.splice(i, 1); else qbAdd(f, [qbDrive(x)]);
+  dpPaint();
+}
+function dpFolder(id) {
+  dp.q = ''; dp.tab = 'f'; dp.path = [{ id, n: T('studioDpShared') }];
+  dpLoad();
+}
+async function dpAll(f, id) {   // כל הסרטונים בתיקייה — גם בתיקיות שבתוכה (עד 3 רמות, עד QB_MAX)
+  if (dp.all) return;
+  dp.all = 1; dpPaint();
+  const got = [], room = () => QB_MAX - qbN(f) - got.length;
+  try {
+    const walk = async (pid, d) => {
+      let page = '';
+      do {
+        const r = await net.browseList(() => gb().token(), { tab: 'f', parent: pid, page });
+        for (const x of r.files) {
+          if (room() <= 0) return;
+          if (x.folder) { if (d < 3) await walk(x.id, d + 1); } else if (x.size > 0 && !qbOf(f).some((y) => y.t === 'd' && y.drive.id === x.id)) got.push(qbDrive(x));
+        }
+        page = r.next;
+      } while (page && room() > 0);
+    };
+    await walk(id, 0);
+  } catch (e) { flashSafe(T('studioDriveErr')); }
+  dp.all = 0;
+  if (got.length) { qbAdd(f, got); flashSafe(T('studioQbDpAdded', { n: got.length })); } else flashSafe(T('studioQbNone'));
+  dpPaint();
 }
 function pageHome(p, kaTab, viTab) {   // 10/11/2026: viTab — לשונית הניתוח (רשימה משלה, כמו הקריוקי)
   const pon = apiMode() ? ui.api.online > 0 : !!store.conn;
@@ -3661,6 +4636,13 @@ const DROP_MEDIA = /\.(mp4|m4v|mkv|mov|webm|avi|mp3|m4a|flac|wav|ogg|opus)$/i, D
 function dropMedia(files) {
   const vids = files.filter((x) => /^video\//.test(x.type || '') || DROP_VIDEO.test(x.name || ''));
   const media = files.filter((x) => /^(video|audio)\//.test(x.type || '') || DROP_MEDIA.test(x.name || ''));
+  if (ui.view === 'new' && form && form.qd && !form.subs && !form.ph) {   // 20/11/2026: בתור — הכל לרשימה באותן הגדרות
+    const f = form, pk = mediaPick(files, qbAv(f));
+    if (!pk.length) { flashSafe(T('studioDropNone')); return; }
+    if (!qbHasMain(f) && !f.file) formTake(f, pk.shift(), null);
+    qbFiles(f, pk); render('none');
+    return;
+  }
   const inForm = ui.view === 'new' && form && !form.file;
   if (!inForm) form = freshForm(null);
   const f = form, pick = f.ka || f.vi ? media : vids;
@@ -3686,20 +4668,28 @@ function pageForm(p, editing) {
   if (!editing && ui.param === 'ka') form.ka = true;   // 30/10/2026: הכלי בכתובת הדף — טופס שנבנה מחדש נשאר קריוקי
   if (!editing && ui.param === 'vi' && viOk(form)) form.vi = true;   // 10/11/2026: וגם ניתוח
   const f = form;
+  if (f.qx && !ui.starting) { delete f.qd; delete f.qx; delete f.qu; delete f.qn; }   // 20/11/2026: "להוסיף לתור" מטופס רגיל שלא הסתיים (ביטול באומדן) — חוזר להיות רגיל
   const saveTop = btn('st-txt bold', T('studioSave'), saveForm, 'nav-save');
   saveTop.disabled = !f.file || !!f.subs;
   // 30/10/2026: לשיר אין טיוטה — הטיוטות שייכות לתרגום (hidden לא הספיק: ה־CSS של הכפתור גובר)   // 22/10/2026: קובץ כתוביות — בלי טיוטה (הקובץ רק בזיכרון)
-  p.append(navBar({ cancel: T('studioCancel'), title: f.ka ? T('studioKaNew') : f.vi ? T('studioViNew') : editing ? T('studioEditT') : T('studioNew'), end: f.ka || f.vi ? null : saveTop }));   // 10/11: ניתוח — בלי טיוטה
+  p.append(navBar({ cancel: T('studioCancel'), title: f.ka ? T('studioKaNew') : f.vi ? T('studioViNew') : editing ? T('studioEditT') : T('studioNew'), end: f.ka || f.vi || f.qd ? null : saveTop }));   // 19/11/2026: בתור — בלי טיוטה   // 10/11: ניתוח — בלי טיוטה
   if (f.why) p.append(whyCard(f));   // 26/10/2026 (Vid Hub): אחרי "לא" באומדן — שאלה אחת בנגיעה
 
   // הסרטון — מהטלפון. הקובץ נשאר בזיכרון רק עד ההתחלה; בטיוטה נשמרים רק השם, הגודל והסוג
   const inp = h('input', 'st-file'); inp.type = 'file'; inp.hidden = true;
   inp.accept = f.ka || f.vi ? 'audio/*,video/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.mkv,.mp4,.webm' : 'video/*,.mkv,.mov,.mp4,.m4v,.webm,.avi';
   const took = (file, handle) => { formTake(f, file, handle); render('none'); };
-  inp.addEventListener('change', () => { const file = inp.files && inp.files[0]; if (file) took(file, null); });
+  const qbm = qbUse(f);   // 20/11/2026: בתור — הבורר מרובה: הראשון לטופס, השאר לרשימה (qb) באותן הגדרות
+  if (qbm) inp.multiple = true;
+  inp.addEventListener('change', () => {
+    const fs = Array.from(inp.files || []);
+    if (!fs.length) return;
+    if (qbm && fs.length > 1) { const pk = mediaPick(fs, qbAv(f)); if (pk.length) { formTake(f, pk[0], null); qbFiles(f, pk.slice(1)); } return; }
+    took(fs[0], null);
+  });
   const pick = () => {
-    if (nuPickOk(f)) { nuPick(); return; }   // 1/11/2026: בתוך Studio לאנדרואיד — דרך האפליקציה (תרגום רגיל בשרת)
-    if (canPickHandle()) { pickWithHandle().then((r) => { if (r && r.file) took(r.file, r.handle); else if (!r) inp.click(); }); return; }
+    if (nuPickOk(f)) { nuPick(qbm, false); return; }   // 1/11/2026: בתוך Studio לאנדרואיד — דרך האפליקציה (תרגום רגיל בשרת)
+    if (canPickHandle() && !qbm) { pickWithHandle().then((r) => { if (r && r.file) took(r.file, r.handle); else if (!r) inp.click(); }); return; }
     inp.click();
   };
   let card;
@@ -3750,10 +4740,15 @@ function pageForm(p, editing) {
     const pwRow = f.ph && !f.ph.nu ? rowSwitch({ label: T('studioPhPw'), sub: T('studioPhPwS'), on: f.pw === true, onClick: () => { f.pw = f.pw !== true; render('none'); }, k: 'ph-pw' }) : null;   // 30/10/2026 (בקשת המשתמש): כבוי כברירת מחדל
     // 25/10/2026 (בקשת המשתמש — "נקי ומסודר לפי ת־עיצוב"): כל המקורות בקבוצה אחת, במקום שלוש קבוצות נפרדות
     // 26/10/2026 (בקשת המשתמש): "מ־Google Drive" = רשימה שלנו (pageDrivePick), לא Google Picker — הסרטון נשאר ב־Drive, בלי העלאה
-    const driveRow = ui.gb ? rowNav({ tile: tile('cloud', 'teal'), label: T('studioFromDrive'), value: f.drive ? T('studioInDrive') : '', sub: f.drive ? null : T('studioFromDriveSub'), onClick: () => { if (dp.st !== 'ok') dp.st = ''; go('dpick'); }, k: 'from-drive' }) : null;
+    const driveRow = ui.gb ? rowNav({ tile: tile('cloud', 'teal'), label: T('studioFromDrive'), value: f.drive ? T('studioInDrive') : '', sub: f.drive ? null : f.qd ? T('studioQbDpS') : T('studioFromDriveSub'), onClick: () => { if (dp.st !== 'ok') dp.st = ''; go('dpick'); }, k: 'from-drive' }) : null;
     // 26/10/2026: קריוקי משיר רגיל — הליווי בלי הקול, והמילים נצבעות כשהן נשמעות (רק בשרת שלנו)
     // 30/10/2026: הקריוקי עבר ללשונית משלו (pageKa) — בלי מתג כאן
-    p.append(list(pickRow, f.ka || f.vi ? null : phRow, f.ka || f.vi ? null : pwRow, linkRow, f.ka || f.vi ? null : subsRow, driveRow));   // 10/11: ניתוח — בלי תרגום בטלפון ובלי קובץ כתוביות
+    // 20/11/2026 (בקשת המשתמש): בתור — כמה מקורות יחד באותן הגדרות (קבצים, תיקייה, ZIP, רשימת קישורים; ב־Drive — בחירה מרובה)
+    const qbOn = !!(f.qd && !f.subs && !f.ph);
+    const qbRow = qbOn ? rowNav({ tile: tile('plus', 'blue'), label: T('studioQbAddRow'), sub: T('studioQbAddRowS', { n: QB_MAX }), onClick: () => qbPickMenu(f, qbRow), k: 'qb-pick' }) : null;
+    const qlRow = qbOn && ui.url ? rowNav({ tile: tile('link', 'red'), label: T('studioQbLinks'), sub: T('studioQbLinksS'), onClick: () => go('qlinks'), k: 'qb-links' }) : null;
+    p.append(list(pickRow, qbRow, f.ka || f.vi || f.qd ? null : phRow, f.ka || f.vi || f.qd ? null : pwRow, linkRow, qlRow, f.ka || f.vi || f.qd ? null : subsRow, driveRow));
+    const qbl = qbRows(f); if (qbl) p.append(qbl);   // 10/11: ניתוח — בלי תרגום בטלפון ובלי קובץ כתוביות
     const tk = f.trk && f.trk.tracks.length ? f.trk.tracks : null;   // שלב 4
     const hl = tk && f.trk.hlp != null && f.trk.src == null && hlpEngine() ? tk.find((t) => t.id === f.trk.hlp) : null;   // 26/10/2026
     const nsN = tk ? tk.filter((t) => t.net).length : 0, hv = nsN ? nsHave(f) : null, nid = f.ns && f.ns.id;   // 28/10/2026: גם מהרשת
@@ -3779,11 +4774,11 @@ function pageForm(p, editing) {
     p.append(secT(T('studioSecOut')), list(...KA_OUTS.map((k) => rowCheck({ label: outName(k), sub: outSub(k), on: !!f.out[k], onClick: () => { f.out[k] = !f.out[k]; render('none'); }, k: 'o:' + k }))), note(T('studioKaOutNote')));
     const ky = kyCur();   // 31/10/2026: עיצוב הקריוקי — דף משלו (במקום עיצוב הכתוביות של הסרטונים)
     p.append(list(rowNav({ tile: tile('edit', 'purple'), label: T('studioKyT'), value: kySchName(kySchemeOf(ky)), onClick: () => go('kasty'), k: 'kasty' })));
-    const startKa = btn('st-btn wide', ui.starting ? T('studioStarting') : T('studioKaStart'), startFromForm, 'start');
-    startKa.disabled = !(f.fileObj || f.drive || (f.link && f.linkOk)) || ui.starting;   // 01/11/2026: בלי מילים = תמלול אוטומטי
+    const startKa = btn('st-btn wide', ui.starting ? T('studioStarting') : quBtnL(f, T('studioKaStart')), startFromForm, 'start');
+    startKa.disabled = !(f.fileObj || f.drive || (f.link && f.linkOk) || qbN(f)) || ui.starting;   // 01/11/2026: בלי מילים = תמלול אוטומטי
     const ftn = h('p', 'st-foot-n', !kaLyr(f.lyr).trim() ? T('studioKaAutoStart') : T('studioKaStartNote'));
     kaFtn = ftn;
-    const ft = h('div', 'st-foot'); ft.append(startKa, ftn); p.append(ft);
+    p.append(footStart(f, startKa, ftn));
     return;
   }
   // שפות
@@ -3797,7 +4792,7 @@ function pageForm(p, editing) {
 
   // מצב התרגום — המומלץ מסומן ונבחר מראש
   p.append(secT(T('studioSecMode')), ...modePicker(f.mode, (id) => { f.mode = id; render('none'); }));
-  if (btOk(f)) p.append(secT(T('studioSecWhen')), list(   // 01/11/2026 (סבב 3, I3): חצי מחיר — רק כשבוחרים בו
+  if (btQb(f)) p.append(secT(T('studioSecWhen')), list(   // 01/11/2026 (סבב 3, I3): חצי מחיר — רק כשבוחרים בו
     rowRadio({ label: T('studioWhenNow'), sub: T('studioWhenNowS'), on: !f.bt, onClick: () => { f.bt = 0; render('none'); }, k: 'when:now' }),
     rowRadio({ label: T('studioWhenBt'), sub: T('studioWhenBtS'), on: !!f.bt, onClick: () => { f.bt = 1; render('none'); }, k: 'when:bt' })));
   // מה לקבל — "זהה למקור" כברירת מחדל, SRT תמיד
@@ -3819,18 +4814,17 @@ function pageForm(p, editing) {
 
   // התחלה: יוצרים עבודה בשרתון ומעלים ל־Drive (הקול קודם). טיוטה — אפשרות משנית
   const nList = listOk(f) ? 1 + (f.more || []).length : 1;
-  const startBtn = btn('st-btn wide', ui.starting ? T('studioStarting') : nList > 1 ? T('studioStartN', { n: nList }) : T('studioStart'), startFromForm, 'start');
-  startBtn.disabled = !(f.fileObj || f.drive || f.subs || f.ph || (f.link && f.linkOk)) || ui.starting;   // ph — תרגום בטלפון
-  if (f.subs) { const ft = h('div', 'st-foot'); ft.append(startBtn, h('p', 'st-foot-n', T('studioSubsStartNote'))); p.append(ft); return; }   // בלי טיוטה: הקובץ רק בזיכרון
+  const startBtn = btn('st-btn wide', ui.starting ? T('studioStarting') : quBtnL(f, nList > 1 ? T('studioStartN', { n: nList }) : T('studioStart')), startFromForm, 'start');
+  startBtn.disabled = !(f.fileObj || f.drive || f.subs || f.ph || (f.link && f.linkOk) || qbN(f)) || ui.starting;   // ph — תרגום בטלפון
+  const quNo = nList > 1 || !!(f.ph && !f.ph.nu);   // בלי "להוסיף לתור": "עוד סרטון" (רשימת עבודה) ותרגום בטלפון
+  if (f.subs) { p.append(footStart(f, startBtn, h('p', 'st-foot-n', T('studioSubsStartNote')), quNo)); return; }   // בלי טיוטה: הקובץ רק בזיכרון
   // 25/10/2026: כפתור אחד, דבוק לתחתית המסך. הטיוטה — "שמירה" בסרגל העליון (עד היום גם כפתור שני כאן, אותה פעולה)
-  const foot = h('div', 'st-foot');
-  foot.append(startBtn, h('p', 'st-foot-n', !f.file && !f.ph && !(f.link && f.linkOk) ? T('studioPickToStart') : !f.fileObj && !f.drive && !f.ph && !(f.link && f.linkOk) ? T('studioRepickNote') : f.drive ? T('studioStartNoteDrive') : T('studioStartNote')));
-  p.append(foot);
+  p.append(footStart(f, startBtn, h('p', 'st-foot-n', qbN(f) ? T('studioQbFootN') : !f.file && !f.ph && !(f.link && f.linkOk) ? T('studioPickToStart') : !f.fileObj && !f.drive && !f.ph && !(f.link && f.linkOk) ? T('studioRepickNote') : f.drive ? T('studioStartNoteDrive') : T('studioStartNote')), quNo));
 }
 /* "התחלה" לקובץ כתוביות: אומדן ואישור → עבודה בשרתון → העלאה (קובץ קטן) → רישום → תור השרת */
 function startSubs(f) {
   if (ui.access === 'signin' || ui.access === 'denied') { flashSafe(ui.access === 'signin' ? T('studioErrSignin') : T('studioErrDenied')); return; }
-  if (!subsOk()) { flashSafe(T('studioSubsApiOnly')); return; }
+  if (!subsOk() && !(f.qd && quOk())) { flashSafe(T('studioSubsApiOnly')); return; }
   if (!ui.r2 && (!store.drive || !store.drive.connected)) {
     if (typeof askConfirm === 'function') askConfirm(T('studioNeedDrive'), connectDrive, { ok: T('studioDriveConnect') });
     else connectDrive();
@@ -3838,13 +4832,15 @@ function startSubs(f) {
   }
   if (!langReady(f.from, f.to)) { flashSafe(errText('lang_unsupported')); return; }
   ui.starting = true; render('none');
-  (async () => {
+  return (async () => {
     const s = f.subs;
     const spec = { name: s.name, size: s.size, type: s.type, dur: Math.round(s.imp.stats.dur / 1000), from: f.from, to: f.to,
       mode: modeFor(f.mode, ui.mf), out: [], style: f.style, terms: f.terms, src: 'subs', sdh: f.sdh === 'keep' ? 'keep' : 'rm' };
     if (apiMode()) Object.assign(spec, { eng: 'api', cap: store.settings.cap });
     else if (ryMode()) Object.assign(spec, { eng: 'api', cap: store.settings.cap, ry: 1 });
     else Object.assign(spec, { eng: 'api', cap: store.settings.cap, cp: 1 });
+    quStamp(f, spec);
+    if (quHold(f, spec)) return;
     const est = startEstimate(spec.mode, spec.dur, curNorm(), ui.api, apiMode());
     if (est.min && typeof askConfirm === 'function') {
       const yes = await estAsk(est, f);
@@ -3863,7 +4859,7 @@ function startSubs(f) {
     if (refText) await refUpload(rec, refText);
     form = null;
     if (!root) { startRun(rec.id, blob); return; }
-    replaceView('job', rec.id);
+    jobOpen(f, rec);
     startRun(rec.id, blob);
   })();
 }
@@ -3933,9 +4929,9 @@ function viForm(p, f) {
   const min = d ? Math.max(1, Math.round(viPlan(null, d, dry).t / 60)) : 0;
   const est = dry ? T('studioViNote') : d ? T('studioViEst', { t: min < 60 ? T('studioMinShort', { m: min }) : T('studioHMShort', { t: fmtHM(min) }), usd: fmtUsd(viUsd(mode, f.vf, d)) }) : T('studioViEstH', { usd: fmtUsd(viUsd(mode, f.vf, 3600)) });
   const trEst = vt && !dry ? ' · ' + T('studioViTrEst', { usd: fmtUsd(startEstimate(mode, d || 3600, curNorm(), ui.api, true).usd) }) : '';   // התרגום — אותו אומדן כמו בטופס התרגום
-  const go1 = btn('st-btn wide', ui.starting ? T('studioStarting') : dry ? T('studioViStart') : T('studioViGo'), startFromForm, 'start');
-  go1.disabled = !(f.fileObj || f.drive || (f.link && f.linkOk)) || ui.starting;
-  const ft = h('div', 'st-foot'); ft.append(go1, h('p', 'st-foot-n', est + trEst)); p.append(ft);
+  const go1 = btn('st-btn wide', ui.starting ? T('studioStarting') : quBtnL(f, dry ? T('studioViStart') : T('studioViGo')), startFromForm, 'start');
+  go1.disabled = !(f.fileObj || f.drive || (f.link && f.linkOk) || qbN(f)) || ui.starting;
+  p.append(footStart(f, go1, h('p', 'st-foot-n', est + trEst)));
 }
 const viLrnSaved = () => !!(ui.lat > 0 && ui.lrn !== false && ui.api && ui.api.admin);   // משתמשים אחרים — לא נשמר לפני ה7 (docs/privacy.md)
 /* השדות של הקריוקי ל־spec (קובץ או קישור). המנוע — תמיד השרת שלנו */
@@ -4258,12 +5254,13 @@ function phTracks(f, r) {
   if (!r.z) return;
   phSubs(r.z).then((L) => {
     if (form !== f || !f.ph || f.ph.pid !== r.pid || !L.length) return;
-    const tracks = L.map((t) => ({ id: 'p:' + t.i, kind: 'text', fmt: 'srt', lang: lang2(t.l) || '', name: t.t, def: false, forced: t.f, sdh: /\bSDH\b|hearing/i.test(t.t) }));
-    trkSet(f, vf, tracks, true);
-    for (const t of L) f.trk.x['p:' + t.i] = { st: 'ok', text: t.x, n: t.x.split(' --> ').length - 1 };
+    trkSet(f, vf, phTrkList(L), true);
+    for (const t of L) f.trk.x['p:' + t.i] = phTrkX(t);
     render('none');
   }, () => {});
 }
+const phTrkList = (L) => L.map((t) => ({ id: 'p:' + t.i, kind: 'text', fmt: 'srt', lang: lang2(t.l) || '', name: t.t, def: false, forced: t.f, sdh: /\bSDH\b|hearing/i.test(t.t) }));
+const phTrkX = (t) => ({ st: 'ok', text: t.x, n: t.x.split(' --> ').length - 1 });
 /* המקטע z: base64url → deflate בלי כותרת → [{i,l,t,f,x}] (PhCore.packSubs) */
 async function phSubs(z) {
   const b = Uint8Array.from(atob(String(z).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((z.length + 3) % 4)), (c) => c.charCodeAt(0));
@@ -4768,7 +5765,7 @@ function linkCard(L, small) {
 }
 /* 26/10/2026 (בקשת המשתמש): סרטון מ־Google Drive בעיצוב של Studio, במקום Google Picker. אחרונים · תיקיות · מסומנים, חיפוש
    בשם. הבחירה = מזהה הקובץ: הסרטון נשאר ב־Drive, בלי העלאה מהטלפון, והשרת מוריד אותו בעצמו (רק במצב השרת — bxOk בשרתון) */
-const dp = { st: '', tab: 'r', q: '', path: [], items: [], next: '', busy: false, seq: 0, email: '', err: '' };
+const dp = { st: '', tab: 'r', q: '', path: [], items: [], next: '', busy: false, seq: 0, email: '', err: '', all: 0 };
 const dpPaint = () => { if (root && ui.view === 'dpick') render('none'); };
 const dpKey = () => dp.tab + '|' + (dp.path.length ? dp.path[dp.path.length - 1].id : '') + '|' + dp.q.trim();
 async function dpLoad(more) {
@@ -4811,6 +5808,7 @@ function dpPick(f, x) {
 function dpRow(f, x) {
   const r = btn('st-row st-ric st-dp-row', null, () => {
     if (x.folder) { dp.path.push({ id: x.id, n: x.name }); dp.q = ''; dpLoad(); return; }
+    if (f.qd && !f.subs && !f.ph) { dpToggle(f, x); return; }   // 20/11/2026: בתור — בחירה מרובה
     dpPick(f, x);
   }, 'dp:' + x.id);
   if (x.folder) r.append(tile('folder', 'gray'));
@@ -4830,13 +5828,21 @@ function dpRow(f, x) {
   if (!x.folder) l.append(h('small', null, [x.size ? fmtSize(x.size) : '', x.at ? fmtDay(x.at) : ''].filter(Boolean).join(' · ')));
   r.append(l);
   if (x.folder) r.append(ico('chev', 'st-chev'));
+  else if (f.qd && !f.subs && !f.ph) {   // 20/11/2026: ✓ בסוף השורה — כמו rowCheck
+    const on = qbOf(f).some((y) => y.t === 'd' && y.drive.id === x.id);
+    const c = h('span', 'st-check' + (on ? ' on' : '')); c.append(ico('check'));
+    r.setAttribute('role', 'checkbox'); r.setAttribute('aria-checked', on ? 'true' : 'false');
+    r.append(c);
+  }
   return r;
 }
 const fmtDay = (ms) => { try { return new Intl.DateTimeFormat(uiLang(), { day: 'numeric', month: 'short', year: new Date(ms).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }).format(ms); } catch (e) { return ''; } };
 function pageDrivePick(p) {
   const f = form;
   if (!f) { back(); return; }
-  p.append(navBar({ back: f.id ? T('studioEditT') : T('studioNew'), title: T('studioDpT') }));
+  const qm = !!(f.qd && !f.subs && !f.ph), nSel = qm ? qbOf(f).filter((y) => y.t === 'd').length : 0;
+  const done = qm ? btn('st-txt bold', nSel ? T('studioQbDpDone', { n: nSel }) : T('studioQbDone'), back, 'dp-done') : null;
+  p.append(navBar({ back: f.id ? T('studioEditT') : T('studioNew'), title: T('studioDpT'), end: done }));
   if (!ui.gb) { p.append(h('div', 'st-empty st-empty-sm', T('studioDriveNoCfg'))); return; }
   if (dp.st === '') { dp.st = 'load'; setTimeout(() => dpLoad(), 0); }   // לא בתוך הציור
   if (dp.st === 'conn') {
@@ -4852,7 +5858,13 @@ function pageDrivePick(p) {
   const sq = h('input', 'st-in st-dp-q'); sq.type = 'search'; sq.placeholder = T('studioDpSearch'); sq.value = dp.q; sq.dataset.k = 'dp-q';
   sq.setAttribute('aria-label', T('studioDpSearch')); sq.autocomplete = 'off'; sq.spellcheck = false;
   let tmr = 0;
-  sq.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(() => { if (dp.q !== sq.value) { dp.q = sq.value; dpLoad(); } }, 350); });
+  sq.placeholder = T('studioDpSearch2');   // 20/11/2026: גם קישור לתיקייה (משותפת לכל מי שיש לו את הקישור)
+  sq.addEventListener('input', () => {
+    clearTimeout(tmr);
+    const fid = driveFolderId(sq.value);
+    if (fid) { sq.value = ''; dpFolder(fid); return; }
+    tmr = setTimeout(() => { if (dp.q !== sq.value) { dp.q = sq.value; dpLoad(); } }, 350);
+  });
   p.append(sq);
   if (!dp.q.trim()) {
     const seg = h('div', 'st-seg'); seg.setAttribute('role', 'tablist');
@@ -4867,6 +5879,11 @@ function pageDrivePick(p) {
     const up = btn('st-dp-up', null, () => { dp.path.pop(); dpLoad(); }, 'dp-up');
     up.append(ico('back'), h('bdi', null, dp.path.length > 1 ? dp.path[dp.path.length - 2].n : dp.tab === 's' ? T('studioPkStar') : T('studioPkMine')));
     p.append(up, secT(dp.path[dp.path.length - 1].n));
+    if (qm) {   // 20/11/2026: כל הסרטונים בתיקייה (וגם בתיקיות שבתוכה)
+      const all = btn('st-btn tint wide', dp.all ? T('studioDpLoading') : T('studioQbDpAll'), () => dpAll(f, dp.path[dp.path.length - 1].id), 'dp-all');
+      all.disabled = !!dp.all;
+      p.append(all, h('div', 'st-gap sm'));
+    }
   }
   if (dp.st === 'err' && !dp.items.length) {
     p.append(h('div', 'st-empty st-empty-sm', errText(dp.err)), btn('st-btn tint wide', T('studioGlRetry'), () => dpLoad(), 'dp-retry'));
@@ -5134,7 +6151,7 @@ function pageFmtHelp(p) {
    הטופס נשמר ב־sessionStorage — החזרה של הקובץ טוענת את הדף מחדש (POST ל־/share-file) */
 function startLink(f) {
   const L = f.link;
-  if (L && L.to === 'cloud') { startLinkCloud(f); return; }   // הבחירה "לענן של Studio"
+  if (L && L.to === 'cloud') return startLinkCloud(f);   // הבחירה "לענן של Studio"
   if (!L || L.st !== 'ok' || ui.starting) return;
   if (ui.access === 'signin' || ui.access === 'denied') { flashSafe(ui.access === 'signin' ? T('studioErrSignin') : T('studioErrDenied')); return; }
   if (!devDl()) { flashSafe(T('studioLinkEApp')); return; }
@@ -5151,7 +6168,7 @@ function startLink(f) {
     }
     const n = dlNonce();
     const ch = pick.ch && L.r.ch ? L.r.ch.map((c) => [c[0] - (pick.sec ? pick.sec[0] : 0), c[1]]).filter((c) => c[0] >= 0) : [];
-    const pend = { n, at: Date.now(), dur, f: { from: f.from, to: f.to, mode: f.mode, out: f.out, style: f.style, sty: f.sty || null, terms: f.terms, edl: null,
+    const pend = { n, at: Date.now(), dur, f: { from: f.from, to: f.to, mode: f.mode, out: f.out, style: f.style, sty: f.sty || null, terms: f.terms, edl: null, ...(f.qd && f.qu ? { qu: f.qu, qn: f.qn || '' } : {}),
       ...(f.ka ? { ka: true, lyr: kaLyr(f.lyr), bv: f.bv === true, gv: f.gv || 0, al: KA_AL.includes(f.al) ? f.al : '' } : {}) },   // 30/10/2026: שיר שהורד בטלפון חוזר לטופס של הקריוקי
       t: L.r.t, u: L.r.u || L.u, ch, th: L.r.th || '' };
     try { sessionStorage.setItem(DLP_KEY, JSON.stringify(pend)); } catch (e) {}
@@ -5199,26 +6216,34 @@ function linkBlind(f) {
   startLinkCloud(f);
 }
 function blindUndo(L) { if (L && L.blind) { L.blind = 0; L.r = null; L.st = 'err'; L.e = L.e || 'timeout'; } }
+/* ה־spec של עבודה מקישור לענן (startLinkCloud, וגם כל קישור מרשימת הקישורים בתור — quBatchGo) */
+function linkSpecOf(f, L, pick) {
+  const dur = pick.sec ? pick.sec[1] - pick.sec[0] : L.r.d || 0;
+  const o = L.blind ? {} : L.r.q.find((x) => x.v === pick.v) || {};
+  const spec = { name: L.r.t, size: L.blind ? 1 : Math.max(1, linkSize(L)), type: 'video/url', dur, from: f.from, to: f.to, mode: modeFor(f.mode, ui.mf),
+    out: OUTS.filter((k) => f.out[k]), style: f.style, ...(f.sty ? { sty: f.sty } : {}), terms: f.terms, src: 'url', url: L.r.u || L.u, pick, eng: 'api', cap: store.settings.cap };
+  if (L.ref) spec.ref = L.ref;
+  if (f.ka) kaSpec(f, spec);   // 26/10/2026: קריוקי מקישור — כמו בסרטונים
+  else if (f.vi) viSpecOf(f, spec);   // 9/11/2026: ניתוח יבש מקישור (מנהל)
+  else if (cpMode()) spec.cp = 1;
+  else if (ryMode()) spec.ry = 1;   // 24/10/2026: המנוי שלך — Claude דרך ה־Routine, לא מהמפתח של המערכת
+  if (o.h > 0) spec.px = Math.round(Math.max(0.02, Math.min(16, (o.h * o.h * 16 / 9) / (1920 * 1080))) * 1000) / 1000;
+  return spec;
+}
 function startLinkCloud(f) {   // ישר לענן של Studio (העובד מוריד) — כשהמשתמש בחר ובמקור שלא חוסם את השרת
   const L = f.link;
   if (!L || L.st !== 'ok' || ui.starting) return;
   if (ui.access === 'signin' || ui.access === 'denied') { flashSafe(ui.access === 'signin' ? T('studioErrSignin') : T('studioErrDenied')); return; }
-  if (!apiMode() && !cpMode() && !ryMode() && !(f.ka && kaOk())) { flashSafe(T('studioLinkApiOnly')); return; }   // 25/10: גם "המנוי שלי" כשיש שרת (ry)
+  if (!apiMode() && !cpMode() && !ryMode() && !(f.ka && kaOk()) && !(f.qd && quOk())) { flashSafe(T('studioLinkApiOnly')); return; }   // 25/10: גם "המנוי שלי" כשיש שרת (ry)
   if (!f.ka && !f.vi && !langReady(f.from, f.to)) { flashSafe(errText('lang_unsupported')); return; }
   const pick = L.blind ? { h: 0 } : linkPick(L);   // 24/10/2026: "בלי בדיקה" — העובד בוחר לבד (הכי טוב עד 1080p, fetchurl.selector)
   if (!pick) return;
   ui.starting = true; render('none');
-  (async () => {
+  return (async () => {
     const dur = pick.sec ? pick.sec[1] - pick.sec[0] : L.r.d || 0;
-    const o = L.blind ? {} : L.r.q.find((x) => x.v === pick.v) || {};
-    const spec = { name: L.r.t, size: L.blind ? 1 : Math.max(1, linkSize(L)), type: 'video/url', dur, from: f.from, to: f.to, mode: modeFor(f.mode, ui.mf),
-      out: OUTS.filter((k) => f.out[k]), style: f.style, ...(f.sty ? { sty: f.sty } : {}), terms: f.terms, src: 'url', url: L.r.u || L.u, pick, eng: 'api', cap: store.settings.cap };
-    if (L.ref) spec.ref = L.ref;
-    if (f.ka) kaSpec(f, spec);   // 26/10/2026: קריוקי מקישור — כמו בסרטונים
-    else if (f.vi) viSpecOf(f, spec);   // 9/11/2026: ניתוח יבש מקישור (מנהל)
-    else if (cpMode()) spec.cp = 1;
-    else if (ryMode()) spec.ry = 1;   // 24/10/2026: המנוי שלך — Claude דרך ה־Routine, לא מהמפתח של המערכת
-    if (o.h > 0) spec.px = Math.round(Math.max(0.02, Math.min(16, (o.h * o.h * 16 / 9) / (1920 * 1080))) * 1000) / 1000;
+    const spec = linkSpecOf(f, L, pick);
+    quStamp(f, spec);
+    if (quHold(f, spec)) return;
     const est = startEstimate(spec.mode, spec.dur, curNorm(), ui.api, apiMode());
     if (est.min && !f.ka && typeof askConfirm === 'function' && !f.vi) {
       const yes = await estAsk(est, f);
@@ -5242,7 +6267,7 @@ function startLinkCloud(f) {   // ישר לענן של Studio (העובד מור
     if (j.start) utlSend(rec.id);   // 25/10/2026: בלי runJob — המכשיר נשלח כאן
     form = null;
     if (!root) { if (!j.start) startRun(rec.id, null); return; }
-    replaceView('job', rec.id);
+    jobOpen(f, rec);
     if (!j.start) startRun(rec.id, null);
   })();
 }
@@ -5265,6 +6290,7 @@ async function gotFile(key) {
   const f = form;
   if (pend && pend.f) for (const k of ['from', 'to', 'mode', 'out', 'style', 'sty', 'terms']) if (pend.f[k] != null) f[k] = k === 'sty' ? normSty(pend.f[k]) : pend.f[k];
   if (pend && pend.f && pend.f.ka === true) Object.assign(f, { ka: true, lyr: kaLyr(pend.f.lyr), al: KA_AL.includes(pend.f.al) ? pend.f.al : undefined, bv: pend.f.bv === true, gv: KA_GV.includes(pend.f.gv) ? pend.f.gv : 0 });   // 30/10/2026
+  if (pend && pend.f && typeof pend.f.qu === 'string' && WL_RE.test(pend.f.qu)) Object.assign(f, { qd: 1, qu: pend.f.qu, qn: String(pend.f.qn || '').slice(0, 60) });   // 20/11/2026: מהתור
   f.fileObj = file; f.handle = { inbox: key }; f.drive = null; f.file = { name: file.name, size: file.size, type: file.type || '' };
   f.dl = pend ? { t: pend.t, ch: pend.ch || [], th: pend.th || '', u: pend.u || '' } : null;   // u — לשם האתר במקור (org)
   inspectFor(f, file); if (!f.ka && !f.vi) tracksFor(f, file);
@@ -5328,15 +6354,45 @@ function phPick() {
    לא "תרגום בטלפון"). NU_ASK — הבקשה הייתה nu (Studio ישן לא מחזיר nu, והדף נטען מחדש בחזרה) */
 const NU_ASK = 'pwa_studio_nuask';
 export const nuPickOk = (f) => phOk() && !!f && !f.ka && !f.vi;   // 10/11: ניתוח — מהדפדפן (העובד מקבל קובץ רגיל)
-function nuPick() {
+/* 20/11/2026: many — בתור: בחירה מרובה באפליקציה (‎#phpicks=). toQb — הכל לרשימה (השורה "כמה קבצים"); בלי — הראשון לטופס */
+const QB_ASK = 'pwa_studio_qbask';
+function nuPick(many, toQb) {
   if (!phOk()) { flashSafe(T('studioLinkEApp')); return; }
-  try { sessionStorage.setItem(NU_ASK, '1'); } catch (e) {}
-  location.href = phIntent('phpick', { nu: 1 });
+  try { sessionStorage.setItem(NU_ASK, '1'); if (many && toQb) sessionStorage.setItem(QB_ASK, '1'); else sessionStorage.removeItem(QB_ASK); } catch (e) {}
+  location.href = phIntent('phpick', many ? { nu: 1, m: 1 } : { nu: 1 });
+}
+/* ‎#phpicks=<pid.b64>~… מ־PhActivity (בחירה מרובה, nu) — הראשון לטופס (אם לא ביקשו "הכל לרשימה"), השאר לרשימה של התור */
+export function studioPhPicks(arg) {
+  const a = String(arg || '');
+  if (a[0] === '!') return studioPhPick(a);
+  const parts = a.split('~').filter((x) => { const r = parsePhPick(x); return r && !r.e; }).slice(0, QB_MAX + 1);
+  if (!parts.length) return false;
+  let qa = false;
+  try { qa = sessionStorage.getItem(QB_ASK) === '1'; sessionStorage.removeItem(QB_ASK); } catch (e) {}
+  const f0 = form;
+  if (!f0 || !f0.qd || !qbUse(f0)) return studioPhPick(parts[0]);   // לא בתור (הדף נטען מחדש בדרך) — רק הראשון
+  let rest = parts;
+  if (!qa) { studioPhPick(parts[0]); rest = parts.slice(1); }
+  try { sessionStorage.removeItem(NU_ASK); } catch (e) {}
+  const f = form;
+  if (rest.length && f && qbUse(f)) qbAdd(f, rest.map(parsePhPick).map((r) => ({ t: 'p', ph: { pid: r.pid, w: r.w, h: r.h, dur: r.dur, cap: r.cap, nu: 1 },
+    file: { name: r.name, size: r.size, type: 'video/*' }, dur: r.dur, oh: r.oh, z: r.z })));
+  if (root) { if (ui.view !== 'new') go('new', null, 'none'); else render('none'); }
+  return true;
+}
+/* Studio ישן קיבל phq2 (קישורים להורדה בטלפון) — העבודות של הקישורים נוצרו ולא יתחילו: נמחקות (עדכון האפליקציה ואז שוב) */
+function phYdDrop() {
+  const now = Date.now();
+  const L = store.jobs.filter((r) => r && r.spec && r.spec.yd === 1 && r.up && r.up.ph && (!r.srv || r.srv.state === 'new') && now - (r.created || 0) < 3600e3);
+  for (const r of L) net.api('remove', { job: r.id }).catch(() => {});
+  if (L.length) { store.jobs = store.jobs.filter((r) => !L.includes(r)); save(); render('none'); }
 }
 /* ‎#phpick= מ־PhActivity: הסרטון נבחר והועתק לאחסון של Studio — הטופס עם הקובץ (בלי לקרוא אותו כאן) */
 export function studioPhPick(arg) {
   const r = parsePhPick(arg);
   if (!r) return false;
+  if (r.e === 'yqold') { flashSafe(T('studioQbYdOld')); phYdDrop(); return true; }   // 20/11/2026: Studio ישן — לא מכיר phq2
+  if (!r.e) { let qa = false; try { qa = sessionStorage.getItem(QB_ASK) === '1'; } catch (e) {} if (qa) return studioPhPicks(String(arg)); }   // ישן: בחירה אחת — לרשימה
   if (r.e === 'pvold') {   // 8/11/2026: phpv לא נמצא — הסרטון כבר בטופס, רק Studio לא מכיר את החיתוך
     try { sessionStorage.removeItem(PVP_KEY); } catch (e) {}
     flashSafe(T('studioEdPvOld')); return true;
@@ -5399,13 +6455,34 @@ function phErrText(c) {
     case 'no_audio': return T('studioPhENoAudio');
     case 'no_video': case 'probe': return T('studioPhEProbe');
     case 'noapp': return T('studioLinkEApp');
-    default: return T('studioPhEGen');
+    case 'yqold': return T('studioQbYdOld');
+    default: return /^dl_/.test(c) ? T('studioPhEDl') : T('studioPhEGen');
   }
 }
 function phPb(f) {
   const o = f.out || {};
   if (o.same || o.compact || o.mkv) return 'same';
   return o.small ? 'small' : '';
+}
+/* ה־spec של עבודה דרך האפליקציה (startPhone, והתור — qbSpec). 1/11/2026 (nu): תרגום רגיל בשרת — התוצרים, הסגנון והצריבה
+   כמו בבחירה מהדפדפן; האפליקציה רק מעלה (vc נקבע בשרתון) */
+function phSpecOf(f) {
+  const P = f.ph;
+  const ed = P.nu ? edlPre(normEdl(f.edl, P.dur || 0)) : null;   // 05/11/2026: חיתוך לפני התרגום גם דרך האפליקציה — האורך אחרי החיתוך
+  const spec = P.nu ? { name: f.file.name, size: f.file.size, type: 'video/*', dur: ed ? edlDur(ed, P.dur || 0) : P.dur || 0, from: f.from, to: f.to, mode: modeFor(f.mode, ui.mf),
+    out: OUTS.filter((k) => f.out[k]), style: f.style, ...(f.sty ? { sty: f.sty } : {}), terms: f.terms, nu: 1, eng: 'api', cap: store.settings.cap }
+    : { name: f.file.name, size: f.file.size, type: 'video/*', dur: P.dur || 0, from: f.from, to: f.to, mode: modeFor(f.mode, ui.mf),
+      out: [], style: f.style, terms: f.terms, ph: 1, eng: 'api', cap: store.settings.cap };
+  if (ed) spec.edl = ed;
+  if (!P.nu && f.pw === true) spec.pw = 1;   // שלב 2: הכל בטלפון — רק כשהופעל (30/10/2026: כבר לא ברירת המחדל)
+  if (!P.nu) spec.vc = 1;   // 29/10/2026: האפליקציה מעלה גם את הסרטון לענן, ברקע (לנגן מכל מכשיר, לשמירה ולהפקה מחדש) — העבודה לא מחכה לו
+  const pb = P.nu ? '' : phPb(f); if (pb) spec.pb = pb;
+  if (cpMode()) spec.cp = 1; else if (ryMode()) spec.ry = 1;
+  else if (P.nu && btOk(f) && f.bt) spec.bt = 1;   // 02/11/2026: חצי מחיר — גם דרך האפליקציה
+  else if (spec.pw && (P.cap || 0) >= PH_CAP_PT) spec.pt = 1;   // שלב 3: גם שלבי הטקסט בטלפון — השרת רק מעביר ל־Claude
+  if (P.w > 0 && P.h > 0) spec.px = Math.round(Math.max(0.02, Math.min(16, P.w * P.h / (1920 * 1080))) * 1000) / 1000;
+  if (P.nu && P.yd) spec.yd = 1;   // 20/11/2026: קישור שיורד בטלפון (PhYt) — הגודל והאורך מהאפליקציה (השרתון: phStart, phUp)
+  return quStamp(f, spec);
 }
 function startPhone(f) {
   const P = f.ph;
@@ -5415,20 +6492,8 @@ function startPhone(f) {
   if (!langReady(f.from, f.to)) { flashSafe(errText('lang_unsupported')); return; }
   ui.starting = true; render('none');
   (async () => {
-    // 1/11/2026 (nu): תרגום רגיל בשרת — התוצרים, הסגנון והצריבה כמו בבחירה מהדפדפן; האפליקציה רק מעלה (vc נקבע בשרתון)
-    const ed = P.nu ? edlPre(normEdl(f.edl, P.dur || 0)) : null;   // 05/11/2026: חיתוך לפני התרגום גם דרך האפליקציה — האורך אחרי החיתוך
-    const spec = P.nu ? { name: f.file.name, size: f.file.size, type: 'video/*', dur: ed ? edlDur(ed, P.dur || 0) : P.dur || 0, from: f.from, to: f.to, mode: modeFor(f.mode, ui.mf),
-      out: OUTS.filter((k) => f.out[k]), style: f.style, ...(f.sty ? { sty: f.sty } : {}), terms: f.terms, nu: 1, eng: 'api', cap: store.settings.cap }
-      : { name: f.file.name, size: f.file.size, type: 'video/*', dur: P.dur || 0, from: f.from, to: f.to, mode: modeFor(f.mode, ui.mf),
-        out: [], style: f.style, terms: f.terms, ph: 1, eng: 'api', cap: store.settings.cap };
-    if (ed) spec.edl = ed;
-    if (!P.nu && f.pw === true) spec.pw = 1;   // שלב 2: הכל בטלפון — רק כשהופעל (30/10/2026: כבר לא ברירת המחדל)
-    if (!P.nu) spec.vc = 1;   // 29/10/2026: האפליקציה מעלה גם את הסרטון לענן, ברקע (לנגן מכל מכשיר, לשמירה ולהפקה מחדש) — העבודה לא מחכה לו
-    const pb = P.nu ? '' : phPb(f); if (pb) spec.pb = pb;
-    if (cpMode()) spec.cp = 1; else if (ryMode()) spec.ry = 1;
-    else if (P.nu && btOk(f) && f.bt) spec.bt = 1;   // 02/11/2026: חצי מחיר — גם דרך האפליקציה
-    else if (spec.pw && (P.cap || 0) >= PH_CAP_PT) spec.pt = 1;   // שלב 3: גם שלבי הטקסט בטלפון — השרת רק מעביר ל־Claude
-    if (P.w > 0 && P.h > 0) spec.px = Math.round(Math.max(0.02, Math.min(16, P.w * P.h / (1920 * 1080))) * 1000) / 1000;
+    const spec = phSpecOf(f);
+    if (quHold(f, spec)) return;   // 20/11/2026: מהתור (Studio שיודע phq) — לרשימה; "להתחיל" פותח את האפליקציה פעם אחת לכולן
     // קודם יוצרים את העבודה ומבקשים מפתח (רשת — בלי נגיעה), ורק אז האומדן: הנגיעה ב"להתחיל" היא זו שפותחת את
     // האפליקציה (Chrome פותח intent רק מתוך נגיעה; אחרי await של רשת — כבר לא). ביטול — העבודה נמחקת. העבודה נשארת
     // "חדשה" עד שהאפליקציה מעלה את הקול ומתחילה אותה — לא עולה כלום עד אז
@@ -5447,22 +6512,28 @@ function startPhone(f) {
       if (!yes || form !== f) { ui.starting = false; net.api('remove', { job: j.job.id }).catch(() => {}); render('none'); return; }
     }
     ui.starting = false;
-    const rec = normJob({ id: j.job.id, created: j.job.created || Date.now(), spec: j.job.spec || spec, srv: j.job,
-      fp: { name: f.file.name, size: f.file.size, lm: 0 }, vm: P.w && P.h ? { w: P.w, h: P.h } : null, org: orgOf(f, { k: 'pa' }, ht ? 'api' : ''),
-      up: { ph: P.pid, noAudio: 'ph', a: { done: true }, v: { done: true }, folder: j.job.folder || '' } });   // האפליקציה מעלה, לא הדף
-    store.jobs.unshift(rec);
-    if (f.id) store.drafts = store.drafts.filter((d) => d.id !== f.id);
-    save();
-    if (f.pvKey) { inboxOp('del', f.pvKey); f.pvKey = null; }   // 5/11/2026: העותק לתצוגה בעורך — ההעלאה מהאפליקציה, מה־URI
-    const refText = trkRefSrt(f);   // רצועת ההשוואה — לתיקיית העבודה (סט הזהב בסוף)
-    if (refText) refUpload(rec, refText);
+    const rec = phRec(f, spec, j, ht);
     form = null;
-    if (root) replaceView('job', rec.id);
+    if (root) jobOpen(f, rec);
     // חלון האישור סוגר את עצמו ב־history.back (אסינכרוני) — ניווט בהיסטוריה אחרי ה־intent מבטל אותו. לכן אחרי afterBack
     // (כמו appGo); ההפעלה מהנגיעה עוד בתוקף. לא נפתח — הכפתור "להמשיך באפליקציה" בדף העבודה
     const hand = () => setTimeout(() => phHand(rec, 'ph'), 250);   // אחרי שדף העבודה סיים להתעדכן בהיסטוריה (replaceState מבטל ניווט שבדרך)
     if (typeof afterBack === 'function') afterBack(hand); else hand();
   })();
+}
+/* העבודה בטלפון אחרי היצירה בשרת (startPhone, והתור — quGoAll) */
+function phRec(f, spec, j, ht) {
+  const P = f.ph;
+  const rec = normJob({ id: j.job.id, created: j.job.created || Date.now(), spec: j.job.spec || spec, srv: j.job,
+    fp: { name: f.file.name, size: f.file.size, lm: 0 }, vm: P.w && P.h ? { w: P.w, h: P.h } : null, org: orgOf(f, { k: 'pa' }, ht ? 'api' : ''),
+    up: { ph: P.pid, noAudio: 'ph', a: { done: true }, v: { done: true }, folder: j.job.folder || '' } });   // האפליקציה מעלה, לא הדף
+  store.jobs.unshift(rec);
+  if (f.id) store.drafts = store.drafts.filter((d) => d.id !== f.id);
+  save();
+  if (f.pvKey) { inboxOp('del', f.pvKey); f.pvKey = null; }   // 5/11/2026: העותק לתצוגה בעורך — ההעלאה מהאפליקציה, מה־URI
+  const refText = trkRefSrt(f);   // רצועת ההשוואה — לתיקיית העבודה (סט הזהב בסוף)
+  if (refText) refUpload(rec, refText);
+  return rec;
 }
 /* המפתח של העבודה בשביל האפליקציה — יציב בשרתון (אותו מפתח כל עוד הוא בתוקף), אז מבקשים אותו מראש ושומרים בזיכרון:
    כל כפתור פותח את האפליקציה ישר מהנגיעה, בלי בקשה ברשת באמצע */
@@ -5611,36 +6682,53 @@ async function engSettle() {
   for (let i = 0; i < 2 && !engKnown(connNow(), ui.api); i++) { statusAt = 0; await refreshStatus(true); }
   return engKnown(connNow(), ui.api);
 }
+/* ה־spec מהטופס — "להתחיל" (startFromForm) ו"להוסיף לתור" (עם quStamp) */
+function formSpec(f, file, pr, sm) {
+  const ed = edlPre(normEdl(f.edl, pr.dur || 0));   // מ4: חיתוך לפני התרגום — האורך (ומכאן ההערכות) אחרי החיתוך
+  const spec = { name: file.name, size: file.size, type: file.type || '', dur: ed ? edlDur(ed, pr.dur || 0) : pr.dur || 0, from: f.from, to: f.to,
+    mode: modeFor(f.mode, ui.mf), out: OUTS.filter((k) => f.out[k]), style: f.style, ...(f.sty ? { sty: f.sty } : {}), terms: f.terms };   // 15/10: מצב שסגור למשתמש → ברירת המחדל
+  if (ed) spec.edl = ed;
+  // 21/10/2026: מידות הסרטון (מהבדיקה בבחירה) → px לצפי של הצריבה; הקצב לא ידוע כאן — 30 פריימים (העובד מתקן אחרי הקליטה)
+  if (sm && sm.w > 0 && sm.h > 0) spec.px = Math.round(Math.max(0.02, Math.min(16, sm.w * sm.h / (1920 * 1080))) * 1000) / 1000;
+  if (apiMode()) Object.assign(spec, { eng: 'api', cap: store.settings.cap });   // השרת של המערכת — בלי Routine
+  else if (cpMode()) Object.assign(spec, { eng: 'api', cap: store.settings.cap, cp: 1 });   // סבב 10: העתק־הדבק — השרת מתמלל וצורב, Claude שלך מתרגם
+  else if (ryMode()) Object.assign(spec, { eng: 'api', cap: store.settings.cap, ry: 1 });   // 24/10/2026: המנוי שלך — השרת עושה הכל, Claude דרך ה־Routine
+  kaSpec(f, spec);   // 26/10/2026: קריוקי — בלי Claude, בלי אומדן עלות
+  // 01/11/2026 (סבב 3, I3): חצי מחיר, ורשימת עבודה — מזהה משותף, אומדן אחד לכולם
+  if (btOk(f) && f.bt) spec.bt = 1;
+  if (f.vi) viSpecOf(f, spec);   // 9/11/2026: ניתוח יבש (מנהל) — אחרי כל השאר, מנקה מה שלא שייך
+  return spec;
+}
 function startFromForm() {
   const f = form;
   pushAuto(true);   // 27/10/2026: ההתראות פעילות כברירת מחדל — הבקשה בלחיצה הזו (פעם אחת)
   if (f && !ui.starting && !engKnown(connNow(), ui.api)) {
     ui.starting = true; render('none');
-    engSettle().then((ok) => {
+    return engSettle().then((ok) => {
       ui.starting = false;
-      if (form !== f) return;
-      if (ok) startFromForm(); else { flashSafe(T('studioEngWait')); render('none'); }
+      if (form !== f) return null;
+      if (ok) return startFromForm();
+      flashSafe(T('studioEngWait')); render('none'); return null;
     });
-    return;
   }
   // 24/10/2026: "המנוי שלי" — מחכים לתשובה פעם אחת כדי לדעת אם יש שרת (אז העבודה רצה בו, ו־Claude דרך ה־Routine).
   // אין תשובה — ממשיכים כמו קודם (רק ה־Routine), לא חוסמים
   if (f && !ui.starting && connNow() === 'sub' && !ui.api && !f.ryTried) {
     f.ryTried = true; ui.starting = true; render('none');
     statusAt = 0;
-    refreshStatus(true).catch(() => {}).then(() => { ui.starting = false; if (form === f) startFromForm(); });
-    return;
+    return refreshStatus(true).catch(() => {}).then(() => { ui.starting = false; return form === f ? startFromForm() : null; });
   }
-  if (f && f.subs && !ui.starting) { startSubs(f); return; }   // 22/10/2026: קובץ כתוביות קיים
-  if (f && f.link && f.linkOk && !ui.starting) { startLink(f); return; }   // 22/10/2026: מקישור — העובד מוריד
+  if (f && f.qd && qbN(f) && !ui.starting && !f.qgo) return quBatchGo(f);   // 20/11/2026: כמה מקורות לתור — עבודה לכל אחד
+  if (f && f.subs && !ui.starting) return startSubs(f);   // 22/10/2026: קובץ כתוביות קיים
+  if (f && f.link && f.linkOk && !ui.starting) return startLink(f);   // 22/10/2026: מקישור — העובד מוריד
   if (f && f.ph && !ui.starting) { startPhone(f); return; }   // 24/10/2026: תרגום בטלפון — Studio לאנדרואיד מעלה
   if (!f || !(f.fileObj || f.drive) || ui.starting) return;
   if (ui.access === 'signin' || ui.access === 'denied') { flashSafe(ui.access === 'signin' ? T('studioErrSignin') : T('studioErrDenied')); return; }
   // 11/10/2026: במצב השרת עם R2 הקבצים לא עוברים דרך Drive — חיבור Drive נדרש רק למקור מ־Drive / Routine
   // 26/10/2026: מקור מהרשימה של Studio (bx) — רק כשהשרת שלנו מתרגם; את Drive הוא קורא בחיבור של הרשימה, לא של הסטודיו
   const bx = !!(f.drive && f.drive.bx);
-  if (bx && !(apiMode() || cpMode() || ryMode())) { flashSafe(T('studioDpEng')); return; }
-  const needDrive = !((apiMode() || cpMode() || (bx && ryMode()) || (f.ka && kaOk())) && ui.r2 && (!f.drive || bx));
+  if (bx && !(apiMode() || cpMode() || ryMode() || (f.qd && quOk()))) { flashSafe(T('studioDpEng')); return; }
+  const needDrive = !((apiMode() || cpMode() || (bx && ryMode()) || (f.ka && kaOk()) || (f.qd && quOk())) && ui.r2 && (!f.drive || bx));   // תור — תמיד בשרת
   if (needDrive && (!store.drive || !store.drive.connected)) {
     if (typeof askConfirm === 'function') askConfirm(T('studioNeedDrive'), connectDrive, { ok: T('studioDriveConnect') });
     else connectDrive();
@@ -5649,28 +6737,17 @@ function startFromForm() {
   if (!f.ka && !f.vi && !langReady(f.from, f.to)) { flashSafe(errText('lang_unsupported')); return; }   // לפני ההעלאה, לא אחריה
   if (f.ka && !kaOk()) { flashSafe(T('studioKaNoSrv')); return; }   // 01/11/2026: בלי מילים = תמלול אוטומטי (kaSpec → al)
   ui.starting = true; render('none');
-  (async () => {
+  return (async () => {
     const file = f.fileObj || f.drive;   // מ־Drive: הפרטים מ־Drive (בלי לקרוא את הקובץ בטלפון)
     const sm = f.sa && f.sa.st === 'ok' ? f.sa.m : null;   // סבב 2: הבדיקה מהבחירה — בלי לקרוא את הקובץ שוב
     const pr = f.fileObj ? (sm && sm.dur ? { dur: sm.dur } : await probeVideo(file)) : { dur: f.drive.dur || 0 };
-    const ed = edlPre(normEdl(f.edl, pr.dur || 0));   // מ4: חיתוך לפני התרגום — האורך (ומכאן ההערכות) אחרי החיתוך
-    const spec = { name: file.name, size: file.size, type: file.type || '', dur: ed ? edlDur(ed, pr.dur || 0) : pr.dur || 0, from: f.from, to: f.to,
-      mode: modeFor(f.mode, ui.mf), out: OUTS.filter((k) => f.out[k]), style: f.style, ...(f.sty ? { sty: f.sty } : {}), terms: f.terms };   // 15/10: מצב שסגור למשתמש → ברירת המחדל
-    if (ed) spec.edl = ed;
-    // 21/10/2026: מידות הסרטון (מהבדיקה בבחירה) → px לצפי של הצריבה; הקצב לא ידוע כאן — 30 פריימים (העובד מתקן אחרי הקליטה)
-    if (sm && sm.w > 0 && sm.h > 0) spec.px = Math.round(Math.max(0.02, Math.min(16, sm.w * sm.h / (1920 * 1080))) * 1000) / 1000;
-    if (apiMode()) Object.assign(spec, { eng: 'api', cap: store.settings.cap });   // השרת של המערכת — בלי Routine
-    else if (cpMode()) Object.assign(spec, { eng: 'api', cap: store.settings.cap, cp: 1 });   // סבב 10: העתק־הדבק — השרת מתמלל וצורב, Claude שלך מתרגם
-    else if (ryMode()) Object.assign(spec, { eng: 'api', cap: store.settings.cap, ry: 1 });   // 24/10/2026: המנוי שלך — השרת עושה הכל, Claude דרך ה־Routine
-    kaSpec(f, spec);   // 26/10/2026: קריוקי — בלי Claude, בלי אומדן עלות
-    // 01/11/2026 (סבב 3, I3): חצי מחיר, ורשימת עבודה — מזהה משותף, אומדן אחד לכולם
-    if (btOk(f) && f.bt) spec.bt = 1;
-    if (f.vi) viSpecOf(f, spec);   // 9/11/2026: ניתוח יבש (מנהל) — אחרי כל השאר, מנקה מה שלא שייך
+    const spec = quStamp(f, formSpec(f, file, pr, sm));   // 20/11/2026: מהתור — אותו spec, עם סימון התור
     const extras = listOk(f) ? (f.more || []).filter((m) => m.fileObj) : [];
     if (extras.length) {
       spec.wl = wlNew();
       await Promise.all(extras.map((m) => (m.dur ? null : probeVideo(m.fileObj).then((x) => { m.dur = (x && x.dur) || 0; }, () => {}))));
     }
+    if (quHold(f, spec)) return;   // 20/11/2026: מהתור — לרשימה, בלי ליצור ובלי להעלות (מתחילות יחד ב"להתחיל")
     // מ6 (כלל 2): אומדן ואישור לפני ההתחלה — עוד לפני שנוצרת עבודה ולפני ההעלאה
     const est = startEstimate(spec.mode, spec.dur + extras.reduce((a, m) => a + (m.dur || 0), 0), curNorm(), ui.api, apiMode());
     if (spec.bt && est.min) { est.bt = true; est.usd = Math.round(est.usd * BT_EST * 100) / 100; est.over = est.left != null && est.usd > est.left; }
@@ -5693,6 +6770,7 @@ function startFromForm() {
     save();
     if (f.dl && f.dl.ch && f.dl.ch.length) rec.chap = normChapters(f.dl.ch.map((c) => ({ t: c[0], title: c[1] })), spec.dur);   // הפרקים מהאתר
     if (f.handle) handleOp('put', rec.id, f.handle);   // {inbox} — מההורדה בטלפון: הקובץ ב־snb-inbox (המשך אחרי רענון)
+    else if (!ext) keepFile(rec.id, file);   // 21/11/2026: קובץ בלי ידית — עותק עד שהסרטון עלה
     if (f.dl && f.dl.th) { thumbs.set(rec.id, f.dl.th); idbOp('thumbs', 'put', rec.id, f.dl.th); }
     else if (f.fileObj) thumbFor(rec, null, f.fileObj);   // 21/10/2026: התמונה מהקובץ שבטלפון — בלי לחכות שיעלה
     if (f.trk && f.trk.hlp != null && spec.eng === 'api') {   // 26/10/2026: עזר להגהה — לפני ההתחלה, כדי שהעובד יראה אותו בלקיחה
@@ -5710,14 +6788,15 @@ function startFromForm() {
         fp: { name: m.file.name, size: m.file.size, lm: m.fileObj.lastModified || 0 }, vm: null, org: orgOf(f, null, sp2.eng),
         up: isR2Folder(j2.job.folder) ? { folder: j2.job.folder } : {} });
       if (!r2) continue;
-      store.jobs.unshift(r2); thumbFor(r2, null, m.fileObj); more.push([r2.id, m.fileObj]);
+      store.jobs.unshift(r2); thumbFor(r2, null, m.fileObj); keepFile(r2.id, m.fileObj); more.push([r2.id, m.fileObj]);
     }
     if (more.length) save();
     const rest = async (p0) => { try { await p0; } catch (e) {} for (const [mid, fo] of more) { try { await startRun(mid, fo); } catch (e) {} } };
     form = null;
-    if (!root) { rest(startRun(rec.id, ext ? null : file)); return; }
-    replaceView('job', rec.id);
-    rest(startRun(rec.id, ext ? null : file));
+    const up = () => quUp(f, rec.id, () => startRun(rec.id, ext ? null : file));   // מהתור — ההעלאות אחת אחרי השנייה
+    if (!root) { rest(up()); return; }
+    jobOpen(f, rec);
+    rest(up());
   })();
 }
 
@@ -5928,7 +7007,7 @@ async function dxTick() {
     const d = r.up.dx;
     if (!x.ok || !x.job) { if (x.error === 'not_found') { d.st = 'err'; d.e = 'gone'; } continue; }
     const s = String(x.job.state || '');
-    if (s === 'done') { d.st = 'ok'; d.at = Date.now(); d.p = 1; flashSafe(d.lib ? T('studioLibDone') : T('studioDxDone', { n: d.n })); if (d.lib) { lb.st = ''; const pj = await net.api('job', { job: r.id }).catch(() => null); if (pj && pj.ok && pj.job) r.srv = normJob({ id: r.id, srv: pj.job }).srv; } }   // עבודה אחת (לא op:'jobs' — מכסת Firestore)
+    if (s === 'done') { d.st = 'ok'; d.at = Date.now(); d.p = 1; flashSafe(d.lib ? T('studioLibDone') : T('studioDxDone', { n: d.n })); if (d.lib) { lb.live = false; const pj = await net.api('job', { job: r.id }).catch(() => null); if (pj && pj.ok && pj.job) r.srv = normJob({ id: r.id, srv: pj.job }).srv; } }   // עבודה אחת (לא op:'jobs' — מכסת Firestore)
     else if (s === 'failed' || s === 'cancelled') { d.st = 'err'; d.e = String(x.job.err || 'failed').slice(0, 40); flashSafe(T('studioDxFail')); }
     else d.p = Math.max(0, Math.min(1, +(x.job.prog && x.job.prog.p) || 0));
   }
@@ -6012,8 +7091,98 @@ function pageVids(p) {
    (drive.file). כשהעותק ב־R2 פג (21 יום), השרתון מחליף בעבודה את המזהים לקבצים בספרייה (libSwap) — הנגן, העורכים וההפקה מחדש
    ממשיכים. כל עוד העבודה קיימת — מנגנים ממנה (R2 עדיף: איכויות צפייה); אחרת — מהמניפסט */
 const LIB_KINDS = ['', 'tr', 'ka', 'vi'];
-const lb = { st: '', err: '', items: [], old: [], k: '', quota: null, seq: 0, busy: false, man: new Map(), th: null };
+const lb = { st: '', err: '', items: [], old: [], k: '', quota: null, seq: 0, busy: false, man: new Map(), th: null, at: 0, thAt: 0, tAt: 0, live: false };
 const lbPaint = () => { if (root && (ui.view === 'lib' || ui.view === 'litem')) render('none'); };
+/* 23/11/2026 (בקשת המשתמש, הקלטה: פתיחת הספרייה — "טוען…" כשתי שניות, הכרטיסים בצבע הסוג, ורק אחרי עוד שנייה התמונות):
+   1) תמונת מצב של הספרייה ב־IndexedDB ('lib', לפי החשבון): הפתיחה מציירת ממנה מיד, והרשימה מתרעננת ברקע. מניפסט נקרא מחדש
+      רק כשהשתנה (id:at) — קודם כל הפעלה של האפליקציה הורידה מחדש את כל המניפסטים.
+   2) התמונה של פריט = data: קטנה (THUMB_W) ששמורה לתמיד ב־'thumbs' תחת 'lib:<תיקייה>': מהעבודה (thumbs לפי m.job — נמחקת
+      עם העבודה, ולכן מועתקת), ובלי עבודה — פריים אחד מהסרטון שב־Drive, פעם אחת. ה־thumbnailLink של Drive פג אחרי שעות
+      ולא נקרא ב־CORS — הוא רק עד שיש תמונה משלנו.
+   3) חימום בזמן מנוחה אחרי שהסטודיו נפתח (lbWarm): תמונת המצב + פענוח התמונות של המסך הראשון בלבד (LB_WARM). רשת —
+      רק כשתמונת המצב חסרה או ישנה מ־LB_SNAP_TTL. כל השאר — כשמצויר */
+const LB_WARM = 6, LB_SNAP_TTL = 15 * 60e3, LB_TH_TTL = 2 * 3600e3;
+const lbOwner = () => { try { return localStorage.getItem('pwa_owner_v1') || 'local'; } catch (e) { return 'local'; } };
+let lbSnapP = null, lbSnapT = 0;
+function lbSnapLoad() {
+  if (!lbSnapP) {
+    lbSnapP = idbOp('lib', 'get', lbOwner()).then((s) => {
+      if (!s || s.v !== 1 || lb.st || !Array.isArray(s.items)) return;
+      lb.items = s.items.filter((x) => x && typeof x.id === 'string' && x.m && Array.isArray(x.m.f) && Array.isArray(x.m.ch) && Array.isArray(x.m.to));
+      lb.old = Array.isArray(s.old) ? s.old.filter((x) => x && typeof x.id === 'string') : [];
+      lb.quota = s.quota && s.quota.limit ? s.quota : null;
+      lb.at = num(s.at);
+      if (Array.isArray(s.th) && Date.now() - num(s.thAt) < LB_TH_TTL) { lb.th = new Map(s.th); lb.thAt = num(s.thAt); }
+      for (const x of lb.items) lb.man.set(x.id + ':' + x.at, x.m);
+      lb.st = 'ok';
+    }).catch(() => {});
+  }
+  return lbSnapP;
+}
+function lbSnapSave() {
+  if (typeof setTimeout === 'undefined') return;
+  clearTimeout(lbSnapT);
+  lbSnapT = setTimeout(() => {
+    if (lb.st !== 'ok' || !lb.at) return;
+    idbOp('lib', 'put', lbOwner(), { v: 1, at: lb.at, thAt: lb.thAt, items: lb.items, old: lb.old, quota: lb.quota, th: lb.th ? [...lb.th] : null });
+  }, 800);
+}
+/* התמונה של פריט: שלנו (בזיכרון) → של העבודה → של Drive. הבדיקה ב־IndexedDB, ההעתקה והפריים — בתור אחד, ברקע */
+const lbTh = new Map();   // תיקייה → data: ('' = לא הצליח בסשן הזה)
+const lbThBusy = new Set();
+let lbThChain = Promise.resolve(), lbThPaint = 0;
+function lbThumbOf(x) {
+  const f = x.folder, own = lbTh.get(f);
+  if (own) return own;
+  const j = (x.m.job && thumbs.get(x.m.job)) || '', tv = lb.th && lb.th.get(f), dr = (tv && tv.th) || '';
+  if (f && own !== '' && !lbThBusy.has(f)) lbThNeed(x, j || dr);
+  return j || dr;
+}
+function lbThNeed(x, shown) {
+  const f = x.folder;
+  lbThBusy.add(f);
+  lbThChain = lbThChain.then(async () => {
+    let u = await idbOp('thumbs', 'get', 'lib:' + f) || '';
+    const j = (x.m.job && thumbs.get(x.m.job)) || '';
+    if (!u && j) { u = j; idbOp('thumbs', 'put', 'lib:' + f, u); }
+    if (!u && ui.view === 'lib' && !lp && net && typeof net.mediaUrl === 'function') {   // אין עבודה — פריים אחד מהקטן שבסרטונים, פעם אחת
+      const vs = x.m.f.filter((y) => y.r === 'b' || y.r === 'v').sort((a, b) => (a.s || Infinity) - (b.s || Infinity));
+      for (const y of vs.slice(0, 2)) { const src = net.mediaUrl(y.id); if (src) u = await grabFrame(src, THUMB_WAIT); if (u) break; }
+      if (u) idbOp('thumbs', 'put', 'lib:' + f, u); else { lbTh.set(f, ''); return; }
+    }
+    if (!u) return;
+    lbTh.set(f, u);
+    if (u !== shown) { clearTimeout(lbThPaint); lbThPaint = setTimeout(() => lbImgWarm(u).then(lbPaint), 60); }
+  }).catch(() => {}).then(() => { lbThBusy.delete(f); });
+}
+/* <img> מפוענח ששמור בזיכרון לפי כתובת — עובר מציור לציור בלי להיטען מחדש ובלי פריים ריק (כמו thumbEl בבית) */
+const lbEls = new Map();
+function lbImgEl(u) {
+  let im = lbEls.get(u);
+  if (!im) {
+    im = new Image(); im.alt = ''; im.decoding = /^data:/.test(u) ? 'sync' : 'async'; im.referrerPolicy = 'no-referrer'; im.src = u;
+    im.addEventListener('error', () => { im.remove(); lbEls.delete(u); });
+    lbEls.set(u, im);
+    if (lbEls.size > 48) lbEls.delete(lbEls.keys().next().value);
+  }
+  return im;
+}
+function lbImgWarm(u) { try { return lbImgEl(u).decode().catch(() => {}); } catch (e) { return Promise.resolve(); } }
+/* החימום: פעם אחת בסשן, כש־Drive מחובר */
+let lbWarmed = false;
+function lbWarm() {
+  if (lbWarmed || !libTabOk() || !store.drive || !store.drive.connected) return;
+  lbWarmed = true;
+  lbSnapLoad().then(() => {
+    if (!lb.busy && !lb.live && Date.now() - lb.at > LB_SNAP_TTL) lbLoad();
+    return Promise.all(lbCards().slice(0, LB_WARM).filter((c) => c.th).map((c) => lbImgWarm(c.th)));
+  }).catch(() => {});
+}
+function lbWarmSoon() {
+  if (lbWarmed || typeof setTimeout === 'undefined') return;
+  const go2 = () => lbWarm();
+  if (typeof requestIdleCallback === 'function') setTimeout(() => requestIdleCallback(go2, { timeout: 4000 }), 1500); else setTimeout(go2, 2500);
+}
 const libTabOk = () => driveOk();
 /* המניפסט כמו שהעובד כותב אותו (translator/job.py lib_manifest) — רק השדות המוכרים, בגבולות */
 export function normLibMan(m) {
@@ -6029,9 +7198,12 @@ export function normLibMan(m) {
 }
 async function lbLoad() {
   const seq = ++lb.seq;
-  lb.busy = true; lbPaint();
+  lb.busy = true; lb.tAt = Date.now(); lbPaint();
+  // הפוסטרים של Drive והמד — במקביל לרשימה (עד 23/11 — רק אחרי כל המניפסטים)
+  net.libThumbs().then((L) => { if (seq !== lb.seq) return; const m = new Map(); for (const v of L) { const c = m.get(v.parent); if (!c || (v.r === 'b' && c.r !== 'b' && v.th)) m.set(v.parent, { th: v.th, dur: v.dur, r: v.r }); } lb.th = m; lb.thAt = Date.now(); lbPaint(); lbSnapSave(); }).catch(() => {});
+  net.driveQuota().then((q) => { if (seq === lb.seq) { lb.quota = q; lbPaint(); lbSnapSave(); } }).catch(() => {});
   try {
-    const [r, o] = await Promise.all([net.libList(), net.libList({ old: true }).catch(() => ({ files: [] }))]);
+    const [r, o] = await Promise.all([net.libList(), net.libList({ old: true }).catch(() => ({ files: [] })), lbSnapLoad()]);
     if (seq !== lb.seq) return;
     const fresh = r.files.filter((x) => !lb.man.has(x.id + ':' + x.at));
     for (let i = 0; i < fresh.length; i += 6) {   // שש בכל פעם — לא מאה בקשות במקביל
@@ -6040,17 +7212,15 @@ async function lbLoad() {
     }
     lb.items = r.files.map((x) => ({ id: x.id, folder: x.parent, at: x.at, m: lb.man.get(x.id + ':' + x.at) })).filter((x) => x.m);
     lb.old = o.files.filter((x) => /^video\//.test(x.type));
-    lb.st = 'ok';
-    // הפוסטרים והמד — אחרי שהרשת כבר מצוירת (בלעדיהם: פוסטר בצבע הסוג)
-    net.libThumbs().then((L) => { if (seq !== lb.seq) return; const m = new Map(); for (const v of L) { const c = m.get(v.parent); if (!c || (v.r === 'b' && c.r !== 'b' && v.th)) m.set(v.parent, v); } lb.th = m; lbPaint(); }).catch(() => {});
-    net.driveQuota().then((q) => { if (seq === lb.seq) { lb.quota = q; lbPaint(); } }).catch(() => {});
+    lb.st = 'ok'; lb.at = Date.now();
+    lbSnapSave();
   } catch (e) {
     if (seq !== lb.seq) return;
     const c = e && e.code;
     lb.err = (String(c || (e && e.name) || 'err') + (e && e.detail ? ' · ' + e.detail : !c && e && e.message ? ' · ' + e.message : '')).slice(0, 110);   // קוד קצר על המסך — בלי פרטים אישיים
     if (typeof console !== 'undefined') console.warn('studio lib load', e);
     lb.st = c === 'not_connected' || c === 'revoked' || c === 'not_allowed' ? 'conn' : lb.st === 'ok' ? 'ok' : 'err';
-  } finally { if (seq === lb.seq) { lb.busy = false; lbPaint(); } }
+  } finally { if (seq === lb.seq) { lb.busy = false; lb.live = true; lbPaint(); } }
 }
 const LIB_KIND_ICO = { tr: 'trans', ka: 'note', vi: 'lect' };
 const lbKindT = (k) => (k === 'ka' ? T('studioLibKKa') : k === 'vi' ? T('studioLibKVi') : T('studioLibKTr'));
@@ -6059,7 +7229,8 @@ export const libLangTag = (m) => (m.k === 'ka' ? '♪' : m.to.length ? (m.fr ? m
 /* הפוסטר 16:9 — התמונה הממוזערת של Drive, ובלעדיה צבע הסוג; על הפוסטר: שפות למעלה, משך למטה (לפי הציור שאושר) */
 function lbPoster(o) {
   const ps = h('div', 'st-lp k-' + (o.k || 'f') + (o.big ? ' big' : ''));
-  if (o.th) {
+  if (o.th && !o.big) { const im = lbImgEl(o.th); ps.append(im.parentNode && !im.isConnected ? im.cloneNode() : im); }   // אותה תמונה בשני כרטיסים באותו ציור — עותק   // 23/11/2026: אותו <img> מפוענח מציור לציור — בלי הבהוב בכל ריענון
+  else if (o.th) {
     const im = h('img'); im.alt = ''; im.decoding = 'async'; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer';
     im.addEventListener('error', () => im.remove());
     im.src = o.th; ps.append(im);
@@ -6153,7 +7324,7 @@ function lbOldMenu(at, x) {
 }
 function lbOldDel(x) {
   const go2 = async () => {
-    try { await net.driveTrash(x.id); lb.old = lb.old.filter((y) => y.id !== x.id); lbPaint(); flashSafe(T('studioVidsDelDone')); } catch (e) { flashSafe(T('studioVidsErr')); }
+    try { await net.driveTrash(x.id); lb.old = lb.old.filter((y) => y.id !== x.id); lbPaint(); lbSnapSave(); flashSafe(T('studioVidsDelDone')); } catch (e) { flashSafe(T('studioVidsErr')); }
   };
   if (typeof askConfirm === 'function') askConfirm(T('studioVidsDelQ', { n: bidiIso(fileTitle(x.name)) }), go2, { danger: true, ok: T('studioVidsDel') });
   else go2();
@@ -6167,7 +7338,7 @@ function lbCards() {
       const m = x.m;
       if (k === 'sh' ? !(m.d > 0 && m.d <= 60) : k && m.k !== k) continue;
       const tv = lb.th && lb.th.get(x.folder);
-      out.push({ at: m.at || x.at, key: 'lib:' + x.id, t: m.t || T('studioUntitled'), k: m.k, th: tv && tv.th, dur: m.d || (tv && tv.dur) || 0, lang: libLangTag(m), fr: libSrc(m.k, m.fr), to: m.to[0], tv: m.tv,
+      out.push({ at: m.at || x.at, key: 'lib:' + x.id, t: m.t || T('studioUntitled'), k: m.k, th: lbThumbOf(x), dur: m.d || (tv && tv.dur) || 0, lang: libLangTag(m), fr: libSrc(m.k, m.fr), to: m.to[0], tv: m.tv,
         meta: lbKindT(m.k) + ' · ' + fmtDay(m.at || x.at), onClick: () => go('litem', x.id), menu: (at) => lbItemMenu(at, x) });
     }
     if (!k) for (const r of store.jobs) {
@@ -6194,6 +7365,11 @@ function lbMeter() {
   w.append(bar, h('small', null, T('studioLibStore', { a: fmtSize(mine), u: fmtSize(q.used), l: fmtSize(q.limit) })));
   return w;
 }
+function lbSkel() {
+  const g = h('div', 'st-lgrid st-lsk'); g.setAttribute('aria-busy', 'true');
+  for (let i = 0; i < 4; i++) { const c = h('div', 'st-lc'); c.append(h('div', 'st-lp'), h('span', 'st-lsk-t'), h('span', 'st-lsk-m')); g.append(c); }
+  return g;
+}
 function pageLib(p) {
   p.append(navBar({ back: T('studioBack'), title: T('studioLibT'), coll: true }), large(T('studioLibT')));
   if (!driveOk()) { p.append(h('div', 'st-empty st-empty-sm', T('studioDriveNoCfg'))); return; }
@@ -6203,7 +7379,8 @@ function pageLib(p) {
     p.append(b);
     return;
   }
-  if (!lb.st && !lb.busy) lbLoad();
+  if (!lb.busy && (!lb.live || Date.now() - lb.tAt > LB_SNAP_TTL)) lbLoad();   // יש תמונת מצב — מצוירת, והרענון ברקע
+  else if (!lb.st) lbSnapLoad().then(() => { if (lb.st) lbPaint(); });
   const chips = h('div', 'st-chips'); chips.setAttribute('role', 'tablist');
   const lbl = { '': T('studioLibAll'), tr: T('studioLibKTr'), ka: T('studioLibKKa'), vi: T('studioLibKVi'), sh: T('studioLibKSh'), f: T('studioLibKF') };
   for (const k of LIB_CHIPS) {
@@ -6218,7 +7395,7 @@ function pageLib(p) {
     p.append(lbFixable() ? lbFix() : btn('st-btn wide', T('studioLibRetry'), lbLoad, 'lib-retry'));
     return;
   }
-  if (!lb.st) { p.append(h('div', 'st-empty st-empty-sm', T('studioPlLoading'))); return; }
+  if (!lb.st) { p.append(lbSkel()); return; }   // 23/11/2026: בלי תמונת מצב (פתיחה ראשונה) — שלד של הרשת, לא "טוען את הסרטון…"
   const cards = lbCards();
   if (!cards.length) p.append(h('div', 'st-empty st-empty-sm', T('studioLibEmpty')));
   else {
@@ -6317,20 +7494,19 @@ function pageLibItem(p) {
   const it = lbItem(ui.param);
   if (!it) {   // רענון בדף — הרשימה נטענת, ואז הדף מצויר שוב
     p.append(navBar({ back: T('studioLibT') }));
-    if (lb.st === 'ok' && !lb.busy) { back(); return; }
+    if (lb.st === 'ok' && !lb.busy && lb.live) { back(); return; }
     if (!lb.busy) lbLoad();
     p.append(h('div', 'st-empty st-empty-sm', T('studioPlLoading')));
     return;
   }
   const m = it.m, rec = m.job ? jobRec(m.job) : null, live = !!(rec && canPlay(rec));
-  const tv = lb.th && lb.th.get(it.folder);
   p.classList.add('st-litem');
   const hero = h('div', 'st-lib-hero');
   if (lp && lp.id === it.id) {
     if (lp.st === 'ok') hero.append(lp.ctl.el);
     else if (lp.st === 'err') hero.append(lpErr(it));
     else hero.append(h('div', 'st-pl-ph', T('studioPlLoading')));
-  } else hero.append(lbPoster({ k: m.k, th: tv && tv.th, big: true }));
+  } else hero.append(lbPoster({ k: m.k, th: lbThumbOf(it), big: true }));
   const bk = btn('st-lib-back', null, back, 'nav-back'); bk.setAttribute('aria-label', T('studioLibT')); bk.append(ico('back'));
   hero.append(bk);
   p.append(hero);
@@ -6371,7 +7547,7 @@ function lbDel(it) {
   const home = !!(lv && lv.m === it.id && lv.home);   // העבודה כבר מנגנת מהקבצים שבתיקייה (העותק ב־R2 פג)
   const go2 = async () => {
     try { await net.driveTrash(it.folder); } catch (e) { flashSafe(T('studioVidsErr')); return; }
-    lb.items = lb.items.filter((x) => x.id !== it.id); flashSafe(T('studioVidsDelDone'));
+    lb.items = lb.items.filter((x) => x.id !== it.id); lbSnapSave(); flashSafe(T('studioVidsDelDone'));
     if (ui.view === 'litem') back(); else lbPaint();   // 18/11/2026: גם מהתפריט ברשת — שם נשארים
     // העבודה מתנתקת מהפריט (libDrop): דף העבודה חוזר ל"הוספה לספרייה", והיא לא תעבור לקבצים שבפח כשהעותק ב־R2 יפוג
     if (m.job && !home) net.api('libDrop', { job: m.job, m: it.id }).then((j) => { const r = jobRec(m.job); if (r && j && j.ok && j.job) { r.srv = normJob({ id: r.id, srv: j.job }).srv; save(); repaint(); } }).catch(() => {});
@@ -6436,7 +7612,7 @@ function libBtn(rec, pair) {
     if (st + ':' + pc === key) return;
     key = st + ':' + pc;
     if (!st) { w.replaceChildren(); return; }
-    if (st === 'in') { const b = btn(pair ? 'st-btn tint' : 'st-btn wide tint', null, () => { lb.st = ''; go('litem', lv.m); }, 'lib-in'); b.append(lbl('check', T('studioLibIn'))); w.replaceChildren(b); return; }
+    if (st === 'in') { const b = btn(pair ? 'st-btn tint' : 'st-btn wide tint', null, () => { lb.live = false; go('litem', lv.m); }, 'lib-in'); b.append(lbl('check', T('studioLibIn'))); w.replaceChildren(b); return; }
     const b = btn(pair ? 'st-btn tint' : 'st-btn wide', null, () => libAdd(jobRec(rec.id) || rec), 'lib-add');
     if (st === 'run') { b.disabled = true; b.textContent = pc >= 0 ? (pair ? T('studioLibRunS', { p: pc }) : T('studioLibRun', { p: pc })) : T('studioDxBusy'); }
     else b.textContent = T('studioLibSave');   // המשתמש: "שהשם של הלחצן יהיה שמירה לספרייה" — גם בזוג; טקסט בלבד כמו "צפייה" (כך שניהם נכנסים ברוחב שווה)
@@ -7397,8 +8573,11 @@ export function slaWall(r, now) {
   const end = r.srv.ended > 0 && r.srv.state !== 'running' && r.srv.state !== 'queued' ? r.srv.ended : now;
   const wall = Math.max(0, Math.round((end - r.created) / 1000));
   const el = slaLiveT(s, now, r.srv.state === 'running').el;
+  // 21/11/2026 (בקשת המשתמש): בחצי מחיר רוב הזמן הוא חנייה בתור החיסכון — השרת פנוי. "עבודה בשרת" = מה שנשאר
+  const bw = Math.min(el, Math.max(0, r.srv.bwt || 0));
   const wait = Math.max(0, wall - el);
-  const head = T('studioSlaWall', { t: fmtShort(wall) });
+  let head = T('studioSlaWall', { t: fmtShort(wall) });
+  if (bw >= 60) head += ' · ' + T('studioSlaWork', { t: fmtShort(el - bw) }) + ' · ' + T('studioSlaBw', { t: fmtShort(bw) });
   if (s.t.paused) return head + ' · ' + T('studioSlaWaitNow');
   return wait >= 60 ? head + ' · ' + T('studioSlaWaitOf', { t: fmtShort(wait) }) : head;
 }
@@ -10226,6 +11405,7 @@ function techSec(rec, ph0, outs) {
 function pageJob(p) {
   const rec = jobRec(ui.param);
   if (!rec) { back(); return; }
+  if (!rec.sn && rec.srv && FINAL.includes(rec.srv.state)) { rec.sn = Date.now(); saveSoon(); }   // 19/11/2026: נפתחה אחרי שהסתיימה — יוצאת מ"הסתיימו ולא נפתחו" במנהל העבודות
   if (viPageOk(rec)) { pageVi(p, rec); return; }   // PR 1.5ב: ניתוח שהסתיים — דף הניתוח (9.4)
   const id = rec.id;
   amMaybe(rec);
@@ -11263,7 +12443,8 @@ function render(kind, still, pre) {     // kind: none (ציור מחדש במק�
   else if (ui.view === 'adv') pageAdvanced(p);       // אפשרויות מתקדמות (כמו ב־Invest)
   else if (ui.view === 'cutsrc') pageCut(p, true);    // מ4: חיתוך לפני התרגום
   else if (ui.view === 'tracks') pageTracks(p);      // שלב 4: כתוביות בתוך הסרטון
-  else if (ui.view === 'link') pageLink(p);          // 22/10/2026: הורדה מקישור
+  else if (ui.view === 'link') pageLink(p);
+  else if (ui.view === 'qlinks') pageQLinks(p);      // 20/11/2026: רשימת קישורים לתור          // 22/10/2026: הורדה מקישור
   else if (ui.view === 'dpick') pageDrivePick(p);    // 26/10/2026: סרטון מ־Drive — הרשימה שלנו
   else if (ui.view === 'vids') pageVids(p);
   else if (ui.view === 'lib') pageLib(p);            // 17/11/2026: ספריית הסרטונים ב־Drive
@@ -11278,7 +12459,8 @@ function render(kind, still, pre) {     // kind: none (ציור מחדש במק�
   else if (ui.view === 'store') pageStore(p);
   else if (ui.view === 'push') pagePush(p);
   else if (ui.view === 'tower') pageTower(p);
-  else if (ui.view === 'act') pageAct(p);   // 17/11/2026: "פעילה" — העבודות שרצות והתור
+  else if (ui.view === 'act') pageAct(p);
+  else if (ui.view === 'qnew') pageQu(p);   // 19/11/2026: תור עבודות   // 17/11/2026: "פעילה" — העבודות שרצות והתור
   else if (ui.view === 'towerx') pageTowerFull(p);
   else if (ui.view === 'alerts') pageAlerts(p);     // 13/10/2026: עמודי המשנה של המגדל
   else if (ui.view === 'smap') pageSmap(p);
@@ -11498,7 +12680,8 @@ export function openStudio(opt) {
   if (root) { if (jobLink) { if (jobRec(jobLink)) goJobLink(jobLink, linkView); else Promise.resolve(refreshJobs(true)).then(() => { if (root && jobRec(jobLink)) goJobLink(jobLink, linkView); }); } return; }
   const restore = opt && opt.restore && opt.restore.studio ? opt.restore : null;   // רענון בזמן שהסטודיו היה פתוח
   store = load();
-  if (store.st) { if (!ui.api) ui.api = store.st.api; ui.mf = store.st.mf; if (store.st.r2) ui.r2 = true; }   // 29/10/2026 (S1): עד שהסטטוס חוזר — המצב האחרון
+  if (store.st) { if (!ui.api) ui.api = store.st.api; ui.mf = store.st.mf; if (store.st.r2) ui.r2 = true; }
+  quDrLoad().catch(() => {});   // 20/11/2026: העבודות שמחכות ל"להתחיל" בתורים — מהפעם הקודמת   // 29/10/2026 (S1): עד שהסטטוס חוזר — המצב האחרון
   rootFresh = !restore && stRoot() === 'home';   // 10/11/2026: פתיחה ראשונה (בלי מטמון) — הסטטוס הראשון יעביר לניתוח
   root = h('div', 'st-root no-swipe');
   // 11/11/2026 (המשתמש, Studio במחשב בלי קריוקי, ניתוח ו"אחרונה"): כשהחיבור לחשבון איטי (מעל 8 שנ׳ — SA.ready נפתר 'boot'),
@@ -11583,6 +12766,8 @@ export function openStudio(opt) {
     if (rec.up.ph) continue;   // 24/10/2026: תרגום בטלפון — האפליקציה מעלה, לא הדף
     if (!done && !FINAL.includes(st) && !(runs.get(rec.id) && runs.get(rec.id).active) && rec.fp) resumeJob(rec.id, false);
   }
+  // 21/11/2026: עותקי קבצים (keepFile) של עבודות שכבר לא ברשימה / בוטלו — לא תופסים מקום במכשיר
+  if (store.jobs.length) handleOp('keys').then((ks) => { for (const k of ks || []) { const r = typeof k === 'string' && !k.startsWith('po:') ? jobRec(k) : 1; if (!r || (r.srv && r.srv.state === 'cancelled')) handleOp('get', k).then((v) => { if (v && v.f instanceof Blob) handleOp('del', k); }); } });
 }
 
 /* קישור מההתראה: דף העבודה, ומשם הנגן / העורך כשאפשר — "חזור" מהם חוזר לעבודה */

@@ -96,11 +96,13 @@ const INST = {
   ca: ['AssetsCurrent'], cl: ['LiabilitiesCurrent'], re: ['RetainedEarningsAccumulatedDeficit'],
   ppe: ['PropertyPlantAndEquipmentNet', 'PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization', 'PublicUtilitiesPropertyPlantAndEquipmentNet'],
 };
-/* IFRS (20-F/40-F) — רק השורות המרכזיות; רבעונים לרוב לא קיימים (6-K בלי XBRL) */
+/* IFRS (20-F/40-F) — רק השורות המרכזיות; רבעונים לרוב לא קיימים (6-K בלי XBRL).
+   גל 8 (F34): המניות המדוללות ב־ifrs-full הן AdjustedWeightedAverageShares ("…adjusted for the effects of all dilutive potential
+   ordinary shares"). התגית שהייתה כאן לבד לא קיימת בטקסונומיה, ולכן בכל חברות ה־IFRS המניות היו הבסיסיות (SAP, ‏CCEP, ‏Ferrovial) */
 const IFRS = {
   rev: ['Revenue', 'RevenueFromContractsWithCustomers'], cogs: ['CostOfSales'], gp: ['GrossProfit'], op: ['ProfitLossFromOperatingActivities'],
   ni: ['ProfitLossAttributableToOwnersOfParent', 'ProfitLoss'], pretax: ['ProfitLossBeforeTax'], tax: ['IncomeTaxExpenseContinuingOperations'],
-  eps: ['DilutedEarningsLossPerShare', 'BasicEarningsLossPerShare'], sh: ['WeightedAverageNumberOfSharesOutstandingDiluted', 'WeightedAverageShares'],
+  eps: ['DilutedEarningsLossPerShare', 'BasicEarningsLossPerShare'], sh: ['AdjustedWeightedAverageShares', 'WeightedAverageNumberOfSharesOutstandingDiluted', 'WeightedAverageShares'],
   ocf: ['CashFlowsFromUsedInOperatingActivities'], capex: ['PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities'],
   // גל 4: ‏CCEP, ‏Thomson Reuters, ‏CRH מדפיסים בתזרים "Depreciation" לבד (כמו Depreciation ב־US GAAP); דיבידנד "לבעלי המניות של החברה" — ‏SAP, ‏CRH, ‏Ferrovial
   dep: ['DepreciationAndAmortisationExpense', 'AdjustmentsForDepreciationAndAmortisationExpense', 'DepreciationExpense', 'AdjustmentsForDepreciationExpense'],
@@ -254,11 +256,14 @@ function debtFace(face, cur) {
     // גל 4: גם "(portion measured at fair value: 2015 - $4,844…)" (AIG ‏2015). בשם התגית — בלי סעיף "Excluding …" (Con Edison: ‏ed:LongTermDebtExcludingHeldForSale —
     // "בלי המוחזק למכירה", נפסלה על "held for sale"; ‏2021–2024 בלי החוב לזמן ארוך)
     const r = rows[i], lab = (r.label || '').replace(/\s*\((includ|inclusive|of which|portion|measured)[^)]*\d[^)]*\)/ig, ''), txt = lab + ' ' + r.tag.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\s+Excluding\b.*$/, '');
+    // גל 9 (F40): "Accounts receivable securitization facility" (Targa ‏2014–2016, ‏CollateralizedFinancings) — הלוואה מובטחת בחייבים, כמו
+    // VST בגל 4; שם התגית שם לא הייתה של חוב, ו־"receivable" ב־DEBT_NOT פסל את השורה. "receivable(s)" שלפני "securitization" — לא נכס
+    const labX = lab.replace(/\breceivables?\s+(?=securiti[sz]ation)/ig, ''), txtX = txt.replace(/\breceivables?\s+(?=securiti[sz]ation)/ig, '');
     const cat = r.ns === 'us-gaap' ? DEBT_OF.get(r.tag) || null : null;
     const isTot = r.total || /^total\b/i.test(lab);
-    const labD = DEBT_LAB.test(lab) && !DEBT_NOT.test(lab.replace(/,?\s*(measured |carried )?at fair value/ig, ''));
+    const labD = DEBT_LAB.test(labX) && !DEBT_NOT.test(labX.replace(/,?\s*(measured |carried )?at fair value/ig, ''));
     const debt = (cat || !DEBT_NOTAG.test(r.tag)) && (cat ? !(DEBT_NOT.test(lab) && !DEBT_LAB.test(lab.replace(DEBT_NOT, '')))
-      : DEBT_SOFT.test(r.tag) ? labD : !DEBT_NOT.test(txt) && DEBT_LAB.test(txt))
+      : DEBT_SOFT.test(r.tag) ? labD : !DEBT_NOT.test(txtX) && DEBT_LAB.test(txtX))
       && !(FIN_LEASE.test(lab) && !DEBT_LAB.test(lab.replace(/(financ\w*|capital) leases?( obligations?| liabilit\w*)?/ig, '')));
     if (!debt) { if (isTot) grp++; continue; }
     const v = SECFACE.rowVals(S, r);
@@ -275,6 +280,25 @@ function debtFace(face, cur) {
       }
       if (sub) continue;
     }
+    // גל 9 (F39): סכום־ביניים בלי "Total" של רצף שורות שמעליו, שלא כולן זוהו כחוב (Dominion ‏10-K ‏2017: ‏"Long-term debt" ‏24,878 +
+    // ‏"Junior subordinated notes" ‏2,980 + ‏"Remarketable subordinated notes" ‏2,373 = ‏"Long-Term Debt" ‏30,231 ב־LongTermDebtNoncurrent;
+    // השורה השלישית לא זוהתה כחוב, ולכן הכלל שלמעלה — רק השורות שנספרו — לא תפס, והחוב נספר פעמיים). רצף של לפחות שתי שורות
+    // רצופות מעליה (עד "סך"), לפחות אחת מהן נספרה, ששווה לה בכל עמודה — השורה במקום השורות שנספרו ברצף. שורה ברצף שהיא במפורש
+    // לא חוב (DEBT_NOT — ריפו, ‏F38) — השורה לא נכנסת (הכלל של F38 לסך)
+    if (!isTot && cat && lines.length) {
+      const cs = v.map((y, ci) => ci).filter((ci) => v[ci] != null), acc = v.map(() => 0), run = [];
+      let hit = false, deb = false, bad = false;
+      for (let k = i - 1; k > a0 && !hit; k--) {
+        const rk = rows[k]; if (rk.total || /^total\b/i.test(rk.label || '')) break;
+        const vk = SECFACE.rowVals(S, rk);
+        vk.forEach((y, ci) => { if (y != null && ci < acc.length) acc[ci] += y; });
+        const ln = lines.find((l) => l.tag === rk.tag && l.v.every((y, ci) => y === vk[ci]));
+        run.push(ln || null); deb = deb || !!ln; bad = bad || (!ln && DEBT_NOT.test(rk.label || ''));
+        hit = run.length >= 2 && deb && cs.some((ci) => v[ci]) && cs.every((ci) => Math.abs(acc[ci] - v[ci]) <= Math.max(1e-9, 1e-4 * Math.abs(v[ci])));
+      }
+      if (hit && bad) continue;
+      if (hit) for (const l of run) if (l) lines.splice(lines.indexOf(l), 1);
+    }
     if (isTot) {
       const prev = lines.filter((l) => l.grp === grp), x = c0 >= 0 ? v[c0] : null;
       const sum = prev.reduce((t, l) => t + (c0 >= 0 && l.v[c0] != null ? l.v[c0] : 0), 0);
@@ -283,6 +307,20 @@ function debtFace(face, cur) {
       // ‏"Total borrowed funds" ‏7,435) — במקום כולן, לא רק הקבוצה האחרונה (אחרת הקצרות נספרו פעמיים)
       const all = lines.reduce((t, l) => t + (c0 >= 0 && l.v[c0] != null ? l.v[c0] : 0), 0);
       if (r.ns === 'us-gaap' && x != null && lines.length > prev.length && prev.length && Math.abs(all - x) <= Math.max(1e-9, 1e-3 * Math.abs(x))) { lines.length = 0; lines.push({ tag: r.tag, ns: r.ns, cat, label: lab, v, grp }); grp++; continue; }
+      // גל 8 (F38): "סך" קטן מהשורות שלפניו, ששווה בכל עמודה לרצף השורות שמעליו — גם שורות שאינן חוב (Capital One: ‏"Total other debt"
+      // ‏36,833 = ריפו ‏880 + ‏18,684 + ‏17,269, בלי האיגוח ‏11,624 שמעליהן; ריפו אינו חוב) — סכום־ביניים של שורות שכבר טופלו. עד היום נספרו
+      // גם השורות וגם הסך (84,410 במקום 47,577)
+      if (prev.length && x != null && sum > 0 && x < sum - 0.01 * sum) {
+        const cs = v.map((y, ci) => ci).filter((ci) => v[ci] != null), acc = v.map(() => 0);
+        let run = false, n = 0, deb = false;
+        for (let k = i - 1; k > a0 && !run; k--) {
+          const rk = rows[k]; if (rk.total || /^total\b/i.test(rk.label || '')) break;
+          SECFACE.rowVals(S, rk).forEach((y, ci) => { if (y != null && ci < acc.length) acc[ci] += y; });
+          n++; deb = deb || prev.some((l) => l.tag === rk.tag);
+          run = n >= 2 && deb && cs.some((ci) => v[ci]) && cs.every((ci) => Math.abs(acc[ci] - v[ci]) <= Math.max(1e-9, 1e-4 * Math.abs(v[ci])));
+        }
+        if (run) { grp++; continue; }
+      }
       // "Total short-term debt" קטן מהשורות שלפניו (Vulcan ‏10-Q ‏2026: חלויות ‏400, ‏"Total short-term debt" ‏0) — הוא לא הסך שלהן
       if (!(x != null && sum > 0 && x < sum - 0.01 * sum)) for (const l of prev) lines.splice(lines.indexOf(l), 1);
     }
@@ -407,6 +445,8 @@ function bsfIs(have, cur, ours, q) {
     const S = ours[k]; if ((!S || !S.size) && (q || k !== 'pretax')) continue;
     const f = (v) => (IS_ABS.has(k) ? Math.abs(v) : v);
     const same = (o, est) => [...est.keys()].some((e) => o.has(e)) && [...o].every(([e, v]) => !est.has(e) || near(f(v), est.get(e)));
+    // F44 (גל 11): התאמה צמודה — עיגול (1K) או 0.5%, בלי הרצפה של 0.5M
+    const tight = (o, est) => [...o].every(([e, v]) => !est.has(e) || Math.abs(f(v) - est.get(e)) <= Math.max(1e3, 5e-3 * Math.abs(est.get(e))));
     // שתי שורות זהות (אותו מספר פעמיים בדוח) — אחת
     const uniq = (c) => c.filter((o, i) => !c.slice(0, i).some((p) => p.size === o.size && [...o].every(([e, v]) => p.get(e) === v)));
     // "עוגן": שורה ששווה לסדרה שלנו בכל השנים שהיא מדפיסה ושיש לנו בהן ערך — לפחות שתיים
@@ -435,7 +475,9 @@ function bsfIs(have, cur, ours, q) {
         const fresh = (o) => [...o.keys()].some((e) => !est.has(e));
         const ut = u.filter((o) => t0.has(o.tag)), tr = uniq(Y[i].filter((o) => t0.has(o.tag)));
         if (ut.length === 1) { put(ut[0], i); continue; }
-        if (!tr.length && u.length === 1) { put(u[0], i); continue; }
+        // F44 (גל 11): מעבר לתגית אחרת — עמודה חופפת אחת היא הראיה היחידה, ולכן בהתאמה צמודה (עיגול, לא 0.5M). ב־Tyler
+        // "Other income, net" ‏(88K) נקלט כעוגן מול ריבית של 83K, והשרשור לקח את "הכנסות אחרות" כריבית עד 2015
+        if (!tr.length && u.length === 1 && tight(u[0], est)) { put(u[0], i); continue; }
         if (tr.length === 1 && !u.length && fresh(tr[0])) { put(tr[0], i); continue; }
         if (tr.length || u.length) continue;
       }
@@ -499,9 +541,27 @@ function tagQ(f, ends) {
   }
   return out;
 }
+/* 12 חודשים עד end מתגית אחת (גל 3 של מכפיל באפט — דרך ב): חברה שמתייגת רק בדוח השנתי (Emerson — ההפחתה רק ב־10-K) אין לה
+   רבעונים. שנה שמסתיימת ב־end, ואחרת השנה הקודמת + המצטבר מתחילת השנה − המצטבר של התקופה המקבילה. null — אין */
+function tagTTM(f, end) {
+  if (!f || !f.dur || !f.dur.size || !end) return null;
+  const ds = [...f.dur].map(([kk, h]) => { const [s, e] = kk.split('|'); return { s, e, n: day(e) - day(s), v: h.v }; });
+  const yr = (x) => x.n >= 350 && x.n <= 380, de = day(end);
+  const fy = ds.find((x) => x.e === end && yr(x)); if (fy) return fy.v;
+  for (const ytd of ds.filter((x) => x.e === end && x.n > 60 && x.n < 300)) {
+    const prev = ds.find((x) => yr(x) && Math.abs(day(x.e) - day(ytd.s)) <= 7);
+    if (!prev) continue;
+    const old = ds.find((x) => x.s === prev.s && Math.abs(day(x.e) - (de - 365)) <= 10 && Math.abs(x.n - ytd.n) <= 10);
+    if (old) return prev.v + ytd.v - old.v;
+  }
+  return null;
+}
 // ההוצאה בדוח הרווח · התוספת בתזרים · הגידול בהון · הפחתת נכסים בלתי מוחשיים (שנרכשו) — סדר הנפילה של §13.11 ונוסחת §13.5
+// גל 3 (דרך ב, §6.10): רווחי והפסדי השקעות — ני"ע הוניים בשווי הוגן, ואם אין — השקעות בכלל (רווח חיובי). הלקוח בוחר עמודה אחת לכל
+// 4 הרבעונים, בלי ערבוב
 const BX_TAGS = ['AllocatedShareBasedCompensationExpense', 'ShareBasedCompensation',
-  'AdjustmentsToAdditionalPaidInCapitalSharebasedCompensationRequisiteServicePeriodRecognitionValue', 'AmortizationOfIntangibleAssets'];
+  'AdjustmentsToAdditionalPaidInCapitalSharebasedCompensationRequisiteServicePeriodRecognitionValue', 'AmortizationOfIntangibleAssets',
+  'EquitySecuritiesFvNiGainLoss', 'GainLossOnInvestments'];
 
 /* עלות המכר בכמה שורות בדוח (26/10/2026): חברה שלא מציגה רווח גולמי ומדפיסה כמה שורות "Cost of …" בתגיות שונות — EchoStar
    ("Cost of services" ‏9,445 + "Cost of sales - equipment and other" ‏1,685 ב־OtherCostOfOperatingRevenue), SBA ("Cost of site leasing"
@@ -641,6 +701,9 @@ function tagGap(a, b) {
 /* תגית משלימה שאין לה אף תקופה משותפת עם הסדרה: לכל תקופה שלה — התקופה הקרובה בסדרה באותו אורך (עד שנה וחצי לפני/אחרי), באותו
    סימן (רק במדדים של NB_KEYS). החציון של היחסים רחוק פי NB_FAR ויותר = מדד אחר (רכיב, ביאור) — לא משלימים. בלי שכן להשוואה — כמו היום (משלימים) */
 const NB_FAR = 4;
+// גל 8 (F34): תגיות המניות המדוללות, והתוספת המדוללת (הכוללת קודם) — לחברה בלי אף תגית מדוללת
+const SH_DIL = ['WeightedAverageNumberOfDilutedSharesOutstanding', 'WeightedAverageNumberOfShareOutstandingBasicAndDiluted'];
+const SH_INC = ['WeightedAverageNumberDilutedSharesOutstandingAdjustment', 'IncrementalCommonSharesAttributableToShareBasedPaymentArrangements'];
 // רק מדדים יציבים משנה לשנה. לא רווחים (תנודתיים ומחליפים סימן — Viatris: רבעוני הרווח הנקי 2020–2026 בתגית משלימה, מול Mylan
 // לפני המיזוג), לא דיבידנדים ורכישות (חד־פעמיים — HII ‏2011: ‏$1.43B ל־Northrop עם הפיצול, מודפס) ולא מניות (Viatris — חברת המעטפת)
 const NB_KEYS = new Set(['int', 'cogs', 'rnd', 'dep', 'sbc', 'msec']);
@@ -1215,6 +1278,23 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
   // Texas Pacific Land, DuPont בפיצול הפוך) הותאם פעם שנייה; ורבעון אחרון שכבר הוצג מחדש (Booking: ‏10-Q של מרץ
   // הוגש אחרי הפיצול של אפריל) "הוכיח" שאין קפיצה, וכל הרבעונים הישנים נשארו בלי התאמה. לפני כל חישוב — כך שהרבעון
   // הרביעי (4 × שנה פחות שלושה) והרווח למניה הנגזר מחושבים מאותו בסיס
+  // גל 8 (F34): אין תגית מניות מדוללת בכלל (Gallagher) — הממוצע הבסיסי ועוד התוספת המדוללת מאותה הגשה (בסיסי + תוספת = מדולל,
+  // ASC 260). AJG ‏2020: ‏191.0M בסיסי + ‏4.0M = ‏195.0M, כמו "Diluted" בדוח. רק כשהמכפלה עם הרווח למניה המדולל לא רחוקה יותר
+  // מהרווח מאשר עם הבסיסי (בהפסד התוספת אנטי־מדללת ולא נכנסת). התגית הכוללת של ההתאמה קודמת לחלקים
+  if (!isIfrs && merged.sh && tags.sh === 'WeightedAverageNumberOfSharesOutstandingBasic' && !SH_DIL.some((t) => tax[t])) {
+    const it = SH_INC.find((t) => tax[t]), inc = it && tagFacts(tax[it], 'shares'), bas = tagFacts(tax.WeightedAverageNumberOfSharesOutstandingBasic, 'shares');
+    const at = (h, F) => (h ? (h.all && h.all.has(F) ? h.all.get(F) : h.filed === F ? h.v : null) : null);
+    let n = 0;
+    if (inc) merged.sh = { ...merged.sh, dur: new Map([...merged.sh.dur].map(([kk, h]) => {
+      const b = bas.dur.get(kk), x = at(inc.dur.get(kk), h.filed);
+      if (!b || b.v !== h.v || !(x > 0)) return [kk, h];
+      const e = merged.eps && merged.eps.dur.get(kk), ni = ((merged.nic && merged.nic.dur.get(kk)) || (merged.ni && merged.ni.dur.get(kk)) || {}).v;
+      if (e && Number.isFinite(ni) && Math.abs(e.v * (h.v + x) - ni) > Math.abs(e.v * h.v - ni)) return [kk, h];
+      n++;
+      return [kk, { ...h, v: h.v + x, all: h.all ? new Map([...h.all].map(([F, v]) => { const y = at(inc.dur.get(kk), F); return [F, y > 0 ? v + y : v]; })) : h.all }];
+    })) };
+    if (n) tags.sh += '+' + it;
+  }
   const splitsUsed = splitPlan(merged, splits);
   for (const k of ['sh', ...PER_SHARE]) if (merged[k]) merged[k] = splitAdj(merged[k], splitsUsed, k === 'sh');
   // ממוצע המניות הבסיסי — לרבעון הרביעי כשיש הפסד (q4Shares)
@@ -1272,9 +1352,15 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
   // ha = התקופה הארוכה (kk), comps = [[h, מפתח]] החלקים. חלק "בבסיס הישן" לדוח T = הוגש לפני T, והדוח שלו לא הציג מחדש את השנה
   // הקודמת. ההפרש נחשב רק כשהוא משמעותי: שלושה רבעים מהשינוי בשנה הקודמת מעל 2% מהתוצאה, והשינוי מעל 1% מהתקופה הארוכה
   // (תיקון קטן לאחור — לא; Arthur J. Gallagher: חצי שנה ‏445.7 → ‏448 — הרבעון השני של 2026 ‏$10M נשאר)
-  const subPick = (mk, kk, ha, comps) => {
-    const fsl = mk.fs || [mk], tot = (a, cs) => a - cs.reduce((t, x) => t + x, 0);
-    const old = (T, v) => { const D = restIn(fsl, kk, T); return D * 0.75 > 0.02 * Math.abs(v) && D > 0.01 * Math.abs(ha.v) && comps.some(([h, kc]) => lastOf(h) < T && !restIn(fsl, kc, lastOf(h))); };
+  // גל 10 (F42): כשהארוך וכל החלקים באים מאותה תגית — הצגה מחדש נבדקת רק בתגית הזו. Occidental ‏Q3 2026: סך התזרים התפעולי
+  // (9 חודשים ‏9,224 פחות חצי שנה ‏5,552) לא הוצג מחדש, ורק התגית של "פעילות נמשכת" (מועמדת אחרת) הציגה מחדש את 2025 — ה"בסיס
+  // המעורב" היה שגוי, והרבעון מולא מ־Yahoo. מעבר בין תגיות (Becton ‏Q2 FY26: סך ברבעון הראשון, "נמשכת" בחצי השנה) — כל המועמדות, כמו קודם.
+  // לא בערכים למניה: שם "הצגה מחדש" בתגית אחרת היא פיצול (Visa ‏FY2015 — דיבידנד ‏0.12 בחצי שנה, בתשעה חודשים ובשנה; רבעון ‏0).
+  // החלקים — תמיד כל המועמדות: eBay ‏Q3 2026 — תגית הסך של חצי השנה הקודמת נולדה רק בדוח החדש, וההצגה מחדש שלו נראית רק ב"נמשכת"
+  const tagOf = (fsl, parts) => fsl.find((f) => parts.every(([h, k]) => { const p = f.dur && f.dur.get(k); return p && Math.abs(p.v - h.v) <= 1e-9 * Math.max(1, Math.abs(h.v)); }));
+  const subPick = (mk, kk, ha, comps, k) => {
+    const fsl = mk.fs || [mk], one = fsl.length > 1 && !PER_SHARE.has(k) && tagOf(fsl, [[ha, kk], ...comps]), tot = (a, cs) => a - cs.reduce((t, x) => t + x, 0);
+    const old = (T, v) => { const D = restIn(one ? [one] : fsl, kk, T); return D * 0.75 > 0.02 * Math.abs(v) && D > 0.01 * Math.abs(ha.v) && comps.some(([h, kc]) => lastOf(h) < T && !restIn(fsl, kc, lastOf(h))); };
     const FL = ha.filed, F0 = ha.all && ha.all.size ? [...ha.all.keys()].sort()[0] : FL, a0 = ha.all && ha.all.has(F0) ? ha.all.get(F0) : ha.v;
     const ch = comps.map(([h]) => changedAt(h)).filter(Boolean), tC = ch.reduce((t, f) => (f > t ? f : t), ''), late = ch.some((f) => f > F0);
     const vL = tot(ha.v, comps.map(([h]) => h.v));
@@ -1325,7 +1411,7 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
         if (qLen(gap) && Q[k][e2] == null) {
           // השנה כפי שדווחה מול אותם תשעה חודשים — לא אחרי הצגה מחדש מאוחרת (AppLovin: 2023 אחרי ההצגה מחדש ‏$1.84B
           // פחות תשעה חודשים כפי שדווחו אז ‏$2.33B = רבעון שלילי). הדוח השנתי הראשון שהוגש אחרי החלק הקודם
-          const pk = subPick(merged[k], k2, h2, [[h1, k1]]), v0 = pk && pk.v, v = pk && nonNegQ(k, h2, h1, v0);
+          const pk = subPick(merged[k], k2, h2, [[h1, k1]], k), v0 = pk && pk.v, v = pk && nonNegQ(k, h2, h1, v0);
           if (v == null) { if (!qneg.some((x) => x.m === k && x.p === e2)) qneg.push({ k: 'qmix', m: k, p: e2, ...(pk ? {} : { x: 'rst' }) }); continue; }
           Q[k][e2] = v; qset.add(e2); (derived[k] = derived[k] || []).push(e2);
           if (v === v0 && pk.same) (dq[k] = dq[k] || {})[e2] = { k2, k1, F: pk.F };
@@ -1343,7 +1429,7 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
       if (qs.length === 3) {
         // רבעונים ישירים — אותו כלל של בסיס אחד כמו במצטבר (subPick); רבעון שחושב בעצמו (אין לו תקופה ישירה) — כמו קודם
         const dur = merged[k].dur, ka = s0 + '|' + e, hs = qs.map((q) => { for (const [kk, h] of dur) { const [a, b] = kk.split('|'), L = day(b) - day(a); if (b === q && qLen(L)) return [h, kk]; } return null; });
-        const pk = dur.has(ka) && hs.every((x, i) => x && x[0].v === Q[k][qs[i]]) ? subPick(merged[k], ka, dur.get(ka), hs) : { v: A[k][e] - qs.reduce((t, q) => t + Q[k][q], 0) };
+        const pk = dur.has(ka) && hs.every((x, i) => x && x[0].v === Q[k][qs[i]]) ? subPick(merged[k], ka, dur.get(ka), hs, k) : { v: A[k][e] - qs.reduce((t, q) => t + Q[k][q], 0) };
         if (!pk) { if (!qneg.some((x) => x.m === k && x.p === e)) qneg.push({ k: 'qmix', m: k, p: e, x: 'rst' }); continue; }
         const v = pk.v;
         if (v < 0 && k === 'capex' && !netCapex) { if (!qneg.some((x) => x.m === k && x.p === e)) qneg.push({ k: 'qmix', m: k, p: e }); continue; }
@@ -1662,7 +1748,10 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
         const der = (derived[k] || []).includes(e);
         if (Q[k][e] != null && !der) continue; // רבעון רביעי מדווח — לא נגזר
         const s0 = yearOf.get(e), qs = qEnds.filter((x) => x > s0 && x < e && day(e) - day(x) < 300);
-        const ok = qs.length === 3 && qs.every((x) => Q[k][x] != null) && qs.every((x) => { const pr = prAt(ISQ.printed || new Map(), x); return pr && pr.some((v) => near(Math.abs(Q[k][x]), v)); }) && annNext(k, e, qs);
+        // גל 10 (F29 — Bloom ‏int ‏2020): "הרבעון מודפס" — בדיוק (עד 0.05M או 0.1%), לא בסובלנות של השרשור (0.5M): ריבית של 15–20M
+        // מ־companyfacts כולל צד קשור (‏15.2, ‏20.3) "שווה" ל־14.374 / ‏19.902 המודפסים, והרבעון הרביעי יצא מבסיס מעורב (‏20.022 במקום 21.246)
+        const nearX = (a, b) => Math.abs(a - b) <= Math.max(5e4, 1e-3 * Math.abs(b));
+        const ok = qs.length === 3 && qs.every((x) => Q[k][x] != null) && qs.every((x) => { const pr = prAt(ISQ.printed || new Map(), x); return pr && pr.some((v) => nearX(Math.abs(Q[k][x]), v)); }) && annNext(k, e, qs);
         const old = Q[k][e];
         if (ok) {
           const v = A[k][e] - qs.reduce((t, x) => t + Q[k][x], 0);
@@ -1745,6 +1834,14 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
   if (!isIfrs) {
     const last = qEnds.slice(-12), cols = BX_TAGS.map((t) => tagQ(tagFacts(tax[t], unitOf('sbc')), last));
     for (const e of last) { const r = cols.map((c) => (c[e] != null ? c[e] : null)); if (r.some((x) => x != null)) (bx = bx || {})[e] = r; }
+    // 12 החודשים לכל תגית (דרך ב — כשחסרים רבעונים): המפתח 'ttm'
+    const t = BX_TAGS.map((tg) => tagTTM(tagFacts(tax[tg], unitOf('sbc')), last[last.length - 1]));
+    if (t.some((x) => x != null)) (bx = bx || {}).ttm = t;
+    // גל 4 (כוח רווח נורמלי, §6.10): לכל אחת מ־8 השנים האחרונות, כל תגית לחוד — [סוף, הפחתה מרכישות, ני"ע הוניים, השקעות, ני"ע הוניים
+    // שלא מומשו]. Amazon מתייגת את Rivian ב־2021–2022 רק בתגית האחרונה. כל שנה נפרדת (לא סכום של רבעונים), ולכן הלקוח בוחר תגית לכל שנה
+    const fx = [...BX_TAGS.slice(3), 'EquitySecuritiesFvNiUnrealizedGainLoss'].map((tg) => tagFacts(tax[tg], unitOf('sbc')));
+    const yr = fy.slice(-8).map((e) => [e, ...fx.map((f) => tagTTM(f, e))]);
+    if (yr.some((r) => r.slice(1).some((x) => x != null))) (bx = bx || {}).fy = yr;
   }
   return { fy, q: qEnds, shEst: shEst.filter((e) => Q.sh[e] != null), epsNum, noDil, A: pack(A, fy), Q: pack(Q, qEnds), C: Object.keys(C.A).length || Object.keys(C.Q).length ? C : null, cur: cur || 'USD', ifrs: isIfrs, derived, tags, fixes, qmix, cx0, gpx, gpd, opx, splitsUsed, capFace, bsfN, cfy, bx };
 }
@@ -1884,6 +1981,11 @@ function yQuarterFill(sec, y, grossOnFace, checks) {
     const Q = sec.Q[k] || (sec.Q[k] = sec.q.map(() => null));
     sec.q.forEach((e, i) => {
       if (Q[i] != null) return;
+      // גל 9 (F37): רבעון רביעי שמחקנו בכוונה — הרבעונים 1–3 הוצגו מחדש אחרי הדוח השנתי (qmix ‏rst), או שהוסר (q4drop). Yahoo גוזר
+      // אותו "שנתי פחות 9 חודשים מקוריים" — בסיס מעורב (CrowdStrike ‏FY2026: ‏59.4M במקום 38.7M שבהודעה) — ולא ממלאים ממנו. רק סוף
+      // שנה: ברבעון האחרון של שנה פתוחה (‏rst בתזרים — BDX, ‏SPGI, ‏OXY…) החסימה מרוקנת את ה־12 חודשים (מועמד F42, ‏wave-9.md)
+      const fyEnd = (sec.fy || []).some((f) => Math.abs(day(f) - day(e)) <= 5);
+      if (fyEnd && ((sec.qmix || []).some((x) => x.m === k && x.p === e && x.x === 'rst') || (sec.cfy || []).some((x) => x.k === 'q4drop' && x.m === k && x.p === e))) return;
       const j = y.q.findIndex((x) => Math.abs(day(x) - day(e)) < 10);
       if (j < 0 || y.Q[k][j] == null || yComp(y, k, y.q[j])) return;
       Q[i] = y.Q[k][j]; (qfill[k] = qfill[k] || []).push(e); checks.push({ k: 'qfy', m: k, p: e });
@@ -1911,6 +2013,40 @@ function q4Eps(sec, y) {
    ‎1.24; P&G 2024: ‎1.26 במקום ‎1.27). ההודעה מדפיסה את שניהם: הזוג מאותה עמודה שמכפלתו = הרווח של הרבעון שלנו (הבסיס של הרווח
    למניה, לבעלי המניות או הנקי — Southwest 2022: הרווח לבעלי המניות נגזר משנה שתויגה שגוי, והנקי ‎−$220M = ‎−0.37 × 594M), והמניות
    עד 10% מההערכה (אחרי הפיצולים שאחרי ההודעה). המניות מחליפות את ההערכה, והרווח למניה — כשהוא נגזר. נרשם qsh (src 8k) */
+/* גל 9 (F37, ‏B-011 של בדיקת מכפיל באפט): רבעון רביעי של הרווח הנקי שנמחק בכוונה (qmix ‏rst — הרבעונים 1–3 הוצגו מחדש אחרי הדוח
+   השנתי, ו"שנתי פחות 9 חודשים" מערבב בסיסים) — משורת הרווח בהודעה לעיתונות (secpr.parseNi). השורה מאומתת בעמודה של השנה (= השנתי
+   שלנו בדיוק, באותו קנה מידה — אלפים / מיליונים), והרבעון — לפי מבנה הטבלה: "שלושה חודשים (השנה, אשתקד) · שנה (השנה, אשתקד)" — העמודה
+   הראשונה (4 עמודות, השנה בשלישית), או "רבעון · שנה" (2 עמודות). סכום הרבעונים שלנו + הרבעון רק בדיקת סבירות (עד 10%): בשנת הצגה מחדש
+   הרבעונים שלנו עצמם על בסיסים שונים (CrowdStrike: רבעונים 1–2 הוצגו מחדש ב־10-Q של FY2027, השלישי עוד לא — ‏‎−208.4 + 38.7 מול
+   ‏‎−162.5), והאימות המדויק הוא העמודה השנתית באותה שורה. CrowdStrike ‏FY2026: ‏"Net income (loss) attributable to CrowdStrike"
+   ‏38,691 / ‏(86,286) / ‏(162,502) / ‏(15,241). נרשם qsh (‏m ‏ni, ‏src ‏8k) */
+function q4Ni(sec, P) {
+  const out = [];
+  if (!P || !sec || !sec.Q || !sec.q || !sec.A) return out;
+  for (const k of ['ni', 'nic']) {
+    const Q = sec.Q[k], A = sec.A[k]; if (!Q || !A) continue;
+    sec.q.forEach((e, i) => {
+      if (Q[i] != null || !(sec.qmix || []).some((x) => x.m === 'ni' && x.p === e && x.x === 'rst')) return;
+      const fi = sec.fy.findIndex((f) => Math.abs(day(f) - day(e)) <= 5); if (fi < 0 || A[fi] == null || !A[fi]) return;
+      const s0 = sec.fy[fi - 1] || '0000', qs = sec.q.map((qe, j) => [qe, Q[j]]).filter(([qe]) => qe > s0 && qe < e && day(e) - day(qe) < 300);
+      if (qs.length !== 3 || qs.some(([, v]) => v == null)) return;
+      const r = Object.values(P).find((x) => x && x.ni && Math.abs(day(x.end) - day(e)) <= 5); if (!r) return;
+      const q3 = qs.reduce((t, [, v]) => t + v, 0), cand = new Set();
+      for (const row of r.ni) for (const sc of [1, 1e3, 1e6]) {
+        const n = row.v.length, ja = n === 4 ? 2 : n === 2 ? 1 : -1, x = ja > 0 ? row.v[0] : null;
+        if (x == null || row.v[ja] == null || Math.abs(row.v[ja] * sc - A[fi]) > Math.max(sc, 1e-4 * Math.abs(A[fi]))) continue;
+        if (Math.abs(q3 + x * sc - A[fi]) <= 0.1 * Math.max(Math.abs(A[fi]), Math.abs(q3), Math.abs(x * sc))) cand.add(x * sc);
+      }
+      if (cand.size !== 1) return;
+      const v = [...cand][0];
+      Q[i] = v; out.push({ k: 'qsh', m: k, p: e, f: v, v: null, src: '8k' });
+    });
+  }
+  // הרבעון מוצג עכשיו — בלי הסימון "הרבעונים לא מוצגים" (anFlQmix) לרווח באותו רבעון; ‏niPr — ל־q4Press (הרווח למניה)
+  sec.niPr = [...new Set(out.map((o) => o.p))];
+  if (out.length) sec.qmix = sec.qmix.filter((x) => !((x.m === 'ni' || x.m === 'nic') && out.some((o) => o.p === x.p)));
+  return out;
+}
 function q4Press(sec, P) {
   const out = [];
   if (!P || !sec || !sec.Q || !sec.q) return out;
@@ -1943,7 +2079,9 @@ function q4Press(sec, P) {
       out.push({ k: 'qsh', m: 'sh', p: e, f: m.sh, v: sh, src: '8k' });
     }
     const ours = sec.Q.eps && sec.Q.eps[i];
-    if (der.includes(e) && ours != null && Math.abs(ours - m.eps) >= 0.005) { sec.Q.eps[i] = m.eps; out.push({ k: 'qsh', m: 'eps', p: e, f: m.eps, v: ours, src: '8k' }); }
+    // גל 9 (F37): רבעון שהרווח שלו בא מההודעה (q4Ni) — גם הרווח למניה ממנה (עד היום ריק: הרבעון נמחק, ואין ממה לגזור)
+    const niPr = ours == null && (sec.niPr || []).includes(e) && sec.Q.eps;
+    if (niPr || (der.includes(e) && ours != null && Math.abs(ours - m.eps) >= 0.005)) { sec.Q.eps[i] = m.eps; out.push({ k: 'qsh', m: 'eps', p: e, f: m.eps, v: ours == null ? null : ours, src: '8k' }); }
   });
   return out;
   /* רבעון רביעי מתויג (גל 4): הרווח למניה שתויג רחוק מהרווח של הרבעון — רווח למניה × מניות שונה מכל בסיס של הרווח ביותר
@@ -2281,8 +2419,8 @@ function adrRatio(ours, adrSh) {
 }
 
 /* משרד האוצר האמריקאי — CSV שנתי של עקום התשואות; העמודה "10 Yr". גיבוי כש־FRED לא עונה */
-function parseTreasury(csv) {
-  const lines = String(csv).trim().split(/\r?\n/), hdr = (lines[0] || '').split(',').map((x) => x.replace(/"/g, '').trim()), i = hdr.indexOf('10 Yr');
+function parseTreasury(csv, col = '10 Yr') {
+  const lines = String(csv).trim().split(/\r?\n/), hdr = (lines[0] || '').split(',').map((x) => x.replace(/"/g, '').trim()), i = hdr.indexOf(col);
   if (i < 0) return [];
   return lines.slice(1).map((l) => l.split(',')).filter((r) => /^\d{2}\/\d{2}\/\d{4}$/.test(r[0]) && /^\d/.test(r[i] || ''))
     .map((r) => [r[0].slice(6) + '-' + r[0].slice(0, 2) + '-' + r[0].slice(3, 5), +r[i]]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
@@ -2296,12 +2434,23 @@ async function treasury10y() {
   const last = all[all.length - 1], from = new Date(Date.parse(last[0]) - 5 * 365.25 * 864e5).toISOString().slice(0, 10), r5 = all.filter((r) => r[0] >= from).map((r) => r[1]);
   return { rf: last[1] / 100, rfDate: last[0], rf5: Math.round(r5.reduce((a, b) => a + b, 0) / r5.length * 100) / 1e4, rfSrc: 'US Treasury' };
 }
+async function treasury30y() {
+  const y = new Date().getUTCFullYear();
+  const url = 'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/' + y +
+    '/all?type=daily_treasury_yield_curve&field_tdr_date_value=' + y + '&page&_format=csv';
+  const all = parseTreasury(await getText(url, { headers: { 'User-Agent': UA } }, 8000), '30 Yr');
+  return all.length ? { rf: all[all.length - 1][1] / 100, rfDate: all[all.length - 1][0] } : null;
+}
 async function macro() {
   const hit = cget('macro', 12 * H); if (hit) return hit;
   let fred = null;
   try { fred = parseFred(await getText('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10', { headers: { 'User-Agent': UA } }, 8000)); if (fred) fred.rfSrc = 'FRED DGS10'; } catch (e) { /* גיבוי למטה */ }
   if (!fred) { try { fred = await treasury10y(); } catch (e) { /* בלי ריבית חיה */ } }
-  const v = { ...(fred || { rf: null, rfDate: null, rf5: null }), erp: DMD.erp, erpDate: DMD.erpDate, crpIL: DMD.crpIL, rfIL: DMD.rfIL, rfILDate: DMD.rfILDate,
+  // האג"ח הארוך (30 שנה) — הריבית שבאפט משווה אליה את תשואת הרווח (מכתב 2000; גל 3 של מכפיל באפט). ‏FRED, ובגיבוי — משרד האוצר
+  let l30 = null;
+  try { l30 = parseFred(await getText('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS30', { headers: { 'User-Agent': UA } }, 8000)); } catch (e) { /* גיבוי */ }
+  if (!l30) { try { l30 = await treasury30y(); } catch (e) { /* בלי */ } }
+  const v = { ...(fred || { rf: null, rfDate: null, rf5: null }), rf30: l30 ? l30.rf : null, rf30Date: l30 ? l30.rfDate : null, erp: DMD.erp, erpDate: DMD.erpDate, crpIL: DMD.crpIL, rfIL: DMD.rfIL, rfILDate: DMD.rfILDate,
     taxIL: DMD.taxIL, ratingIL: DMD.ratingIL, dmdAsOf: DMD.asOf, src: { rf: (fred && fred.rfSrc) || null, erp: DMD.src } };
   return fred ? cset('macro', v) : v;
 }
@@ -2411,7 +2560,7 @@ async function fundamentals(sym0) {
     if ((f.m === 'rev' || f.m === 'cogs') && sec.A.gp && sec.A.rev[f.i] != null && sec.A.cogs && sec.A.cogs[f.i] != null && (sec.A.gp[f.i] == null || (sec.gpd || []).includes(sec.fy[f.i])))
       sec.A.gp[f.i] = sec.A.rev[f.i] - sec.A.cogs[f.i];
   }
-  const q4p = useSec ? q4Press(sec, secPr) : [];
+  const q4p = useSec ? q4Ni(sec, secPr).concat(q4Press(sec, secPr)) : [];
   const qsh = useSec ? qShares(sec, y) : [];
   const qeps = useSec ? q4Eps(sec, y) : [];
   const checks = useSec ? validate(sec).concat(crossCheck(sec, y), fcRes.out, ffix, sec.cfy || [], q4p, qsh, qeps) : [];
@@ -2538,7 +2687,7 @@ async function handle(body, res) {
 
 // בקשה ל־SEC עם המזהה (עבודת הרקע של המאזנים — server.js → startBsf → lib/bsfiled.js)
 const secText = (u) => getText(u, { headers: { 'User-Agent': SEC_UA() } }, 15000);
-module.exports = { handle, fundamentals, tagQ, BX_TAGS, holes, q4Press, fxMonthly, adrRatio, FX_FRED, capexNil, debtFace, bsfDebt, bsfCf, bsfIs, secText, secFacts, goneSince, noteFlags, flaggedSyms, warnKinds, CHECK_INFO, FLAG_PRE, q4Eps, finArmOf, yQuarterFill, qShares, macro, yahooMonthly, normalizeSec, mergeTags, fixRuns, faceCheck, secFace, cikMap, secSym, mergeFacts, CIK_PREV, validate, crossCheck, parseYahooTs, parseSummary, parseMonthly, parseNasdaq, parsePeers, parseFred, parseTreasury,
+module.exports = { handle, fundamentals, tagQ, tagTTM, BX_TAGS, holes, q4Press, q4Ni, fxMonthly, adrRatio, FX_FRED, capexNil, debtFace, bsfDebt, bsfCf, bsfIs, secText, secFacts, goneSince, noteFlags, flaggedSyms, warnKinds, CHECK_INFO, FLAG_PRE, q4Eps, finArmOf, yQuarterFill, qShares, macro, yahooMonthly, normalizeSec, mergeTags, fixRuns, faceCheck, secFace, cikMap, secSym, mergeFacts, CIK_PREV, validate, crossCheck, parseYahooTs, parseSummary, parseMonthly, parseNasdaq, parsePeers, parseFred, parseTreasury,
   industryFor, industryData, _cache: cache,
   // התגיות המועמדות לכל שורה — לכלי ההשוואה (fundxcheck: SEC גולמי גם לתקופות שהושלמו מתגית משנית). נשמט ב־f9db4c74 — tools/fund-xcheck.js מצפה לו
   TAGS: { gaap: { ...FLOW, ...INST }, ifrs: IFRS } };
