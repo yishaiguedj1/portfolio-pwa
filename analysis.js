@@ -2310,7 +2310,8 @@ function bufSheet(key) {
     const row = (tt, s, v, strong) => h('div', { class: 'an-row' }, h('div', { class: 'an-rt' }, h('b', {}, tt), s ? h('span', {}, s) : null),
       h('div', { class: 'an-rv', style: strong ? 'font-weight:800' : null }, v));
     const rows = fwd
-      ? [row(T('anNepM', { n: b.f.tr ? 3 : b.f.yrs.length }), b.f.yrs.map((x) => x.y + ' ' + strip(pct(x.m, 1))).join(' · '), pct(b.f.m, 1)),
+      // כל זוג "שנה: אחוז" מבודד בכיוון שמאל־לימין (LRI…PDI) ובלי שבירת שורה בתוכו — בעברית הסדר התבלבל ("2022 · 22.4% 2021")
+      ? [row(T('anNepM', { n: b.f.tr ? 3 : b.f.yrs.length }), b.f.yrs.map((x) => '\u2066' + x.y + ':\u00a0' + strip(pct(x.m, 1)) + '\u2069').join(' · '), pct(b.f.m, 1)),
         b.f.mNow != null ? row(T('anNepNow'), null, pct(b.f.mNow, 1)) : null,
         row(T('anNepRev'), null, fmt(b.f.rev, 'money', co)),
         row(T('anNepTax'), null, pct(b.f.t, 0))].filter(Boolean)
