@@ -361,8 +361,22 @@ function bsfDebt(have, cur) {
   for (const x of Object.values(have || {})) {
     if (!x || !x.bs) continue;
     let dF = null; try { dF = debtFace({ bs: x.bs }, cur); } catch (e) { dF = null; }
-    if (!dF || !dF.lines.length) continue;
+    if (!dF) continue;
     const a = x.bs.rows.find((r) => r.tag === 'Assets') || x.bs.rows.find((r) => r.tag === 'LiabilitiesAndStockholdersEquity');
+    // אין שום שורת חוב במאזן (גל 12 — morning-questions.md §2.5, לפי באפט: "כמעט בלי חוב" הוא נתון, לא "לא ידוע"): 0 — רק במאזן
+    // מסווג (שורת התחייבויות שוטפות עם ערך באותה עמודה) שנקרא שלם. עד היום ריק (VRTX, ‏MRNA, ‏INCY, ‏AXON…: ‏155 תאריכים)
+    if (!dF.lines.length) {
+      const lc = dF.cls && x.bs.rows.find((r) => r.tag === 'LiabilitiesCurrent');
+      if (!lc || !a) continue;
+      const seenE = new Set();
+      x.bs.cols.forEach((c, ci) => {
+        if (!c || !c.end || seenE.has(c.end) || !SECFACE.colOk(c, cur) || !a.v[ci] || lc.v[ci] == null) return;
+        seenE.add(c.end);
+        const end = c.end, ann = !/^10-Q/.test(x.form), b = per.get(end);
+        if (!b || (ann && !b.ann) || (ann === b.ann && x.filed > b.filed)) per.set(end, { v: 0, form: x.form, filed: x.filed, ann, zero: true });
+      });
+      continue;
+    }
     for (const [end, ci] of dF.cols) {
       // עמודה בלי סך נכסים — ביאור, לא מאזן (Welltower); ‏0 = עמודה ריקה (Albemarle ‏10-Q ‏2015: עמודות של 2014 עם אפסים בכל שורה)
       if (!a || !a.v[ci]) continue;
@@ -679,7 +693,32 @@ function tagFacts(node, unitPref) {
     }
   }
   for (const [k, h] of out.dur) h.all = allv.get(k);
+  if (/^[A-Z]{3}$/.test(unit)) qTypo(out);
   return out;
+}
+/* F46 (גל 12): רבעון שהגשה מאוחרת הדפיסה בטעות. ב־10-K של 2020 ‏Akamai הדפיסה בטבלה הרבעונית 688,724 להכנסות של רבעון 1 של 2018,
+   ובשלוש ההגשות שלפניו (ה־10-Q המקורי, ה־10-K של 2019, ה־10-Q של 2019) — ‏668,724; וכלל "ההגשה האחרונה גוברת" הכניס את
+   הטעות למסך. בדיקה: שנה שארבעת הרבעונים שלה מתויגים, והסכום שלהם (בערכים שנבחרו) רחוק מהשנה — ובדיוק רבעון אחד שערך
+   אחר שלו מהגשה קודמת סוגר את הפער — הערך הזה. רק בסכומי כסף (לא רווח למניה ולא מניות, שלא מסתכמים לשנה). הצגה מחדש
+   אמיתית משנה גם את השנה, ולכן הסכום שלה נשאר שלם ולא נוגעים בה */
+function qTypo(out) {
+  const qs = new Map(), next = (e) => new Date(Date.parse(e + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
+  for (const [k, h] of out.dur) { const [s, e] = k.split('|'), d = day(e) - day(s); if (d >= 80 && d <= 100) { if (!qs.has(s)) qs.set(s, []); qs.get(s).push([e, h]); } }
+  for (const [k, Y] of out.dur) {
+    const [S, E] = k.split('|'); if (day(E) - day(S) < 350 || !Y.v) continue;
+    const ch = []; let s = S;
+    for (let i = 0; i < 4; i++) { const c = (qs.get(s) || []).filter(([e]) => (i < 3 ? e < E : e === E)); if (c.length !== 1) break; ch.push(c[0][1]); s = next(c[0][0]); }
+    if (ch.length !== 4) continue;
+    const sum = ch.reduce((a, h) => a + h.v, 0), tol = Math.abs(Y.v) * 3e-4;
+    if (Math.abs(sum - Y.v) <= Math.abs(Y.v) * 3e-3) continue;
+    const fx = [];
+    // רק כשהרבעון החשוד הוגש לא אחרי השנה: רבעון שהוצג מחדש ב־10-Q **אחרי** ה־10-K האחרון של השנה (Honeywell ‏2025 — פעילות
+    // מופסקת) הוא ההצגה החדשה, והשנה עוד לא הוצגה מחדש
+    for (const h of ch) if (h.filed <= Y.filed) for (const [f, v] of h.all || []) if (v !== h.v && f < h.filed && Math.abs(sum - h.v + v - Y.v) <= tol && !fx.some((x) => x[0] === h && x[1] === v)) fx.push([h, v, f]);
+    if (fx.length !== 1) continue;
+    const [h, v] = fx[0]; let f0 = null; for (const [f, v2] of h.all) if (v2 === v && (!f0 || f > f0)) f0 = f;
+    h.v = v; h.filed = f0; h.typo = 1;
+  }
 }
 
 /* איחוד תגיות של אותו מדד: תגית ראשית, והשאר (לפי סדר העדיפות) משלימות תקופות חסרות.
@@ -1635,7 +1674,8 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
     if (D.debt && D.stb && D.stb[e]) D.debt[e] = (D.debt[e] || 0) + D.stb[e];
     if (debtLine && debtLine.has(e)) { if (!D.debt) D.debt = {}; D.debt[e] = debtLine.get(e); }
     // המאזן המודפס של ההגשה (bsfDebt) — אותו יום או עד 3 ימים (שנה של 52/53 שבועות: סוף העמודה מול סוף התקופה)
-    if (bsfM && bsfM.size) { const p = bsfAt(bsfM, e); if (p && p.v != null) { if (!D.debt) D.debt = {}; D.debt[e] = p.v; bsfN++; } }
+    // 0 (מאזן בלי שורת חוב) — רק כשאין לנו ערך אחר: חוב שמופיע בביאור בלבד נשאר כמו היום
+    if (bsfM && bsfM.size) { const p = bsfAt(bsfM, e); if (p && p.v != null && !(p.zero && D.debt && D.debt[e] != null)) { if (!D.debt) D.debt = {}; D.debt[e] = p.v; bsfN++; } }
   }
   // פחת והשקעות הוניות של השנה — מדף התזרים המודפס (bsfCf, גל 3 F13). רק השנתי; הרבעונים נשארים מהסדרה (הרבעון הרביעי — מחושב)
   const cfy = [];

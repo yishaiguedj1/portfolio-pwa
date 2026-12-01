@@ -136,7 +136,7 @@ function summarize(res, gold, now, ms) {
    האחרונה). 12 חודשים מול r.A, ‏3 חודשים מול r.Q, ומאזן — מול שניהם. שתי שורות באותה תגית באותו דף — לא מכריע (דילוג).
    → {n, ok, miss, bad: [{sym, m, p, kind, form, filed, want, got}]} */
 const F9_ST = { is: ['rev', 'cogs', 'gp', 'op', 'ni', 'pretax', 'tax', 'rnd', 'int'], cf: ['dep', 'capex'], bs: ['tl', 'cl', 'eq', 're'] };
-function filingsAudit(sym, r, have) {
+function filingsAudit(sym, r, have, cf) {
   const out = { n: 0, ok: 0, miss: 0, rst: 0, bad: [] };
   if (!r || !r.ok || !r.tags || !have) return out;
   const day = (e) => Date.parse(e) / 864e5;
@@ -146,6 +146,9 @@ function filingsAudit(sym, r, have) {
   // גל 12: כל הערכים שהודפסו לאותה תקופה בכל ההגשות. הערך שלנו = מה שהגשה מוקדמת הדפיסה (Parker ‏Q 2019-12 ו־2020-03: הרווח לפני
   // מס במקור, וה־10-Q של שנה אחרי מציג אותו מחדש) — הצגה לגיטימית (docs/fund-deep-audit.md §9: "הצגה מחדש מול ביאור"), נספר rst
   const allV = new Map();
+  // ...ורבעון בשנה שהוצגה מחדש **אחרי** ה־10-Q (AMT ‏2023 — פעילות מופסקת ב־10-K ‏2025; ‏PH ‏FY2020 — מעבר מ־LIFO ל־FIFO ב־10-K ‏2021):
+  // הרבעונים המוצגים מחדש מודפסים בטבלה של ה־10-K, שלא נקראת כאן, והמוצר מציג אותם (ההצגה האחרונה). לא נבדק מול ה־10-Q — rst
+  const annP = new Map();   // "k|סוף שנה" → [{v, filed}]
   // ההגשה האחרונה שמדפיסה כל תקופה בדף, בשורה כלשהי: הצגה מחדש בלי השורה של המדד (Parker ‏2017 — הרווח הגולמי אחרי ASU 2017-07,
   // בדוח שלא מדפיס "Gross profit") — הערך שלנו מההצגה החדשה, וההגשה הישנה שמדפיסה את השורה כבר לא האמת. לא נבדק
   const lastF = new Map();
@@ -166,11 +169,35 @@ function filingsAudit(sym, r, have) {
         const kind = st === 'bs' ? 'I' : c.months === 12 ? 'A' : c.months === 3 ? 'Q' : null; if (!kind) return;
         const key = k + '|' + kind + '|' + c.end;
         if (!allV.has(key)) allV.set(key, []); allV.get(key).push(v);
+        if (kind === 'A') { if (!annP.has(k + '|' + c.end)) annP.set(k + '|' + c.end, []); annP.get(k + '|' + c.end).push({ v, filed: x.filed }); }
         // fs ממוין מהחדשה — הראשונה היא האחרונה; ורק כשהיא גם האחרונה שמדפיסה את התקופה בדף הזה
         if (!best.has(key)) best.set(key, lastF.get(st + '|' + (st === 'bs' ? 'I' : c.months) + '|' + c.end) === x.filed ? { v, form: x.form, filed: x.filed } : null);
       });
     }
   }
+  const restatedAfter = (k, qend, filed) => {
+    for (const [kk, ps] of annP) {
+      const [k2, ae] = kk.split('|'); if (k2 !== k) continue;
+      const d = day(ae) - day(qend); if (d < 0 || d > 372) continue;
+      const ps2 = ps.slice().sort((a, z) => (a.filed < z.filed ? -1 : 1)), v0 = ps2[0].v;
+      if (ps2.some((p) => p.filed > filed && Math.abs(p.v - v0) > Math.max(1e3, 5e-3 * Math.abs(v0)))) return true;
+    }
+    return false;
+  };
+  // ...ותיקון שהחברה הגישה ב־XBRL בהגשות מאוחרות — לפחות **שתיים** (AKAM: ההון והעודפים של רבעוני 2022 תוקנו בביאור של ה־10-K של
+  // 2023, ושוב בהשוואה של ה־10-Q של 2023; המאזן המודפס של ה־10-K מראה רק סופי שנה). הגשה מאוחרת **אחת** אינה ראיה: ב־10-K של 2020
+  // ‏Akamai הדפיסה בטעות 688,724 לרבעון 1 של 2018 (F46) — ערך כזה נשאר חריגה. ‏cf = ה־companyfacts של החברה (לא חובה)
+  const xbrlLater = (k, kind, end, filed, near) => {
+    const node = cf && cf.facts && (cf.facts['us-gaap'] || {})[r.tags[k]]; if (!node || !node.units) return false;
+    const fl = new Set();
+    for (const xs of Object.values(node.units)) for (const x of xs || []) {
+      if (!x || x.end !== end || !(x.filed > filed) || x.val == null || !near(x.val)) continue;
+      const m = x.start ? Math.round((day(x.end) - day(x.start)) / 30.4) : null;
+      if (kind === 'I' ? m != null : kind === 'Q' ? m !== 3 : m !== 12) continue;
+      fl.add(x.accn || x.filed);
+    }
+    return fl.size >= 2;
+  };
   for (const [key, b] of best) {
     if (!b) continue;
     const [k, kind, end] = key.split('|');
@@ -183,6 +210,8 @@ function filingsAudit(sym, r, have) {
       const near = (w) => Math.abs(Math.abs(got) - Math.abs(w)) <= Math.max(1e3, 5e-3 * Math.abs(w));
       if (near(b.v)) { out.ok++; continue; }
       if ((allV.get(key) || []).some(near)) { out.rst++; continue; }
+      if (K === 'Q' && kind === 'Q' && restatedAfter(k, end, b.filed)) { out.rst++; continue; }
+      if (xbrlLater(k, kind, end, b.filed, near)) { out.rst++; continue; }
       out.bad.push({ sym, m: k, p: ends[i], kind: K, form: b.form, filed: b.filed, want: b.v, got });
     }
   }

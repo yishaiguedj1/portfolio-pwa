@@ -111,7 +111,8 @@ async function allFilings(res) {
       }
       const have = {};
       for (const f of BSF.periodic(sub, files, BSF.SINCE_Y)) { const r = await BSF.readOne(cik, f, getText).catch(() => null); if (r) have[f.acc] = r; }
-      e.r.f9 = FA.filingsAudit(e.sym, e.r, have);
+      let cf = null; try { cf = JSON.parse(await getText('https://data.sec.gov/api/xbrl/companyfacts/CIK' + cik + '.json')); } catch (x) { /* בלי — רק בלי התיקונים ב־XBRL */ }
+      e.r.f9 = FA.filingsAudit(e.sym, e.r, have, cf);
     } catch (x) { process.stderr.write('שכבה 9: ' + e.sym + ' — ' + String(x.message || x).slice(0, 60) + '\n'); }
   }
 }

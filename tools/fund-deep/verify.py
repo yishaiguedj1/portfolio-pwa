@@ -708,6 +708,10 @@ class Co:
             if hit:
                 rec['verdict'], rec['why'] = hit
                 return self.add(**rec)
+            if rec.get('fill'):
+                # גל 12: השרתון השלים את המדד מ־Yahoo (fill) ואין לו שורה בדוח — ג/ד (חברה משולבת: ADM, ‏AES ‏op ‏2022–2025; ‏wave-11.md §4)
+                rec['verdict'], rec['why'] = 'YFILL', 'השלמה שנתית מ־Yahoo (השרתון: fill) — אין שורה כזו בדוח'
+                return self.add(**rec)
             rec['verdict'] = 'EXTRA'
             return self.add(**rec)
         rec['verdict'] = 'DIFF'

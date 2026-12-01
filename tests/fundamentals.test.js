@@ -64,6 +64,19 @@ ok(!d.fy.includes('2020-12-31') || A('rev', '2020-12-31') === 200, 'טופס 8-K
     ['NetIncomeLoss', 'USD', [[...Y(2024), 400, '10-K', '2025-02-01'], qd('2024-01-01', '2024-03-31', 100, '2024-05-01'), qd('2024-04-01', '2024-06-30', 100, '2024-08-01'), qd('2024-07-01', '2024-09-30', 100, '2024-11-01')]],
     ['WeightedAverageNumberOfDilutedSharesOutstanding', 'shares', [[...Y(2024), 102.5, '10-K', '2025-02-01'], qd('2024-01-01', '2024-03-31', 110, '2024-05-01'), qd('2024-04-01', '2024-06-30', 105, '2024-08-01'), qd('2024-07-01', '2024-09-30', 100, '2024-11-01')]],
   ]);
+  {
+    // F46 (גל 12): רבעון שהגשה מאוחרת הדפיסה בטעות (Akamai 2018: ‏688,724 ב־10-K של 2020 במקום 668,724) — הסכום לשנה מכריע
+    const q4 = (v1, f) => [qd('2018-01-01', '2018-03-31', v1, f), qd('2018-04-01', '2018-06-30', 100, f), qd('2018-07-01', '2018-09-30', 100, f), qd('2018-10-01', '2018-12-31', 100, f)];
+    const TY = (late) => facts([['Revenues', 'USD', [[...Y(2018), 400, '10-K', '2019-02-01'], [...Y(2018), 400, '10-K', '2020-02-01'], qd('2018-01-01', '2018-03-31', 100, '2018-05-01'),
+      ...q4(100, '2019-02-01').map((r) => [r[0], r[1], r[2], '10-K', r[4]]), ...q4(late, '2020-02-01').map((r) => [r[0], r[1], r[2], '10-K', r[4]])]]]);
+    const t1 = F.normalizeSec(TY(120), []), t2 = F.normalizeSec(TY(100), []), i1 = t1.q.indexOf('2018-03-31');
+    ok(i1 >= 0 && t1.Q.rev[i1] === 100, 'F46: רבעון שהודפס בטעות בהגשה מאוחרת (120; הסכום 420 מול שנה של 400) — הערך מההגשות הקודמות (100)');
+    ok(t2.Q.rev[t2.q.indexOf('2018-03-31')] === 100, 'F46: בלי טעות — בלי שינוי');
+    const RS = facts([['Revenues', 'USD', [[...Y(2018), 400, '10-K', '2019-02-01'], [...Y(2018), 420, '10-K', '2020-02-01'], ...q4(100, '2019-02-01').map((r) => [r[0], r[1], r[2], '10-K', r[4]]),
+      ...q4(120, '2020-02-01').map((r, i) => [r[0], r[1], i ? 100 : 120, '10-K', r[4]])]]]);
+    const t3 = F.normalizeSec(RS, []);
+    ok(t3.Q.rev[t3.q.indexOf('2018-03-31')] === 120, 'F46: הצגה מחדש אמיתית (גם השנה הוצגה מחדש ל־420) — נשארת');
+  }
   const db = F.normalizeSec(BUY, []), iq = db.q.indexOf('2024-12-31');
   ok(iq >= 0 && Math.abs(db.Q.sh[iq] - 95) < 1e-9, 'מניות ברבעון הרביעי ≈ 4 × ממוצע השנה פחות שלושת הרבעונים (קונה מניות חוזרות: 95, לא 102.5)');
   ok(db.Q.eps[iq] === 1.05 && db.derived.eps.includes('2024-12-31'), 'רווח למניה ברבעון הרביעי = 100 ÷ 95 (לא ÷ 102.5), מסומן כנגזר');
@@ -1321,6 +1334,14 @@ ok(vr.some((c) => c.k === 'rst' && c.m === 'rev' && c.p === '2023-12-31') && !vr
     // "Notes Payable to Eversource Parent" במאזן המאוחד (ES ‏10-Q ‏2018) — לא חוב של הקבוצה
     const par = F.bsfDebt({ q: { form: '10-Q', filed: '2018-05-03', bs: sheet(['2018-03-31', '2017-12-31'], [['NotesPayable', 'Notes Payable', [1049, 1088]], ['NotesPayableRelatedPartiesClassifiedCurrent', 'Notes Payable to Eversource Parent', [276, 116]], ['LongTermDebtNoncurrent', 'Long-Term Debt', [12016, 11776]]]) } }, 'USD');
     ok(par.get('2018-03-31').v === 13065e6, '(24) "Notes payable to … Parent" — לא נספר');
+    // גל 12 (morning-questions §2.5, לפי באפט): מאזן מסווג בלי שום שורת חוב — 0; לא מסווג — ריק כמו קודם
+    const z = F.bsfDebt({ k: { form: '10-K', filed: '2024-02-20', bs: sheet(['2023-12-31', '2022-12-31'], [['AccountsPayableCurrent', 'Accounts payable', [50, 40]], ['LiabilitiesCurrent', 'Total current liabilities', [80, 70]], ['OperatingLeaseLiabilityNoncurrent', 'Operating lease liabilities', [30, 30]]]) } }, 'USD');
+    ok(z.get('2023-12-31') && z.get('2023-12-31').v === 0 && z.get('2023-12-31').zero && z.get('2022-12-31').v === 0, '(24) מאזן מסווג בלי שורת חוב — 0 (zero)');
+    const z2 = F.bsfDebt({ k: { form: '10-K', filed: '2024-02-20', bs: sheet(['2023-12-31'], [['AccountsPayableCurrent', 'Accounts payable', [50]], ['Liabilities', 'Total liabilities', [80]]]) } }, 'USD');
+    ok(!z2.has('2023-12-31'), '(24) מאזן לא מסווג בלי שורת חוב — ריק (לא 0)');
+    const z3 = F.bsfDebt({ q: { form: '10-Q', filed: '2024-05-01', bs: sheet(['2024-03-31'], [['LiabilitiesCurrent', 'Total current liabilities', [80]], ['LongTermDebtNoncurrent', 'Long-term debt', [500]]]) },
+      k: { form: '10-K', filed: '2024-02-20', bs: sheet(['2023-12-31'], [['LiabilitiesCurrent', 'Total current liabilities', [80]]]) } }, 'USD');
+    ok(z3.get('2024-03-31').v === 500e6 && z3.get('2023-12-31').v === 0, '(24) 0 רק בתאריך שבו המאזן בלי חוב');
     // גל 2, ‏F12 — ארבעה שורשים מהלפני/אחרי על כל היקום:
     const bd = (rows, cols) => F.bsfDebt({ k: { form: '10-K', filed: '2024-02-20', bs: sheet(cols || ['2023-12-31', '2022-12-31'], rows) } }, 'USD').get((cols || ['2023-12-31'])[0]);
     // Prologis: אותה שורה פעמיים (שני רושמים) — פעם אחת
