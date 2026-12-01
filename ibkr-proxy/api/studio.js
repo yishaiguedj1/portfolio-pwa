@@ -79,7 +79,7 @@ const AAD = (uid) => 'studio|' + uid + '|r';
 const WORKER_OPS = new Set(['claim', 'token', 'report', 'qa', 'r2get', 'r2wup', 'r2wparts', 'r2wdone', 'r2del', 'learnPut', 'learnMedia', 'learnMediaDone', 'srcFile', 'smPut', 'vtHand']);   // 22/10/2026: srcFile — הורדה מקישור
 const RELAY_OPS = new Set(['rlPut', 'rlFix', 'rlWait', 'rlEnd', 'rlNext', 'rlMark']);   // 24/10/2026: rlPut…rlEnd = העובד (kh), rlNext/rlMark = ה־Routine (rkh)
 // 24/10/2026: תרגום בטלפון — Studio לאנדרואיד (נייטיב, בלי Origin ובלי התחברות) עם מפתח לעבודה אחת (pkh — רק ה־hash)
-const PHONE_OPS = new Set(['phUp', 'phParts', 'phDone', 'phFile', 'phStart', 'phJob', 'phGet', 'phBurn', 'phProg', 'phAlive', 'phClaim', 'phVp']);   // phVp — 29/10/2026: הסרטון לענן (spec.vc)   // phClaim — 25/10/2026, שלב 3: הטלפון לוקח את העבודה ומריץ אותה
+const PHONE_OPS = new Set(['phUp', 'phParts', 'phDone', 'phFile', 'phStart', 'phJob', 'phGet', 'phBurn', 'phProg', 'phAlive', 'phClaim', 'phVp', 'phGr']);   // phVp — 29/10/2026: הסרטון לענן (spec.vc)   // phClaim — 25/10/2026, שלב 3: הטלפון לוקח את העבודה ומריץ אותה
 const PH_KEY_TTL = 7 * 24 * 3600e3;   // הצריבה יכולה לקרות ימים אחרי שהתרגום מוכן
 const SERVER_OPS = new Set(['poll', 'beat', 'devLog', 'devMet', 'pq', 'ytCk', 'ptNext', 'ptMark', 'pulse']);   // pulse — התראת השלב בווילון כל דקה (27/10/2026)   // ptNext/ptMark — העונה לעבודות שהטלפון מריץ (25/10/2026)   // ytCk — עוגיות החשבון הייעודי (25/10/2026)   // pq — בדיקות קישור (22/10/2026)   // devLog/devMet — האיסוף המלא (lib/devlog.js)
 /* מצב API: תקציב חודשי לכל משתמש (מפתח ה־API של המערכת). מעבר לזה — התקרה ב־Console של Anthropic */
@@ -2235,7 +2235,8 @@ async function doResume(deps, uid, job, now, body, auto, adm) {
    עבודה מקישור (create עם start:true), ומהבדיקה המתוזמנת (startAll — גם כשהטלפון סגור). סירוב נרשם במסמך העבודה
    (sw = הקוד, swt = מתי): מכשיר אחר רואה למה העבודה מחכה, והבדיקה המתוזמנת מנסה שוב רק סירוב חולף (S.START_RETRY).
    g = { adm, modeLocked, engLocked } — מהבקשה; בבדיקה המתוזמנת אין משתמש (adm שקר, והמצב / המנוע כבר נבדקו ביצירה) */
-const filesReady = (job) => job.kind === 'dx' || (S.isVj(job) ? !!S.normVjp(job.fvj) : S.isVv(job) || S.isVp(job) ? !!(job.fvi && job.fvi.id) : !(job.kind === 'ai' ? !job.fq : job.spec && job.spec.src === 'subs' ? !job.fsu : job.spec && job.spec.src === 'url' ? !SR.isFolder(job.folder) : job.spec && job.spec.ph === 1 ? (job.spec.pw === 1 ? !(job.fpw && job.fph) : !job.fa) || !SR.isFolder(job.folder) : !job.fa && !job.fv || job.kind === 'rr' && !(job.fv && job.fc)));   // 1.2ג: "אמת שוב" — רק ה־vi.json של ההורה
+// 1/12/2026: gr (עובר דרך הטלפון) — רק אחרי שהקול עלה מהטלפון
+const filesReady = (job) => job.kind === 'dx' || (S.isVj(job) ? !!S.normVjp(job.fvj) : S.isVv(job) || S.isVp(job) ? !!(job.fvi && job.fvi.id) : !(job.kind === 'ai' ? !job.fq : job.spec && job.spec.src === 'subs' ? !job.fsu : job.spec && job.spec.src === 'url' ? !SR.isFolder(job.folder) || (job.spec.gr === 1 && !job.fa && !job.fv) : job.spec && job.spec.ph === 1 ? (job.spec.pw === 1 ? !(job.fpw && job.fph) : !job.fa) || !SR.isFolder(job.folder) : !job.fa && !job.fv || job.kind === 'rr' && !(job.fv && job.fc)));   // 1.2ג: "אמת שוב" — רק ה־vi.json של ההורה
 const jobView = (j, now) => Object.assign(S.publicJob(j, now), updWaiting(j, now) ? { uw: 1 } : {});
 async function startJob(deps, uid, job, body, now, g) {
   const r = await startJob0(deps, uid, job, body, now, g);
@@ -2585,14 +2586,27 @@ async function phoneOp(req, res, body, deps) {
       if (!job) return res.status(404).json({ ok: false, error: 'gone' });
       return res.status(200).json({ ok: true, now, alive: true });
     }
-    if (!job || !(job.spec && (job.spec.ph === 1 || job.spec.nu === 1)) || job.kind !== 'tr' || !S.keyMatches(job, key, 'pkh') || now > (job.pkx || 0)) return res.status(403).json({ ok: false, error: 'bad_key' });
+    // 1/12/2026: מפתח של עבודה מקישור ניתן רק כשמותר להעביר אותה דרך הטלפון (phKey ← S.grOk) — הבקשה הראשונה (phGr) מסמנת
+    const lnk = !!(job && job.spec && job.spec.src === 'url');
+    if (!job || !(job.spec && (job.spec.ph === 1 || job.spec.nu === 1 || lnk)) || job.kind !== 'tr' || !S.keyMatches(job, key, 'pkh') || now > (job.pkx || 0)) return res.status(403).json({ ok: false, error: 'bad_key' });
     const e = S.effState(job, now), op = body.op;
+    if (lnk && op === 'phGr') {
+      // מסמנים gr (פעם אחת): מכאן העובד לא מוריד מהקישור — מחכה לקול ולסרטון מהטלפון (ו"המשך" מהטלפון, phStart)
+      if (job.spec.gr === 1) return res.status(200).json({ ok: true, now });
+      if (!S.grOk(job, e.state)) return res.status(409).json({ ok: false, error: 'state' });
+      await patchJob(deps, id, { spec: Object.assign({}, job.spec, { gr: 1, vc: 1 }), updated: now });
+      return res.status(200).json({ ok: true, now });
+    }
+    if (lnk && job.spec.gr !== 1) return res.status(409).json({ ok: false, error: 'not_gr' });
     // 1/11/2026: עבודה רגילה שהאפליקציה רק מעלה לה (spec.nu) — הקול, ההתחלה והסרטון. בלי צריבה, מילים או שלבים בטלפון
-    const nu = job.spec.nu === 1;
+    // 1/12/2026: gr — כמו nu (הקול, ההתחלה והסרטון ברקע), רק שהטלפון מושך מהאתר במקום מהגלריה
+    const gr = lnk && job.spec.gr === 1, nu = job.spec.nu === 1 || gr;
     if (nu && ['phBurn', 'phProg', 'phClaim'].includes(op)) return res.status(409).json({ ok: false, error: 'not_ph' });
     if (op === 'phJob') {
       return res.status(200).json({ ok: true, now, job: { id, state: e.state, err: e.err, prog: job.prog || null, pb: job.spec.pb || '',
-        out: (Array.isArray(job.fo) ? job.fo : []).map((o) => ({ id: o.id, k: o.k, size: o.size })), a: !!job.fa, m: !!job.fph, w: !!job.fpw, pbn: S.normPbn(job.pbn, job.pbn && job.pbn.at) } });
+        out: (Array.isArray(job.fo) ? job.fo : []).map((o) => ({ id: o.id, k: o.k, size: o.size })), a: !!job.fa, m: !!job.fph, w: !!job.fpw, pbn: S.normPbn(job.pbn, job.pbn && job.pbn.at),
+        // 1/12/2026 (gr): מה למשוך — הקישור והבחירה מהעבודה עצמה (לא מה־intent); v = הסרטון כבר נרשם (לא מעבירים שוב)
+        ...(gr ? { u: job.spec.url, pk: job.spec.pick || {}, nm: job.spec.name || '', v: !!(job.fv && job.fv.id), dur: job.spec.dur || 0 } : {}) } });
     }
     if (op === 'phGet') {
       const fid = String(body.id || '');
@@ -2629,7 +2643,7 @@ async function phoneOp(req, res, body, deps) {
         return res.status(200).json({ ok: true, now });
       }
       // 20/11/2026 (yd): הסרטון ירד בטלפון — הגודל האמיתי נקבע בהעלאה הראשונה שלו (כל עוד לא נרשם סרטון), בגבולות של כל העלאה
-      if (op === 'phUp' && job.spec.yd === 1 && !(job.fv && job.fv.id) && Number(body.size) !== job.spec.size) {
+      if (op === 'phUp' && (job.spec.yd === 1 || gr) && !(job.fv && job.fv.id) && Number(body.size) !== job.spec.size) {   // 1/12/2026: gr — גם הגודל לא ידוע מראש
         const sz = Math.floor(Number(body.size));
         if (!(sz > 0 && sz <= S.MAX_SIZE && sz === Number(body.size))) return res.status(400).json({ ok: false, error: 'too_big' });
         job.spec = Object.assign({}, job.spec, { size: sz });
@@ -2682,10 +2696,25 @@ async function phoneOp(req, res, body, deps) {
       return res.status(200).json({ ok: true, now });
     }
     // phStart: פעם אחת, אחרי שהקול נרשם — אותן בדיקות של התחלה מהדף (תחזוקה ודגלים, מתג החירום והחוקים, תקלה רחבה)
+    if (op !== 'phStart') return res.status(400).json({ ok: false, error: 'bad_op' });
+    // 1/12/2026 (gr): השם והאורך מהאתר (העבודה נוצרה בלי בדיקה — השם מהכתובת), פעם אחת לפני הבדיקות
+    if (gr && e.state === 'new' && !(job.spec.dur > 0)) {
+      const nm = String(body.nm || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+      const dur = Math.round(Number(body.dur) || 0);
+      if (nm || dur > 0) {
+        job.spec = Object.assign({}, job.spec, nm ? { name: nm } : {}, dur > 0 ? { dur: Math.max(1, Math.min(24 * 3600, dur)) } : {});
+        await patchJob(deps, id, { spec: job.spec });
+      }
+    }
+    // 1/12/2026 (gr): נכשלה כי האתר חסם את השרת — הקול כבר עלה מהטלפון: "המשך" (כל הבדיקות של המשך מהדף)
+    if (gr && e.state === 'failed') {
+      const r = await doResume(deps, job.uid, job, now, { ov: body.ov === true, mo: body.mo === true }, false, false);
+      return res.status(r.status).json(Object.assign({ now }, r.json, r.json && r.json.ok ? { state: 'queued' } : {}));
+    }
     if (e.state !== 'new') return res.status(200).json({ ok: true, state: e.state, now });   // כבר התחילה — לא שוב
     if (nu ? !job.fa && !job.fv : job.spec && job.spec.pw === 1 ? !(job.fpw && job.fph) : !job.fa) return res.status(409).json({ ok: false, error: 'no_files' });   // nu: קול שאי אפשר להעתיק — מתחילים מהסרטון   // שלב 2: המילים והמדידות לפני ההתחלה
     // 20/11/2026 (yd): האורך של מה שירד בטלפון — פעם אחת, לפני הבדיקות (התקציב והחוקים לפי האורך האמיתי)
-    if (job.spec.yd === 1 && !(job.spec.dur > 0) && Number(body.dur) > 0) {
+    if (job.spec.yd === 1 && !gr && !(job.spec.dur > 0) && Number(body.dur) > 0) {
       job.spec = Object.assign({}, job.spec, { dur: Math.max(1, Math.min(24 * 3600, Math.round(Number(body.dur)))) });
       await patchJob(deps, id, { spec: job.spec });
     }
@@ -4458,7 +4487,8 @@ async function handler(req, res, deps = {}) {
     if (op === 'phKey') {
       // 24/10/2026: תרגום בטלפון — מפתח לעבודה אחת בשביל Studio לאנדרואיד (הקול, המדידות, ההתחלה, ההורדה והצריבה בלי
       // הדפדפן). לבדיקה — ה־hash; לשליפה חוזרת — מוצפן בכספת (pke, ‏AAD לפי העבודה), אף פעם לא גלוי במסמך
-      if (job.kind !== 'tr' || !(job.spec && (job.spec.ph === 1 || job.spec.nu === 1)) || !SR.isFolder(job.folder) || !['new', 'queued', 'running', 'failed', 'done'].includes(st)) return res.status(409).json({ ok: false, error: 'state' });   // 1/11/2026: גם nu
+      // 1/12/2026: גם עבודה מקישור שהאתר חסם בה את השרת (S.grOk) — "להמשיך דרך הטלפון" (הטלפון מסמן gr בבקשה הראשונה שלו)
+      if (job.kind !== 'tr' || !(job.spec && (job.spec.ph === 1 || job.spec.nu === 1 || S.grOk(job, st))) || !SR.isFolder(job.folder) || !['new', 'queued', 'running', 'failed', 'done'].includes(st)) return res.status(409).json({ ok: false, error: 'state' });   // 1/11/2026: גם nu
       // אותו מפתח כל עוד נשאר לו יותר מיום (מוצפן בכספת — pke): הדף מבקש אותו מראש, כדי לפתוח את האפליקציה ישר מהנגיעה
       // (Chrome פותח intent רק מתוך נגיעה), וזה לא מבטל מפתח שהאפליקציה כבר משתמשת בו באמצע העלאה
       const aad = 'phk|' + job.id;

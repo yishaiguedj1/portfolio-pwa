@@ -2534,8 +2534,8 @@ class Park(Exception):
 def can_park(ctx) -> bool:
     """רק בשרת שלנו (ב־Routine הסשן הוא של המשתמש ואין תור), ורק לעבודת תרגום."""
     sp = ctx.st.get('spec') or {}
-    # 22/10/2026: מקישור — הסרטון יורד כאן, לא מהטלפון: אין למה לחזור לתור
-    return sp.get('eng') == 'api' and sp.get('src') != 'url' and ctx.st.get('kind', 'tr') == 'tr' and park_after() > 0
+    # 22/10/2026: מקישור — הסרטון יורד כאן, לא מהטלפון: אין למה לחזור לתור. 1/12/2026: חוץ מ־gr — הוא עובר דרך הטלפון
+    return sp.get('eng') == 'api' and (sp.get('src') != 'url' or sp.get('gr') == 1) and ctx.st.get('kind', 'tr') == 'tr' and park_after() > 0
 
 
 def park_after() -> float:
@@ -2557,8 +2557,11 @@ def wait_video(ctx, stage, msg):
             ctx.refresh()
         except (SystemExit, Exception):           # noqa: BLE001 — רשת רגעית: הלולאה הרגילה תנסה שוב
             pass
-    if url_spec(ctx) and not (ctx.st.get('files') or {}).get('v') and not (_URL_BG['t'] and _URL_BG['t'].is_alive()) and not _URL_BG['err']:
+    gr = gr_mode(ctx)
+    if url_spec(ctx) and not gr and not (ctx.st.get('files') or {}).get('v') and not (_URL_BG['t'] and _URL_BG['t'].is_alive()) and not _URL_BG['err']:
         url_fetch(ctx)                             # המשך / תהליך חדש — ההורדה ברקע לא רצה בו
+    if gr:
+        msg = 'מחכה שהסרטון יעבור מהטלפון'         # 1/12/2026: Studio לאנדרואיד מעביר אותו מהאתר (gr)
     while not (ctx.st.get('files') or {}).get('v'):
         if _URL_BG['err'] is not None:
             e, _URL_BG['err'] = _URL_BG['err'], None
@@ -2581,7 +2584,10 @@ def wait_video(ctx, stage, msg):
             ctx.report(fail=True, err='upload_timeout', force=True)
             raise SystemExit('✗ הסרטון לא הגיע תוך 12 שעות.')
         ctx.refresh()
-    return ctx.st['files']['v']
+    v = ctx.st['files']['v']
+    if gr and gr_raw(v):
+        v = gr_mux(ctx, v, stage)                  # 1/12/2026: רק וידאו מהטלפון — מחברים את הקול (בלי קידוד)
+    return v
 
 
 def edl_src(ctx, src, kind):
@@ -2708,12 +2714,100 @@ def url_get(ctx, kind, on_progress=None):
     return f
 
 
+# 1/12/2026 (בקשת המשתמש — "הסרטון חסום במדינה של השרת שלנו"): gr = הסרטון עובר דרך Studio לאנדרואיד. הטלפון (IP ישראלי)
+# מושך מהאתר את זרם הקול ואת זרם הווידאו (בלי קול) ומעביר כל חלק ישר ל־R2 — בלי קובץ בטלפון. הקבצים מסומנים בשם (‎.gr.‎):
+# הקול נרשם כמו מהטלפון (a), הווידאו בלי קול נרשם כ־v — וכאן מחברים אותו לקול (ffmpeg ‎-c copy‎, בלי קידוד), מעלים ורושמים
+# במקומו (srcFile). השאר — נגן, איכויות, צריבה — רואה סרטון רגיל. קטע (pick.sec) — הטלפון מעביר הכל, החיתוך כאן.
+GR_RAW_RE = re.compile(r'\.gr\.(audio\.)?[a-z0-9]{2,5}$', re.I)
+
+
+def gr_mode(ctx):
+    sp = ctx.st.get('spec') or {}
+    return sp.get('src') == 'url' and sp.get('gr') == 1
+
+
+def gr_raw(f):
+    """קובץ שהטלפון העביר כמו שהוא מהאתר (שלם, ובווידאו — בלי קול)."""
+    return bool(f) and bool(GR_RAW_RE.search(str(f.get('name') or '')))
+
+
+def gr_sec(ctx):
+    sec = ((ctx.st.get('spec') or {}).get('pick') or {}).get('sec')
+    if isinstance(sec, list) and len(sec) == 2 and all(isinstance(x, (int, float)) for x in sec) and sec[1] > sec[0] >= 0:
+        return [float(sec[0]), float(sec[1])]
+    return None
+
+
+def gr_seek(ctx, f):
+    """ארגומנטים לפני ‎-i‎: הקטע שבחרת — רק לקובץ שהגיע שלם מהטלפון (מה שהשרת הוריד כבר חתוך)."""
+    sec = gr_sec(ctx) if gr_raw(f) else None
+    return ['-ss', '%.3f' % sec[0], '-to', '%.3f' % sec[1]] if sec else []
+
+
+def gr_cut(ctx, f, src):
+    """הקול מהטלפון כשבחרת קטע — חיתוך בלי קידוד (פעם אחת)."""
+    seek = gr_seek(ctx, f)
+    if not seek:
+        return src
+    out = src.with_name(src.stem + '.sec' + src.suffix)
+    if not out.exists() or out.stat().st_mtime < src.stat().st_mtime:
+        tmp = out.with_name(out.stem + '.part' + out.suffix)
+        try:
+            subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-y'] + seek + ['-i', str(src), '-map', '0:a:0', '-c', 'copy', str(tmp)],
+                           check=True, timeout=1800)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as x:
+            raise StepError('✗ חיתוך הקטע נכשל (' + type(x).__name__ + ').', 'gr_mux')
+        tmp.replace(out)
+    return out
+
+
+def gr_mux(ctx, v, stage='up'):
+    """הווידאו (בלי קול) מהטלפון + הקול → ‎.mkv‎ בלי קידוד, לתיקייה של העבודה, ורישום במקום הווידאו. מחזיר את הרשומה החדשה."""
+    files = ctx.st.get('files') or {}
+    a = files.get('a') or {}
+    if not a.get('id'):
+        raise StepError('✗ אין קול לחבר לסרטון.', 'gr_mux')
+    ctx.report(stage, None, 'מחברים את הקול לסרטון', force=True)
+    ext = (os.path.splitext(v.get('name') or '')[1] or '.mp4').lower()
+    vo = VT_WORK / '_in' / (ctx.name + '.gr' + (ext if re.match(r'^\.[a-z0-9]{2,5}$', ext) else '.mp4'))
+    vo.parent.mkdir(parents=True, exist_ok=True)
+    fetch_input(ctx, v['id'], vo, int(v.get('size') or 0))
+    au = in_path(ctx, a, 'a')
+    fetch_input(ctx, a['id'], au, int(a.get('size') or 0))
+    title = re.sub(r'[\\/:*?"<>|\x00-\x1f]', ' ', str((ctx.st.get('spec') or {}).get('name') or ctx.name)).strip()[:120] or ctx.name
+    out = VT_WORK / '_dl' / (ctx.name + '.gr.mux.mkv')
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-y'] + gr_seek(ctx, v) + ['-i', str(vo)] + gr_seek(ctx, a) + ['-i', str(au),
+                        '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-f', 'matroska', str(out)], check=True, timeout=3600)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as x:
+        raise StepError('✗ חיבור הקול לסרטון נכשל (' + type(x).__name__ + ').', 'gr_mux')
+    name = title + '.mkv'
+    fid = put_output(ctx, out, name, 'src', 'video/x-matroska', prop='snbSrc')
+    ctx.c.call('srcFile', which='v', id=fid)
+    f = {'id': fid, 'name': name, 'size': out.stat().st_size}
+    dest = in_path(ctx, f, 'v')                    # מה ש־fetch_input יחפש — כבר כאן, בגודל המלא
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(out), str(dest))
+    try:
+        vo.unlink()
+    except OSError:
+        pass
+    drive_delete(ctx, v['id'])                     # הווידאו בלי קול — כבר לא רשום (הסרטון המחובר במקומו)
+    ctx.st['files'] = dict(ctx.st.get('files') or {}, v=f)
+    save_state(ctx.st)
+    print('· הסרטון עבר מהטלפון — הקול חובר (בלי קידוד)')
+    return f
+
+
 def url_fetch(ctx):
     """תחילת עבודה מקישור: הקול עכשיו, הסרטון ברקע (פעם אחת לעבודה; המשך — רק מה שעוד לא נרשם)."""
     if not url_spec(ctx):
         return
     files = ctx.st.get('files') or {}
     learn_refs_start(ctx)                        # 27/10/2026: כתוביות היוצר — ברקע מעכשיו, עזר להגהה (subs_hlp)
+    if gr_mode(ctx):
+        return                                   # 1/12/2026: הקול והסרטון מגיעים מהטלפון (gr) — לא מורידים מהשרת
     if not (files.get('a') or {}).get('id'):
         ctx.report('tr', 0, 'מוריד את הקול מהקישור', force=True)
         fa = url_get(ctx, 'a', lambda f, got, tot: ctx.report('tr', 0.04 * f, 'מוריד את הקול מהקישור'))
@@ -2761,6 +2855,7 @@ def prepare(args):
         src = in_path(ctx, a, 'a')
         ctx.report('tr', 0, 'מוריד את הקול', force=True)
         fetch_input(ctx, a['id'], src, int(a.get('size') or 0), lambda f: ctx.report('tr', 0.05 * f, 'מוריד את הקול'))
+        src = gr_cut(ctx, a, src)                # 1/12/2026: הקול השלם מהטלפון (gr) — רק הקטע שבחרת
         src = edl_src(ctx, src, 'a')
     else:
         src = from_video()
@@ -2984,7 +3079,7 @@ def video_prefetch(ctx, stop):
     poll = float(os.environ.get('SNB_POLL', '30'))
     while not stop.is_set():
         v = (q.st.get('files') or {}).get('v') or {}
-        if v.get('id'):
+        if v.get('id') and not gr_raw(v):          # 1/12/2026: וידאו בלי קול מהטלפון (gr) — wait_video מחבר את הקול קודם
             t0 = time.time()
             fetch_input(q, v['id'], in_path(q, v, 'v'), int(v.get('size') or 0))
             note_timing(q, 'prefetch', t0, time.time())     # 21/10/2026: מתי ההורדה ברקע רצה (מול היישור) וכמה זמן לקחה

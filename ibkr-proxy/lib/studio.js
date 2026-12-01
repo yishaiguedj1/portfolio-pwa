@@ -99,11 +99,19 @@ const TRANSIENT_ERRS = ['net', 'drive', 'drive_net', 'store_net', 'url_net', 'ur
 /* 11/10/2026 (ביקורת העמידות): כשל דטרמיניסטי — אותה בקשה תיכשל שוב. לא "חולף" גם כשבמקרה נשארה פתוחה התראת Drive
    ישנה מאותה עבודה (קודם: max_tokens אחרי התראת הורדה ישנה קיבל "המשך" אוטומטי ששילם שוב על אותו כשל) */
 const DET_ERRS = ['ph_meta', 'ph_words', 'relay_none', 'relay_hub', 'relay_bad', 'worker_oom', 'store_fail', 'max_tokens', 'check_errors', 'model_refusal', 'api_blocked', 'api_bad_request', 'no_api_key', 'sdk_missing', 'mode_unknown', 'cp_empty', 'cp_timeout',
-  'url_login', 'url_gone', 'url_geo', 'url_drm', 'url_live', 'url_unsupported', 'url_playlist', 'url_no_video', 'url_private', 'url_bad_url', 'url_dns', 'url_blocked'];
+  'url_login', 'url_gone', 'url_geo', 'url_drm', 'url_live', 'url_unsupported', 'url_playlist', 'url_no_video', 'url_private', 'url_bad_url', 'url_dns', 'url_blocked', 'gr_mux'];   // gr_mux — 1/12/2026: חיבור הקול לסרטון שעבר מהטלפון
 /* 11/11/2026 (בקשת המשתמש — ניתוח נעצר ב־12%, "נסו שוב" ידני עבד): האתר (לרוב יוטיוב) חסם זמנית את השרת. אותו ניסיון מיד ייכשל שוב
    (לכן ב־DET_ERRS), אבל אחרי זמן — עובר. במקום לעצור: ממשיכים לבד במרווחים שגדלים, עם מונה נפרד (br) שלא נוגע ב"המשך" האוטומטי
    של התקלות החולפות (ar). אחרי הניסיון האחרון — "נכשלה" באמת, וההתראה נשלחת */
 const BLOCK_ERRS = ['url_blocked'];
+/* 1/12/2026 (בקשת המשתמש): האתר חוסם את השרת (המדינה של השרת / "לא בוט") — אפשר להמשיך דרך הטלפון (spec.gr). = GR_ERRS ב־studio.js */
+const GR_ERRS = ['url_geo', 'url_blocked'];
+/* מותר להעביר דרך הטלפון: עבודת תרגום מקישור במצב השרת, שכבר מסומנת gr או שנכשלה בחסימה (st = המצב האפקטיבי) */
+function grOk(job, st) {
+  const s = job && job.spec;
+  if (!s || job.kind !== 'tr' || s.src !== 'url' || s.eng !== 'api' || s.vi === 1 || s.ka === 1) return false;
+  return s.gr === 1 || (st === 'failed' && GR_ERRS.includes(String(job.err || '')));
+}
 const BLOCK_WAIT = [15 * 60e3, 45 * 60e3, 2 * 3600e3, 4 * 3600e3];
 const isBlock = (err) => BLOCK_ERRS.includes(String(err || ''));
 function blockWait(job) {
@@ -352,6 +360,9 @@ function normSpec(s) {
     terms: String(s.terms || '').replace(/\u0000/g, '').slice(0, 1000),
   }, subs ? Object.assign({ src: 'subs', sdh: s.sdh === 'keep' ? 'keep' : 'rm' }, SUBS_FPS.includes(String(s.fps)) ? { fps: String(s.fps) } : {}) : {},
   link ? Object.assign({ src: 'url', url, pick }, ref ? { ref } : {}) : {},
+  // 1/12/2026 (בקשת המשתמש — "חסום במדינה של השרת"): gr = הסרטון עובר דרך Studio לאנדרואיד. הטלפון (IP ישראלי) מושך את
+  // הזרמים מהאתר ומעביר כל חלק ישר ל־R2 (בלי קובץ בטלפון); העובד מחבר קול+וידאו בלי קידוד. vc — אותו מסלול ההעלאה ברקע
+  link && s.gr === 1 && !vi && s.ka !== 1 ? { gr: 1, vc: 1 } : {},
   vi || {},
   // 18/11/2026 (בקשת המשתמש): "גם תרגום" בניתוח — עבודת תרגום רגילה ומקושרת (vtJob). רק ניתוח עם Claude, מקור אנגלית /
   // אוטומטי (= LANG_READY של התרגום); vto = התוצרים של התרגום (כמו out בטופס התרגום — ריק = כתוביות בלבד)
@@ -520,6 +531,7 @@ function startDue(job, now, age) {
   if (!job || job.state !== 'new' || !['tr', 'rr', 'ai', 'dx'].includes(job.kind)) return false;
   if (!(now - (job.created || 0) < age) || effState(job, now).state !== 'new') return false;
   if (job.sw) return START_RETRY.includes(job.sw) && now - (job.swt || 0) >= START_GAP;
+  if (job.spec && job.spec.gr === 1) return false;   // 1/12/2026: עובר דרך הטלפון — Studio לאנדרואיד מתחיל אחרי שהקול עלה (phStart)
   if (job.spec && job.spec.src === 'url') return now - (job.created || 0) >= START_URL_WAIT;
   return now - (job.updated || job.created || 0) >= START_IDLE;
 }
@@ -2111,7 +2123,7 @@ function fromFields(f) {
   return o;
 }
 
-module.exports = { smView, smEdit, SM_EDIT_MAX, SM_X, UP_STALL_MS, upStallStep, normVcp, bxOk, RATE_WHY, RATE_FLAG_MAX, normRate, START_RETRY, startDue, useAdd, PH_BURN, PH_META_MAX, PH_WORDS_MAX, PH_UP_MAX, MAX_SIZE, normPbn, normPpr, PPR_S, SUBS_MAX, SUBS_FPS, MAX_ACTIVE_ADMIN, maxActive, UTL_KEYS, normUtl, crashWhere, glKey, glParse, glFormat, GL_MAX, smKey, seriesOf, normSm, smParse, smMerge, smForWorker, smAlias, smResolve, smRowsMerge, smEvict, smIsName, chKey, jobSeries, SM_BYTES, SM_READ, SM_GL, SM_CH, SM_NEW, SM_DONE, SM_LOCK, SM_UNSURE, SM_FIX, SM_WORKER, dualAb, DUAL_AB_UNTIL, rvAb, RV_AB_UNTIL, JSON_FIELDS, normCpq, cpView, cpWorker, CP_ROLES, CP_N_MAX, CP_FILE_MAX,
+module.exports = { GR_ERRS, grOk, smView, smEdit, SM_EDIT_MAX, SM_X, UP_STALL_MS, upStallStep, normVcp, bxOk, RATE_WHY, RATE_FLAG_MAX, normRate, START_RETRY, startDue, useAdd, PH_BURN, PH_META_MAX, PH_WORDS_MAX, PH_UP_MAX, MAX_SIZE, normPbn, normPpr, PPR_S, SUBS_MAX, SUBS_FPS, MAX_ACTIVE_ADMIN, maxActive, UTL_KEYS, normUtl, crashWhere, glKey, glParse, glFormat, GL_MAX, smKey, seriesOf, normSm, smParse, smMerge, smForWorker, smAlias, smResolve, smRowsMerge, smEvict, smIsName, chKey, jobSeries, SM_BYTES, SM_READ, SM_GL, SM_CH, SM_NEW, SM_DONE, SM_LOCK, SM_UNSURE, SM_FIX, SM_WORKER, dualAb, DUAL_AB_UNTIL, rvAb, RV_AB_UNTIL, JSON_FIELDS, normCpq, cpView, cpWorker, CP_ROLES, CP_N_MAX, CP_FILE_MAX,
   MODES, LEGACY_MODES, modeNow, legacyMode, PUBLIC_MODES, DEFAULT_MODE, modeOk, engOk, LANG_READY, langReady,
   SHADOW_N, SH_DIFF, RED_X, thStep, thView, LOOP_N, LOOP_WIN, loopRecent,
   GOLD_MAX, GOLD_MAX_ADMIN, goldMax, GOLD_REF_MAX, normGd, normGq, goldSources, isGold, isViGold, goldClone, normXe, XF_KEYS, XF_MAX, normXf, GOLD_ARMS, normArms, waveOrder, waveClone, XE_KEYS, XE_EFFORTS, smokeJob, SMOKE_S, VH_MAX, CUES_MAX, RR_OUTS, normEdl, edlPre, AI_Q_MAX, aiJob, DX_MAX, normDx, dxJob, dxName, LIB_MAX, libRole, libIds, normLibMeta, normLibDx, normLibDone, libSwap, libView, burnSuspect, lbJob, cuesSwap, rrSpec, rrJob, VV_MAX, viOut, isVv, canViVerify, vvJob, vvAdopt, VT_X, vtJob, vtOn, isVj, VJ_USD, isVp, VP_MODES, VP_USD, vpJob, viWave, vjPairs, normVjp, vjJob, vjRows, vjDecide,
