@@ -180,7 +180,8 @@ function filingsAudit(sym, r, have, cf) {
       const [k2, ae] = kk.split('|'); if (k2 !== k) continue;
       const d = day(ae) - day(qend); if (d < 0 || d > 372) continue;
       const ps2 = ps.slice().sort((a, z) => (a.filed < z.filed ? -1 : 1)), v0 = ps2[0].v;
-      if (ps2.some((p) => p.filed > filed && Math.abs(p.v - v0) > Math.max(1e3, 5e-3 * Math.abs(v0)))) return true;
+      // כל שינוי בשנה מעבר לעיגול הוא הצגה מחדש (PH ‏FY2020: הרווח לפני מס זז ב־0.38% בלבד, והרבעונים — ב־1.5%)
+      if (ps2.some((p) => p.filed > filed && Math.abs(p.v - v0) > Math.max(1e3, 1e-4 * Math.abs(v0)))) return true;
     }
     return false;
   };

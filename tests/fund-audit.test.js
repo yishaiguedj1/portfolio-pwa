@@ -350,6 +350,8 @@ const root = path.join(__dirname, '..');
     const got66 = a9.bad.find((b) => b.m === 'tl') || {}, cfOf = (n) => ({ facts: { 'us-gaap': { Liabilities: { units: { USD: Array.from({ length: n }, (_, i) => ({ end: '2025-09-30', val: got66.got, filed: '2026-0' + (i + 2) + '-20', accn: 'x' + i })) } } } } });
     ok(!FA.filingsAudit('ZZZ', r9, have, cfOf(2)).bad.some((b) => b.m === 'tl'), 'filingsAudit: ערך שתוקן ב־XBRL בשתי הגשות מאוחרות — rst');
     ok(FA.filingsAudit('ZZZ', r9, have, cfOf(1)).bad.some((b) => b.m === 'tl'), 'filingsAudit: הגשה מאוחרת אחת בלבד — חריגה (כמו טעות ההקלדה של Akamai)');
+    const have3 = Object.assign({}, have, { d: { form: '10-K', filed: '2027-02-20', is: { scale: sc, cols: [{ end: '2025-12-31', months: 12 }], rows: [{ ns: 'us-gaap', tag: 'Revenues', v: [119.6] }] } } });
+    ok(!FA.filingsAudit('ZZZ', r9c, have3).bad.some((b) => b.m === 'rev' && b.kind === 'Q'), 'filingsAudit: שנה שהוצגה מחדש בשינוי קטן (0.3%, ‏PH ‏FY2020) — עדיין הצגה מחדש');
     const dup = { a: { form: '10-K', filed: '2026-02-20', is: { scale: sc, cols: [{ end: '2025-12-31', months: 12 }], rows: [{ ns: 'us-gaap', tag: 'Revenues', v: [1] }, { ns: 'us-gaap', tag: 'Revenues', v: [2] }] } } };
     ok(FA.filingsAudit('ZZZ', r9, dup).n === 0, 'filingsAudit: שתי שורות באותה תגית — לא מכריע');
     // הצגה מחדש בלי השורה: הגשה מאוחרת מדפיסה את 2024 בשורה אחרת בלבד — ההגשה הישנה שמדפיסה את השורה לא נבדקת
