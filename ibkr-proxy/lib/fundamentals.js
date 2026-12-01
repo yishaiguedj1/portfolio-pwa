@@ -1067,6 +1067,9 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
     const stOf = (t) => { const ss = k === 'ni' ? ['is'] : STMT_OF[k] || []; const i = ss.findIndex((st) => faceTagList(face, [st]).includes(t)); return i < 0 ? 0 : i; };
     let order = list.filter((t) => onFace.includes(t)).map((t, i) => [t, stOf(t), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0])
       .concat(list.filter((t) => !onFace.includes(t)));
+    // רווח למניה ומניות: המדולל קודם לבסיסי גם כשרק הבסיסי בדוח האחרון (Lennar: היום "Basic" בלבד — שווים; ב־2014 הבסיסי ‏3.12
+    // והמדולל ‏2.80, והסדרה כולה עברה לבסיסי). בין המדוללים — הסדר שלמעלה (גל 13, F55)
+    if (k === 'eps' || k === 'sh') { const dil = (t) => /Diluted|AdjustedWeighted/.test(t); order = order.filter(dil).concat(order.filter((t) => !dil(t))); }
     // הכנסות: שורת הסיכום שהחברה עצמה מציגה ("Total operating revenues") — לפני שורת רכיב שקודמת לה ברשימה שלנו
     // (NiSource: ‏RegulatedOperatingRevenue ‏$6.64B הוא הסך, RevenueFromContract… ‏$6.52B רק "הכנסות מלקוחות");
     // בלי שורת סך — השורה הגדולה בדוח קודם (Camden: "Property revenues" ‏$1.57B בתגית OperatingLeaseLeaseIncome, ולא דמי ניהול ‏$13M)

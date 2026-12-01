@@ -2145,5 +2145,11 @@ ${row('ro', 'us-gaap_CostOfRevenue', 'Cost of sales', ['1', '2', '3', '4', '5', 
     const di = F.normalizeSec(INT, []);
     ok(di.A.int[di.fy.indexOf('2023-12-31')] === 450 && di.A.int[di.fy.indexOf('2022-12-31')] === 400 && di.Q.int[di.q.indexOf('2023-12-31')] === 125,
       '(45) הוצאת ריבית במינוס ב־10-K — חיובית, ורבעון 4 ‏125 (לא ‏-775)');
+    /* (46) גל 13, F55: רק "Basic" בדוח האחרון (Lennar — היום שווים) — המדולל עדיין קודם בשנים שבהן הוא קיים */
+    const LN = facts([['RevenueFromContractWithCustomerExcludingAssessedTax', 'USD', [[...Y(2014), 1000, '10-K', '2015-02-01'], [...Y(2015), 1100, '10-K', '2016-02-01'], [...Y(2016), 1200, '10-K', '2017-02-01'], [...Y(2025), 2000, '10-K', '2026-02-01']]],
+      ['EarningsPerShareBasic', 'USD/shares', [[...Y(2014), 3.12, '10-K', '2015-02-01'], [...Y(2015), 3.78, '10-K', '2016-02-01'], [...Y(2016), 4.05, '10-K', '2017-02-01'], [...Y(2025), 7.98, '10-K', '2026-02-01']]],
+      ['EarningsPerShareDiluted', 'USD/shares', [[...Y(2014), 2.8, '10-K', '2015-02-01'], [...Y(2015), 3.39, '10-K', '2016-02-01'], [...Y(2016), 3.86, '10-K', '2017-02-01'], [...Y(2025), 7.98, '10-K', '2026-02-01']]]]);
+    const ln = F.normalizeSec(LN, [], { is: { cols: [{ end: '2025-12-31' }], scale: { cur: 1, sh: 1 }, rows: [{ ns: 'us-gaap', tag: 'EarningsPerShareBasic', label: 'Basic earnings per share', v: [7.98] }] } });
+    ok(ln.A.eps[ln.fy.indexOf('2014-12-31')] === 2.8 && ln.A.eps[ln.fy.indexOf('2025-12-31')] === 7.98, '(46) F55: מדולל לפני בסיסי גם כשרק הבסיסי בדוח (‏2.80, ולא ‏3.12)');
   }
 })().catch((e) => { console.error('נכשל:', e.stack || e.message); process.exit(1); });
