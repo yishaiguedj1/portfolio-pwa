@@ -48,7 +48,7 @@ MET = {
         'ElectricUtilityRevenue', 'RealEstateRevenueNet', 'OperatingLeasesIncomeStatementLeaseRevenue', 'SalesRevenueGoodsNet',
         'SalesRevenueServicesNet', 'RevenueMineralSales', 'HealthCareOrganizationRevenue', 'FinancialServicesRevenue',
         'InterestAndDividendIncomeOperating', 'RevenuesExcludingInterestAndDividends', 'OilAndGasRevenue', 'Revenue'],
-        lab=r'^(total )?(net )?(operating )?(revenues?|sales)\b|^total (net )?(revenues?|sales)|^net (sales|revenues?)|revenues?,? net\b|^total revenues? and other income',
+        lab=r'^(total )?(net )?(operating )?(revenues?|sales)\b|^total (net )?(revenues?|sales)|^net (sales|revenues?)|revenues?,? net\b|^total revenues? and other income|^(total )?property revenues?\b',
         # "Sales and marketing" / "Selling, general…" הן הוצאות, לא הכנסות (AppLovin: נתפסה כהכנסה ורווח גולמי שגוי)
         nolab=r'marketing|administrative|selling|expense|commission|\bcosts?\b'),
     'cogs': dict(st=('IS',), kind='flow', u='money', tags=[
@@ -267,6 +267,21 @@ def refine_splits(splits, ysp):
     return out
 
 
+def late_splits(splits, rows, used):
+    """גל 12: פיצול שהמוצר החיל ושקרה **אחרי** ההגשה האחרונה ב־FSDS (APH 2:1 ב־3/9/2026; ה־FSDS של הרבעון הבא עוד לא פורסם) —
+       אין שתי הגשות להסיק ממנו, וכל הערכים המודפסים לפניו: חל על כולם. ‏refine_splits מקבל גם את רשימת המוצר (splitsUsed): איחוד
+       מניות 1:2 של HON ב־6/2026 נרשם ב־Yahoo כ־0.9535 (יחס ההפרדה), והמוצר זיהה אותו מהמניות ב־SEC"""
+    if not used or not rows:
+        return splits
+    last = max(r[2] for r in rows)
+    out = list(splits)
+    for d, k in used:
+        d0 = str(d).replace('-', '')
+        if d0 > str(last) and abs(float(k) - 1) > 1e-6 and not any(abs(o[2] - float(k)) < 1e-6 and o[1] >= d0 for o in out):
+            out.append((str(last), '99991231', float(k)))
+    return out
+
+
 def factor_after(splits, filed):
     """כמה פעמים התרבו המניות מאז ההגשה (מכפלת הפיצולים שאחריה)"""
     f = 1.0
@@ -338,6 +353,14 @@ class Printed:
                 continue
             seen.add(k)
             out.append((rank, adsh, form, fdate(filed), tag, plabel, self.adj(m, filed, val), stmt))
+        if m == 'rev' and out:
+            # גל 12: שורה בתגית של הכנסות שהיא רכיב — באותה הגשה שורת הכנסות (לפי התווית) גדולה ממנה פי 3 ויותר (Camden:
+            # ‏"Fee and asset management" ‏1.8M בתגית RevenueFromContract… מול "Property revenues" ‏248.6M) — לא ההכנסות
+            big = {}
+            for c in out:
+                if c[0] == 99 or c[4] in d['tags'][:3]:
+                    big[c[1]] = max(big.get(c[1], 0), abs(c[6] or 0))
+            out = [c for c in out if not (c[0] < 99 and big.get(c[1], 0) > 3 * abs(c[6] or 0))]
         return out
 
     def bs_by_filing(self, tags, ddate, cur):
@@ -1432,7 +1455,7 @@ def main():
                 nqq = nasdaq(s, cache, 2)
             except Exception as e:
                 print('%s: Nasdaq נכשל: %s' % (s, e))
-        pr.splits = refine_splits(pr.splits, snap.get('splits'))
+        pr.splits = late_splits(refine_splits(pr.splits, (snap.get('splits') or []) + (snap.get('splitsUsed') or [])) if snap.get('splits') is not None else pr.splits, pr.rows, snap.get('splitsUsed'))
         co = Co(s, disp, snap, pr, cfi, na, nqq)
         # שורות "Diluted" מההודעה לעיתונות (EX-99.1 של ה־8-K — המטמון של q4pr.js, ‏<w>/pr/<CIK>.p.json): מקור מודפס לרבעון הרביעי
         try:
