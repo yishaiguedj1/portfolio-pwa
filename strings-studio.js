@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2690 מפתחות מתוך 7421) */
+/* המחרוזות של studio (2691 מפתחות מתוך 7422) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -887,6 +887,7 @@ he: {
   "studioGoldSrc": "המקור: {s}",
   "studioGoldStarted": "סט הזהב התחיל — {n} עבודות",
   "studioGoldT": "סט הזהב",
+  "studioGrBig": "מחכה לטלפון",
   "studioGrBtn": "להמשיך דרך הטלפון שלי",
   "studioGrCardT": "עובר דרך הטלפון",
   "studioGrEFmt": "באתר הזה יש רק זרם בחלקים — אי אפשר להעביר אותו דרך הטלפון",
@@ -895,7 +896,7 @@ he: {
   "studioGrOffer": "האתר חוסם את השרת שלנו לפי המדינה שלו — לא את הטלפון שלך. אפשר להמשיך דרכו.",
   "studioGrOld": "צריך את Studio לאנדרואיד בגרסה החדשה",
   "studioGrOpen": "לפתוח את Studio",
-  "studioGrS": "Studio לאנדרואיד מעביר את הסרטון מהאתר ישר לענן של Studio — הוא לא נשמר בטלפון, והתרגום ממשיך בשרת.",
+  "studioGrS": "דרך Studio לאנדרואיד: הסרטון עובר מהאתר ישר לענן של Studio, בלי להישמר בטלפון, והתרגום ממשיך בשרת.",
   "studioGrWait": "מחכה ל־Studio בטלפון — הקול עובר ראשון",
   "studioGrab0": "להתקין את Studio Bubble",
   "studioGrab0S": "אפליקציה קטנה ונפרדת, רק לבועה",
@@ -3579,6 +3580,7 @@ en: {
   "studioGoldSrc": "source: {s}",
   "studioGoldStarted": "Golden set started — {n} jobs",
   "studioGoldT": "Golden set",
+  "studioGrBig": "Waiting for your phone",
   "studioGrBtn": "Continue through my phone",
   "studioGrCardT": "Through your phone",
   "studioGrEFmt": "This site only offers a segmented stream — it cannot pass through the phone",

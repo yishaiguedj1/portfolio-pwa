@@ -1969,7 +1969,7 @@ export function recFromSrv(sj) {
   const f = sj.files || {}, link = !!(sj.spec && sj.spec.src === 'url'), ext = !!(f.v && f.v.ext), sw = sj.state === 'new' && typeof sj.sw === 'string' ? sj.sw : '';
   return normJob({ id: sj.id, created: sj.created, spec: sj.spec, srv: sj,
     up: { a: { done: !!f.a || link || ext, id: f.a && f.a.id, size: f.a && f.a.size }, v: { done: !!f.v || link, id: f.v && f.v.id, size: f.v && f.v.size },
-      link, ext, extReg: ext, noAudio: link ? 'link' : ext ? 'ext' : '', wait: sw, wt: sw ? Date.now() : 0 } });
+      link, gr: link && sj.spec.gr === 1, ext, extReg: ext, noAudio: link ? 'link' : ext ? 'ext' : '', wait: sw, wt: sw ? Date.now() : 0 } });   // gr (1/12/2026) — הטלפון מתחיל, לא הדף
 }
 function adoptSrv(rec, sj) {
   rec.srv = normJob({ id: rec.id, srv: sj }).srv;
@@ -3221,7 +3221,7 @@ function toggleLang(target, c, persist) {
 /* ---------------- התקדמות (מודל משותף לרשימה ולמסך ההתקדמות) ---------------- */
 function upState(rec, run) {      // ההעלאה בטלפון במונחים של "השלב הראשון" (הקול) + הסרטון המלא בנפרד
   const up = rec.up, dur = rec.spec.dur || 0;
-  const aDone = up.a.done || !!up.noAudio && up.v.done;
+  const aDone = grOn(rec) && rec.srv && rec.srv.state === 'new' ? false : up.a.done || !!up.noAudio && up.v.done;   // gr — הקול עוד לא עבר מהטלפון
   const active = !!(run && run.active && (run.phase === 'prep' || run.phase === 'extract' || run.phase === 'audio' || (up.noAudio && run.phase === 'video')));
   let p = 0, left = 0;
   const rate = (run && run.rate) || 0;
@@ -3329,6 +3329,7 @@ function heroState(rec, run, ph) {
     if (rec.spec.nu) return { pct: 0, big: T('studioNuBig'), sub: T('studioPhBigS') };
     return { pct: q && q.p >= 0 ? q.p : 0, big: T('studioPhBig'), sub: q ? pprText(q) : T('studioPhBigS') };
   }
+  if (grOn(rec) && rec.srv && rec.srv.state === 'new') return { pct: 0, big: T('studioGrBig'), sub: '' };   // 1/12/2026: עובר דרך הטלפון — לא "הקבצים מוכנים בענן"
   if (ph === 'ready') return { pct: 1, check: true, big: T('studioReadyBig'),
     sub: rec.up.wait === 'worker_not_ready' ? T('studioWaitWorkerS') : rec.up.wait === 'conn_missing' ? T('studioNeedConnS') : T('studioTotalEst', { t: fmtLeft(m.left80) }) };
   const u = uploadLeft(rec, run);
@@ -6678,7 +6679,7 @@ function nuCard(rec) {
    באנדרואיד (intent לאפליקציה; אין Studio / ישן → ‎#phpick=!grold → כפתור ההתקנה). מחשב ואייפון — רק הסבר.
    **GR_ERRS זהה ל־GR_ERRS בשרתון (lib/studio.js)** — tests/studio-gr.test.js */
 export const GR_ERRS = ['url_geo', 'url_blocked'];
-const GR_LINK = ['geo', 'blocked'];   // אותן שגיאות בבדיקת הקישור (לפני שיש עבודה)
+const GR_LINK = ['geo', 'blocked', 'yt'];   // אותן שגיאות בבדיקת הקישור (לפני שיש עבודה); yt — יוטיוב חוסם את השרת (בלי החשבון בשרת)
 const grTap = new Map();   // מתי נגעת ב"להמשיך דרך הטלפון" — הדף בודק את העבודה כל כמה שניות
 const GR_TAP_LIVE = 10 * 60e3;
 const isAndroid = () => { try { return /Android/i.test(navigator.userAgent); } catch (e) { return false; } };
@@ -6756,7 +6757,7 @@ function grCard(rec) {
     const q = cur(), v = q.vcp;
     el.className = !q.fv && v && v.e ? 'st-warn' : '';
     el.textContent = q.fv ? T('studioVcDone') : v && v.e ? T('studioNuStop') + (v.e !== 'cancel' ? ' (' + v.e + ')' : '') : v ? (size ? nuLine(v, size) : T('studioVcUp', { p: Math.round(v.p * 100) })) : q.state === 'new' ? T('studioGrWait') : T('studioNuWait');
-  }), live(pb, () => { const q = cur(); pi.style.width = (q.fv ? 100 : q.vcp ? Math.round(q.vcp.p * 100) : 0) + '%'; pb.hidden = !!q.fv; }));
+  }), live(pb, () => { const q = cur(); pi.style.width = (q.fv ? 100 : q.vcp ? Math.round(q.vcp.p * 100) : 0) + '%'; pb.hidden = !!q.fv || !q.vcp; }));
   if (s.state === 'new' || nuStuck(rec, Date.now())) card.append(go(T('studioGrOpen')));
   return card;
 }
