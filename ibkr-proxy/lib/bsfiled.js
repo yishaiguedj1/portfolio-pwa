@@ -36,9 +36,18 @@ function slim(p) {
   const a0 = p.rows.findIndex((r) => r.tag === 'Assets');
   let z = p.rows.findIndex((r) => r.tag === 'LiabilitiesAndStockholdersEquity');
   if (z < 0) z = p.rows.length - 1;
-  const tail = a0 >= 0 && z >= a0 ? p.rows.slice(z + 1).filter((r) => r.ns === 'us-gaap' && TAIL_C.has(r.tag)) : [];
+  const tail = a0 >= 0 && z >= a0 ? p.rows.slice(z + 1).filter((r) => r.ns === 'us-gaap' && (TAIL_C.has(r.tag) || TAIL_D.test(r.tag))) : [];
   const rows = (a0 >= 0 && z >= a0 ? p.rows.slice(a0, z + 1).concat(tail) : p.rows).map((r) => ({ ns: r.ns, tag: r.tag, label: r.label, total: r.total, v: r.v }));
-  return { cols: p.cols, scale: p.scale, rows, t: 1 };
+  return { cols: p.cols, scale: p.scale, rows, t: 2 };
+}
+/* גל 13 (F51): וגם כל שורת חוב שאחרי הסך — Caterpillar ו־AES מדפיסות ב־10-Q את כל החוב שם, לפי מגזר (debtFace סופר אותן רק כשהן
+   משלימות את הפערים של צד ההתחייבויות). ‏t: 2 — נחתך בכלל הזה */
+const TAIL_D = /Debt|Borrowings|NotesPayable|LoansPayable|CommercialPaper|LinesOfCredit|LineOfCredit|BankOverdrafts|SeniorNotes|NotesAndLoans/;
+/* מאזן שנשמר לפני F51 (t < 2) שיש בו פער בצד ההתחייבויות (שוטף או לא שוטף) — אולי שורות החוב אחרי הסך. נקרא שוב פעם אחת */
+function tailGap(bs) {
+  const G = SECFACE.liabGaps(bs); if (!G) return false;
+  const big = (g, ci) => g && g[ci] != null && g[ci] > Math.max(1, 1e-4 * Math.abs(g[ci]));
+  return bs.cols.some((c, ci) => big(G.cur, ci) || big(G.nc, ci));
 }
 /* מאזן שנשמר לפני F41 (בלי t) ש"סך התחייבויות שוטפות" שלו גדול מהשורות שלפניו בעמודה כלשהי — חסרה שורה, אולי זו שאחרי הסך.
    רק אותו נקרא שוב (FilingSummary ודף המאזן), לא כל המאזנים: העלאת V מוחקת את כל הרשומה (גם ההודעות לעיתונות והתגמול) */
@@ -64,17 +73,23 @@ function slimCf(p) {
 }
 /* דף רווח והפסד (גל 5 בבדיקת העומק, F20 — bsfIs): כל השורות עם ערכים, בלי שורות למניה ובלי מניות (bsfIs קורא רק סכומים) */
 const IS_SKIP = /PerShare|Shares|PerOutstanding|Units?Outstanding/;
+/* גל 13 (F52): רווח למניה ומניות שמודפסים רק לפי סוג מניה (Visa: ‏"Class A common stock", ‏B-1, ‏C… — ב־XBRL רק בממד, ולכן
+   companyfacts בלי רווח למניה בכלל) — נשמרים, עם הכותרת (h). ‏e: 1 — נחתך בכלל הזה */
+const IS_CLS = /^(EarningsPerShareDiluted|EarningsPerShareBasicAndDiluted|WeightedAverageNumberOfDilutedSharesOutstanding|WeightedAverageNumberOfShareOutstandingBasicAndDiluted)$/;
 function slimIs(p) {
   if (!p || !p.rows) return null;
-  const rows = p.rows.filter((r) => !IS_SKIP.test(r.tag) && r.v && r.v.some((x) => x != null)).map((r) => ({ ns: r.ns, tag: r.tag, label: r.label, v: r.v }));
-  return { cols: p.cols, scale: p.scale, rows };
+  const rows = p.rows.filter((r) => r.v && r.v.some((x) => x != null) && (!IS_SKIP.test(r.tag) || (IS_CLS.test(r.tag) && /\bclass\b/i.test(r.h || ''))))
+    .map((r) => (IS_SKIP.test(r.tag) ? { ns: r.ns, tag: r.tag, label: r.label, v: r.v, h: r.h } : { ns: r.ns, tag: r.tag, label: r.label, v: r.v }));
+  return { cols: p.cols, scale: p.scale, rows, e: 1 };
 }
+/* דף רווח והפסד שנשמר לפני F52, שבו "Net income" (אותה תגית) מודפס שלוש פעמים או יותר — כנראה פירוט לפי סוג מניה. נקרא שוב פעם אחת */
+const isCls = (is) => !!(is && !is.e && is.rows && is.rows.filter((r) => r.tag === 'NetIncomeLoss').length >= 3);
 const annual = (f) => /^10-K/.test(f.form);
 const dead = (r) => !!(r.err && r.err !== 'nobs' && r.err !== 'empty');
 const needCf = (r) => !!(r && annual(r) && !r.cf && !r.cfErr && !dead(r));
 // דף רווח והפסד: 10-K (גל 5, F20) וגם 10-Q (גל 6 — F20 ברבעונים; הגשה שכבר נשמרה בלעדיו מושלמת ב־readMissing)
-const needIs = (r) => !!(r && !r.is && !r.isErr && !dead(r));
-const needBs = (r) => !!(r && r.bs && lcGap(r.bs));
+const needIs = (r) => !!(r && !r.isErr && !dead(r) && (!r.is || isCls(r.is)));
+const needBs = (r) => !!(r && r.bs && (r.bs.t ? r.bs.t < 2 && tailGap(r.bs) : lcGap(r.bs)));
 const needX = (r) => needCf(r) || needIs(r) || needBs(r);
 /* דף אחד של הגשה שנתית לפי הסוג (cf / is): {cf} / {cfErr} (נשמר) / null (תקלת רשת). xml — FilingSummary כשכבר נקרא */
 async function readSt(k, base, xml, getText) {
@@ -91,14 +106,14 @@ const readCf = (base, xml, getText) => readSt('cf', base, xml, getText);
 /* מה שחסר בהגשה שנתית שכבר נשמרה (התזרים / רווח והפסד) — FilingSummary פעם אחת. {…} / null (תקלת רשת באחד מהם) */
 async function readMissing(r, base, xml, getText) {
   const out = {};
-  if (xml == null && needX(r)) { try { xml = await getText(base + 'FilingSummary.xml'); } catch (e) { if (!/http_404/.test(String(e && e.message))) return null; return { ...(needCf(r) ? { cfErr: 'nofs' } : {}), ...(needIs(r) ? { isErr: 'nofs' } : {}), ...(needBs(r) ? { bs: { ...r.bs, t: 1 } } : {}) }; } }
+  if (xml == null && needX(r)) { try { xml = await getText(base + 'FilingSummary.xml'); } catch (e) { if (!/http_404/.test(String(e && e.message))) return null; return { ...(needCf(r) ? { cfErr: 'nofs' } : {}), ...(needIs(r) ? { isErr: 'nofs' } : {}), ...(needBs(r) ? { bs: { ...r.bs, t: 2 } } : {}) }; } }
   // גל 9 (F41): המאזן מחדש, עם השורות שאחרי הסך. בכל תוצאה שאינה תקלת רשת — מסומן t, ולא נקרא שוב
   if (needBs(r)) {
     const pick = SECFACE.pickStatements(xml);
     let h = null;
     if (pick.bs) { try { h = await getText(base + pick.bs); } catch (e) { if (!/http_404/.test(String(e && e.message))) return Object.keys(out).length ? out : null; } }
     const bs = h ? slim(SECFACE.parseR(h)) : null;
-    out.bs = bs && bs.rows.length ? bs : { ...r.bs, t: 1 };
+    out.bs = bs && bs.rows.length ? bs : { ...r.bs, t: 2 };
   }
   for (const k of ['cf', 'is']) {
     if (!(k === 'cf' ? needCf : needIs)(r)) continue;

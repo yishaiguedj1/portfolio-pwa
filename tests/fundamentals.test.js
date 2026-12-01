@@ -2019,13 +2019,13 @@ ${row('ro', 'us-gaap_CostOfRevenue', 'Cost of sales', ['1', '2', '3', '4', '5', 
       row('LiabilitiesCurrent', 'Total current liabilities', [1525], 1), row('LongTermDebtNoncurrent', 'Long-term debt, less current portion', [4138]),
       row('LiabilitiesAndStockholdersEquity', 'Total liabilities and equity', [8000], 1), row('LongTermDebtCurrent', 'Less: current portion of debt', [25]), row('Goodwill', 'Goodwill', [1237])] };
     const sl = B9.slim(stx), old = { ...sl, rows: sl.rows.slice(0, 5) }; delete old.t;
-    ok(sl.t === 1 && sl.rows.length === 6 && sl.rows[5].tag === 'LongTermDebtCurrent' && F.debtFace({ bs: sl }, 'USD').tot.get('2020-10-02') === 4163e6, '(41) F41: slim — החלויות שאחרי הסך נשמרות (4,163)');
+    ok(sl.t === 2 && sl.rows.length === 6 && sl.rows[5].tag === 'LongTermDebtCurrent' && F.debtFace({ bs: sl }, 'USD').tot.get('2020-10-02') === 4163e6, '(41) F41: slim — החלויות שאחרי הסך נשמרות (4,163)');
     ok(B9.needBs({ bs: old }) && !B9.needBs({ bs: sl }) && !B9.needBs({ bs: { ...old, rows: old.rows.map((r) => (r.tag === 'LiabilitiesCurrent' ? { ...r, v: [1500] } : r)) } }),
       '(41) F41: needBs — רק מאזן ישן שהשוטפות שלו גדולות מהשורות שלפניהן');
     const got = [];
     const gt = async (u) => { got.push(u); if (/FilingSummary/.test(u)) return '<Report><HtmlFileName>R2.htm</HtmlFileName><ShortName>Condensed Consolidated Balance Sheets</ShortName><MenuCategory>Statements</MenuCategory></Report>'; throw new Error('http_404'); };
     const rm = await B9.readMissing({ form: '10-Q', bs: old, is: { rows: [] } }, 'https://x/', null, gt);
-    ok(rm && rm.bs && rm.bs.t === 1 && !B9.needBs({ bs: rm.bs }), '(41) F41: readMissing — דף שלא נמצא: מסומן t, לא נקרא שוב בכל סבב');
+    ok(rm && rm.bs && rm.bs.t === 2 && !B9.needBs({ bs: rm.bs }), '(41) F41: readMissing — דף שלא נמצא: מסומן t, לא נקרא שוב בכל סבב');
     // F37: שורות הרווח בהודעה (CrowdStrike ‏Q4 FY2026), והרבעון שנמחק בכוונה — מההודעה, לא מ־Yahoo
     const CR = '<table><tr><td></td><td>Three Months Ended</td><td>Year Ended</td></tr><tr><td>Net income (loss)</td><td>40,775</td><td>(86,735)</td><td>(161,165)</td><td>(12,566)</td></tr>'
       + '<tr><td>Net income (loss) attributable to non-controlling interest</td><td>2,084</td><td>(449)</td><td>1,337</td><td>2,675</td></tr>'
@@ -2048,5 +2048,64 @@ ${row('ro', 'us-gaap_CostOfRevenue', 'Cost of sales', ['1', '2', '3', '4', '5', 
     ok(s1.Q.ni[3] == null && s1.Q.op[3] == null && s1.Q.op[2] === 3, '(41) F37: רבעון רביעי שנמחק בכוונה (qmix rst) — לא ממלאים מ־Yahoo; רבעון באמצע השנה — כמו קודם');
     ok(B9.prNeed({ rows: [{ label: 'Diluted EPS', v: [1] }], pv: 4 }, '2026-01-31', Date.parse('2026-11-19')) && !B9.prNeed({ rows: [{ label: 'Diluted EPS', v: [1] }], pv: 4 }, '2020-01-31', Date.parse('2026-11-19'))
       && !B9.prNeed({ rows: [{ label: 'Diluted EPS', v: [1] }], pv: 4, nv: 1 }, '2026-01-31', Date.parse('2026-11-19')), '(41) F37: prNeed — רשומה מהשנתיים האחרונות בלי nv נקראת שוב פעם אחת');
+    /* (42) גל 13 (F51): כל שורות החוב אחרי "סך התחייבויות והון", לפי מגזר (Caterpillar ‏10-Q ‏2026-09; ‏AES ‏10-Q) */
+    const cat = { cols: [{ end: '2026-09-30' }, { end: '2025-12-31' }], scale: { cur: 1e6, sh: 1 }, rows: [row('Assets', 'Total assets', [106843, 98585], 1),
+      row('AccountsPayableCurrent', 'Accounts payable', [10573, 8968]), row('OtherLiabilitiesCurrent', 'Other current liabilities', [17058, 14956]),
+      row('LiabilitiesCurrent', 'Total current liabilities', [40666, 36558], 1), row('OtherLiabilitiesNoncurrent', 'Other liabilities', [12529, 10013]),
+      row('Liabilities', 'Total liabilities', [85361, 77267], 1), row('StockholdersEquity', 'Total shareholders’ equity', [21482, 21318], 1),
+      row('LiabilitiesAndStockholdersEquity', 'Total liabilities and shareholders’ equity', [106843, 98585], 1),
+      row('ShortTermBorrowings', 'Short-term borrowings', [4855, 5514]), row('LongTermDebtAndCapitalLeaseObligationsCurrent', 'Long-term debt due within one year', [8144, 7085]),
+      row('LongTermDebtAndCapitalLeaseObligations', 'Long-term debt due after one year', [21552, 20018]),
+      row('LongTermDebtAndCapitalLeaseObligationsCurrent', 'Long-term debt due within one year', [36, 35]),
+      row('LongTermDebtAndCapitalLeaseObligations', 'Long-term debt due after one year', [10614, 10678]),
+      row('CommonStockSharesIssued', 'Shares issued', [814894624, 814894624])] };
+    const dc = F.debtFace({ bs: cat }, 'USD');
+    ok(dc.tot.get('2026-09-30') === 45201e6 && dc.tot.get('2025-12-31') === 43330e6, '(42) F51: חוב אחרי הסך שמשלים את הפערים — נספר (45,201)');
+    const bc = F.bsfDebt({ a: { form: '10-Q', filed: '2026-11-01', bs: cat } }, 'USD');
+    ok(bc.get('2026-09-30').v === 45201e6 && !bc.get('2026-09-30').zero, '(42) F51: bsfDebt — חוב, לא 0 ולא ריק');
+    // שורה אחת חסרה — לא משלים את הפער הלא שוטף: לא נספר (נשאר ריק, כמו עד היום)
+    const cat2 = { ...cat, rows: cat.rows.filter((r, i) => i !== 12) };
+    ok(F.debtFace({ bs: cat2 }, 'USD').tot.size === 0, '(42) F51: שורות שלא משלימות את הפער — לא נספרות');
+    // ‏10-K ‏(2025): "Short-term borrowings" בגוף המאזן, והפירוט לפי מגזר אחרי הסך — הקצרות שאחרי הסך (אותה תגית) לא נספרות שוב
+    const catK = { cols: [{ end: '2025-12-31' }], scale: { cur: 1e6, sh: 1 }, rows: [row('Assets', 'Total assets', [98585], 1), row('ShortTermBorrowings', 'Short-term borrowings', [5514]),
+      row('AccountsPayableCurrent', 'Accounts payable', [23924]), row('LiabilitiesCurrent', 'Total current liabilities', [36558], 1),
+      row('OtherLiabilitiesNoncurrent', 'Other liabilities', [10013]), row('Liabilities', 'Total liabilities', [77267], 1),
+      row('LiabilitiesAndStockholdersEquity', 'Total liabilities and shareholders’ equity', [98585], 1),
+      row('ShortTermBorrowings', 'Short-term borrowings', [0]), row('LongTermDebtAndCapitalLeaseObligationsCurrent', 'Long-term debt due within one year', [35]),
+      row('LongTermDebtAndCapitalLeaseObligations', 'Long-term debt due after one year', [10678]), row('ShortTermBorrowings', 'Short-term borrowings', [5514]),
+      row('LongTermDebtAndCapitalLeaseObligationsCurrent', 'Long-term debt due within one year', [7085]), row('LongTermDebtAndCapitalLeaseObligations', 'Long-term debt due after one year', [20018])] };
+    ok(F.debtFace({ bs: catK }, 'USD').tot.get('2025-12-31') === 43330e6, '(42) F51: 10-K — קצר בגוף ופירוט אחרי הסך: 43,330, לא 5,514 ולא 48,844');
+    // ‏AES: ‏"סך התחייבויות לא שוטפות" (LiabilitiesNoncurrent), ‏Recourse / Nonrecourse
+    const aes = { cols: [{ end: '2026-09-30' }], scale: { cur: 1e6, sh: 1 }, rows: [row('Assets', 'TOTAL ASSETS', [56047], 1), row('AccountsPayableCurrent', 'Accounts payable', [4816]),
+      row('LiabilitiesCurrent', 'Total current liabilities', [7766], 1), row('DeferredIncomeTaxLiabilitiesNet', 'Deferred income taxes', [1756]),
+      row('OtherLiabilitiesNoncurrent', 'Other noncurrent liabilities', [2328]), row('LiabilitiesNoncurrent', 'Total noncurrent liabilities', [34398], 1),
+      row('LiabilitiesAndStockholdersEquity', 'TOTAL LIABILITIES', [56047], 1), row('ShortTermBorrowings', 'Short-Term Debt', [0]), row('LongTermDebt', 'Long-Term Debt', [6361]),
+      row('ShortTermBorrowings', 'Short-Term Debt', [2950]), row('LongTermDebt', 'Long-Term Debt', [23953])] };
+    ok(F.debtFace({ bs: aes }, 'USD').tot.get('2026-09-30') === 33264e6, '(42) F51: AES — ‏Recourse + Nonrecourse (33,264)');
+    // slim שומר את כל שורות החוב שאחרי הסך (t: 2), ומאזן ישן (t: 1) עם פער נקרא שוב פעם אחת
+    const sc = B9.slim(cat);
+    ok(sc.t === 2 && sc.rows.length === 13 && F.debtFace({ bs: sc }, 'USD').tot.get('2026-09-30') === 45201e6, '(42) F51: slim — שורות החוב שאחרי הסך נשמרות, בלי השאר');
+    const old1 = { ...sc, t: 1, rows: sc.rows.slice(0, 8) };
+    ok(B9.needBs({ bs: old1 }) && !B9.needBs({ bs: sc }) && !B9.needBs({ bs: { ...stx, t: 1, rows: stx.rows.slice(0, 5).map((r) => (r.tag === 'LiabilitiesCurrent' ? { ...r, v: [1500] } : r)) } }),
+      '(42) F51: needBs — מאזן t:1 עם פער בצד ההתחייבויות נקרא שוב; בלי פער — לא');
+    /* (43) גל 13 (F52): רווח למניה ומניות רק לפי סוג מניה (Visa ‏10-Q ‏2026-06) */
+    const vis = { cols: [{ end: '2026-06-30', months: 3 }, { end: '2025-06-30', months: 3 }, { end: '2026-06-30', months: 9 }], scale: { cur: 1e6, sh: 1e6 }, rows: [
+      { ns: 'us-gaap', tag: 'Revenues', label: 'Net revenues', v: [10172, 9172, 30000] },
+      { ns: 'us-gaap', tag: 'NetIncomeLoss', label: 'Net income', v: [5628, 5272, 17502] },
+      { ns: 'us-gaap', tag: 'NetIncomeLoss', label: 'Net income', v: [4966, 4605, 15348], h: 'Class A common stock' },
+      { ns: 'us-gaap', tag: 'EarningsPerShareBasic', label: 'Basic Earnings Per Share', v: [2.97, 2.69, 9.15], h: 'Class A common stock' },
+      { ns: 'us-gaap', tag: 'EarningsPerShareDiluted', label: 'Diluted Earnings Per Share', v: [2.97, 2.69, 9.14], h: 'Class A common stock' },
+      { ns: 'us-gaap', tag: 'WeightedAverageNumberOfDilutedSharesOutstanding', label: 'Diluted Weighted-average Shares', v: [1898, 1959, 1916], h: 'Class A common stock' },
+      { ns: 'us-gaap', tag: 'NetIncomeLoss', label: 'Net income', v: [212, 97, 435], h: 'Class C common stock' },
+      { ns: 'us-gaap', tag: 'EarningsPerShareDiluted', label: 'Diluted Earnings Per Share', v: [11.86, 10.77, 36.55], h: 'Class C common stock' }] };
+    const vs = B9.slimIs(vis);
+    ok(vs.e === 1 && vs.rows.length === 7 && vs.rows.filter((r) => r.tag === 'EarningsPerShareDiluted').length === 2 && !vs.rows.some((r) => r.tag === 'EarningsPerShareBasic'),
+      '(43) F52: slimIs — רווח למניה מדולל ומניות עם כותרת סוג נשמרים, הבסיסי לא');
+    ok(!B9.slimIs({ cols: vis.cols, scale: vis.scale, rows: [{ ns: 'us-gaap', tag: 'EarningsPerShareDiluted', label: 'Diluted', v: [1, 1, 1] }] }).rows.length, '(43) F52: slimIs — רווח למניה בלי כותרת סוג — לא נשמר (כמו עד היום)');
+    const vOld = { cols: vis.cols, scale: vis.scale, rows: vis.rows.filter((r) => !/PerShare|Shares/.test(r.tag)).map(({ h, ...r }) => r) };
+    ok(B9.needIs({ form: '10-Q', bs: {}, is: vOld }) && !B9.needIs({ form: '10-Q', bs: {}, is: vs }) && !B9.needIs({ form: '10-Q', bs: {}, is: { ...vOld, rows: vOld.rows.slice(0, 2) } }),
+      '(43) F52: needIs — דף ישן עם "Net income" שלוש פעמים נקרא שוב; שתיים — לא');
+    const ce = F.bsfClsEps({ a: { form: '10-Q', filed: '2026-07-29', is: vs } }, 'USD');
+    ok(ce.Q.get('2026-06-30').eps === 2.97 && ce.Q.get('2026-06-30').sh === 1898e6 && ce.Q.get('2025-06-30').eps === 2.69 && !ce.A.size, '(43) F52: bsfClsEps — סוג A, מדולל, רק 3 חודשים לרבעון');
   }
 })().catch((e) => { console.error('נכשל:', e.stack || e.message); process.exit(1); });

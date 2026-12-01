@@ -159,4 +159,29 @@ function rowVals(st, row) {
   });
 }
 
-module.exports = { pickStatements, parseR, rowVals, colOk, isoDate, num };
+/* הפערים בצד ההתחייבויות של מאזן (גל 13 בבדיקת העומק, F51): לכל עמודה — "סך התחייבויות שוטפות" פחות השורות שמעליו (מהסך
+   הקודם), והחלק הלא שוטף: "סך התחייבויות לא שוטפות" פחות השורות שמעליו, או "סך התחייבויות" פחות השוטפות והשורות שביניהן.
+   פער = שורות שהמאזן סופר אבל לא הדפיס בגוף הדוח (Caterpillar ו־AES ב־10-Q: החוב מודפס אחרי "סך התחייבויות והון", לפי מגזר).
+   {a0, stop, lc, cur:[…], nc:[…]|null} / null (בלי סך נכסים או סך התחייבויות שוטפות) */
+function liabGaps(st) {
+  const rows = st && st.rows; if (!rows || !st.cols) return null;
+  const a0 = rows.findIndex((r) => r.tag === 'Assets');
+  let stop = rows.findIndex((r) => r.tag === 'LiabilitiesAndStockholdersEquity'); if (stop < 0) stop = rows.length;
+  const lc = rows.findIndex((r, i) => i > a0 && i < stop && r.tag === 'LiabilitiesCurrent');
+  if (a0 < 0 || lc < 0) return null;
+  const isT = (r) => r.total || /^total\b/i.test(r.label || '');
+  const seg = (lo, hi) => {
+    let from = lo; for (let k = lo + 1; k < hi; k++) if (isT(rows[k])) from = k;
+    return { from, s: st.cols.map((c, ci) => { let t = 0; for (let k = from + 1; k < hi; k++) { const x = rowVals(st, rows[k])[ci]; if (x != null) t += x; } return t; }) };
+  };
+  const vLc = rowVals(st, rows[lc]), c = seg(a0, lc);
+  const cur = st.cols.map((x, ci) => (vLc[ci] == null ? null : vLc[ci] - c.s[ci]));
+  let nc = null;
+  const ln = rows.findIndex((r, i) => i > lc && i < stop && r.tag === 'LiabilitiesNoncurrent');
+  const lt = rows.findIndex((r, i) => i > lc && i < stop && r.tag === 'Liabilities');
+  if (ln > 0) { const g = seg(lc, ln), v = rowVals(st, rows[ln]); nc = st.cols.map((x, ci) => (v[ci] == null ? null : v[ci] - g.s[ci])); }
+  else if (lt > 0) { const g = seg(lc, lt), v = rowVals(st, rows[lt]); if (g.from === lc) nc = st.cols.map((x, ci) => (v[ci] == null || vLc[ci] == null ? null : v[ci] - vLc[ci] - g.s[ci])); }
+  return { a0, stop, lc, cur, nc };
+}
+
+module.exports = { pickStatements, parseR, rowVals, colOk, isoDate, num, liabGaps };
