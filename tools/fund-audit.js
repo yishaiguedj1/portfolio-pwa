@@ -88,6 +88,35 @@ async function seenSyms() {
 }
 const uonly = new Set();
 
+/* שכבה 9 (1/12/2026, בדיקת העומק — שלב 5): --allf N — כל לילה N חברות (סבב קבוע לפי היום, כל 500 בתוך ~25 לילות): כל ה־10-K
+   וה־10-Q מ־13 השנים האחרונות, הדף המודפס של כל הגשה (lib/bsfiled.js — אותו קורא של השרת) מול מה שהמסך מציג (FA.filingsAudit).
+   בלי סודות ובלי R2: ישר מ־SEC, בקשה אחת בכל פעם (~4 לשנייה; המגבלה שלהם 10) — ~150 בקשות לחברה */
+async function allFilings(res) {
+  const N = +arg('allf', 0); if (!N) return;
+  const BSF = require('../ibkr-proxy/lib/bsfiled.js');
+  const pick = res.filter((e) => !e.xo && !e.uo && e.r && e.r.ok && e.r.src === 'sec' && e.r.cik).sort((a, b) => a.sym.localeCompare(b.sym));
+  if (!pick.length) return;
+  const off = (Math.floor(Date.now() / 864e5) * N) % pick.length;
+  const todo = Array.from({ length: Math.min(N, pick.length) }, (_, i) => pick[(off + i) % pick.length]);
+  let last = 0;
+  const getText = async (u) => { const w = last + 250 - Date.now(); if (w > 0) await new Promise((r) => setTimeout(r, w)); last = Date.now(); return F.secText(u); };
+  for (const e of todo) {
+    try {
+      const cik = String(e.r.cik).padStart(10, '0');
+      const sub = JSON.parse(await getText('https://data.sec.gov/submissions/CIK' + cik + '.json'));
+      const files = [];
+      for (const f of (sub.filings && sub.filings.files) || []) {
+        if (f.filingTo && f.filingTo < String(new Date().getUTCFullYear() - BSF.SINCE_Y)) continue;
+        try { files.push(JSON.parse(await getText('https://data.sec.gov/submissions/' + f.name))); } catch (x) { /* דף חסר — רק הוא */ }
+      }
+      const have = {};
+      for (const f of BSF.periodic(sub, files, BSF.SINCE_Y)) { const r = await BSF.readOne(cik, f, getText).catch(() => null); if (r) have[f.acc] = r; }
+      let cf = null; try { cf = JSON.parse(await getText('https://data.sec.gov/api/xbrl/companyfacts/CIK' + cik + '.json')); } catch (x) { /* בלי — רק בלי התיקונים ב־XBRL */ }
+      e.r.f9 = FA.filingsAudit(e.sym, e.r, have, cf);
+    } catch (x) { process.stderr.write('שכבה 9: ' + e.sym + ' — ' + String(x.message || x).slice(0, 60) + '\n'); }
+  }
+}
+
 (async () => {
   if (process.argv.includes('--seen')) {
     for (const s of await seenSyms()) if (!syms.includes(s)) { uonly.add(s); syms.push(s); }
@@ -111,19 +140,22 @@ const uonly = new Set();
     }
   }
   await Promise.all(Array.from({ length: pool }, worker));
+  await allFilings(res);
   const S = FA.summarize(res, GOLD, Date.now(), Date.now() - t0);
   const pct = (a, b) => (b ? (a / b * 100).toFixed(2) + '%' : '—');
   const md = ['# בקרת דיוק — מנתח החברות', '', `${S.at} · ${S.n} חברות (${S.sec} מ־SEC, ${S.yahoo} מ־Yahoo, ${S.fail} נכשלו)`, '',
     `**מול הדוח השנתי עצמו:** ${S.face.ok}/${S.face.n} ערכים תואמים (${pct(S.face.ok, S.face.n)}); חברות שכל הערכים שלהן תואמים: ${S.face.coOk}/${S.face.cos} (${pct(S.face.coOk, S.face.cos)})`,
     `**סט הזהב:** ${S.gold.n - S.gold.bad}/${S.gold.n} חברות בלי סטייה`,
     `**צמיחה מול הדוחות (שכבה 7):** ${S.gr.n - (S.kinds.gr || 0)}/${S.gr.n} שנים תואמות (הכנסות ורווח נקי, כפי שהמסך מחשב)`,
+    S.f9 ? `**כל הגשה מול הדוח המודפס (שכבה 9):** ${S.f9.ok}/${S.f9.n} ערכים תואמים (${pct(S.f9.ok, S.f9.n)}; ${S.f9.rst || 0} כפי שהודפסו בהגשה מוקדמת יותר; ${S.f9.miss} חסרים) ב־${S.f9.cos} חברות (${S.f9.syms.join(', ')})` : '',
     S.x ? `**כל ערך מול כמה מקורות (שכבה 8):** ${S.x.p} ערכים לבדוק מתוך ${S.x.n} (${S.x.cos} חברות, S&P 500 ו־Nasdaq-100; מתוכם ${S.x.b} שונים מ־SEC)` : '',
     '', '| בדיקה | מספר |', '|---|---|',
     ...Object.entries(S.kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => `| ${k} | ${n} |`),
     ...(S.u ? ['', `## מניות שמשתמשים פתחו (מחוץ ל־500) — ${S.u.n} מניות, ${S.u.items.length} חריגים`, '', ...S.u.items.map((x) => `- ${x.sym} · ${x.k}${x.m ? ' · ' + x.m : ''} · ${x.p}${x.f != null ? ` · בדוח ${x.f} מול ${x.v}` : ''}`)] : []),
     '', '## חריגים', '',
     ...S.items.map((x) => `- ${x.sym} · ${x.k}${x.m ? ' · ' + x.m : ''} · ${x.p}${x.f != null ? ` · בדוח ${x.f} מול ${x.v}` : ''}`),
-    ...(S.ni > S.items.length ? ['', `ועוד ${S.ni - S.items.length}`] : []), ...xReport(S.x ? FA.xSummary(res, Infinity) : null)].join('\n');
+    ...(S.ni > S.items.length ? ['', `ועוד ${S.ni - S.items.length}`] : []), ...xReport(S.x ? FA.xSummary(res, Infinity) : null),
+    ...(S.f9 && S.f9.items.length ? ['', '## שכבה 9 — שונה מהדוח המודפס של ההגשה', '', ...S.f9.items.map((b) => `- ${b.sym} · ${b.m} · ${b.kind} ${b.p} · ${b.form} ${b.filed} · בדוח ${b.want} מול ${b.got}`)] : [])].join('\n');
   if (out) { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, 'summary.json'), JSON.stringify(S, null, 1)); fs.writeFileSync(path.join(out, 'report.md'), md); }
   console.log(md.split('## חריגים')[0]);
   const hp = arg('hist', '');

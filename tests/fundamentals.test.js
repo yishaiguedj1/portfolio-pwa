@@ -64,6 +64,26 @@ ok(!d.fy.includes('2020-12-31') || A('rev', '2020-12-31') === 200, 'טופס 8-K
     ['NetIncomeLoss', 'USD', [[...Y(2024), 400, '10-K', '2025-02-01'], qd('2024-01-01', '2024-03-31', 100, '2024-05-01'), qd('2024-04-01', '2024-06-30', 100, '2024-08-01'), qd('2024-07-01', '2024-09-30', 100, '2024-11-01')]],
     ['WeightedAverageNumberOfDilutedSharesOutstanding', 'shares', [[...Y(2024), 102.5, '10-K', '2025-02-01'], qd('2024-01-01', '2024-03-31', 110, '2024-05-01'), qd('2024-04-01', '2024-06-30', 105, '2024-08-01'), qd('2024-07-01', '2024-09-30', 100, '2024-11-01')]],
   ]);
+  {
+    // F46 (גל 12): רבעון שהגשה מאוחרת הדפיסה בטעות (Akamai 2018: ‏688,724 ב־10-K של 2020 במקום 668,724) — הסכום לשנה מכריע
+    const q4 = (v1, f) => [qd('2018-01-01', '2018-03-31', v1, f), qd('2018-04-01', '2018-06-30', 100, f), qd('2018-07-01', '2018-09-30', 100, f), qd('2018-10-01', '2018-12-31', 100, f)];
+    const TY = (late) => facts([['Revenues', 'USD', [[...Y(2018), 400, '10-K', '2019-02-01'], [...Y(2018), 400, '10-K', '2020-02-01'], qd('2018-01-01', '2018-03-31', 100, '2018-05-01'),
+      ...q4(100, '2019-02-01').map((r) => [r[0], r[1], r[2], '10-K', r[4]]), ...q4(late, '2020-02-01').map((r) => [r[0], r[1], r[2], '10-K', r[4]])]]]);
+    const t1 = F.normalizeSec(TY(120), []), t2 = F.normalizeSec(TY(100), []), i1 = t1.q.indexOf('2018-03-31');
+    ok(i1 >= 0 && t1.Q.rev[i1] === 100, 'F46: רבעון שהודפס בטעות בהגשה מאוחרת (120; הסכום 420 מול שנה של 400) — הערך מההגשות הקודמות (100)');
+    ok(t2.Q.rev[t2.q.indexOf('2018-03-31')] === 100, 'F46: בלי טעות — בלי שינוי');
+    const RS = facts([['Revenues', 'USD', [[...Y(2018), 400, '10-K', '2019-02-01'], [...Y(2018), 420, '10-K', '2020-02-01'], ...q4(100, '2019-02-01').map((r) => [r[0], r[1], r[2], '10-K', r[4]]),
+      ...q4(120, '2020-02-01').map((r, i) => [r[0], r[1], i ? 100 : 120, '10-K', r[4]])]]]);
+    const t3 = F.normalizeSec(RS, []);
+    ok(t3.Q.rev[t3.q.indexOf('2018-03-31')] === 120, 'F46: הצגה מחדש אמיתית (גם השנה הוצגה מחדש ל־420) — נשארת');
+  }
+  {
+    // F49 (גל 12): דיבידנד למניה ברבעון הרביעי שיצא שלילי (השנה 0.40 פחות "רבעונים" מצטברים 0.1+0.2+0.3) — לא מוצג
+    const DV = facts([['CommonStockDividendsPerShareDeclared', 'USD/shares', [[...Y(2024), 0.4, '10-K', '2025-02-01'], qd('2024-01-01', '2024-03-31', 0.1, '2024-05-01'),
+      qd('2024-04-01', '2024-06-30', 0.2, '2024-08-01'), qd('2024-07-01', '2024-09-30', 0.3, '2024-11-01')]]]);
+    const dv = F.normalizeSec(DV, []), i4 = dv.q.indexOf('2024-12-31');
+    ok(i4 < 0 || dv.Q.dps == null || dv.Q.dps[i4] == null, 'F49: דיבידנד למניה שלילי ברבעון הרביעי — לא מוצג');
+  }
   const db = F.normalizeSec(BUY, []), iq = db.q.indexOf('2024-12-31');
   ok(iq >= 0 && Math.abs(db.Q.sh[iq] - 95) < 1e-9, 'מניות ברבעון הרביעי ≈ 4 × ממוצע השנה פחות שלושת הרבעונים (קונה מניות חוזרות: 95, לא 102.5)');
   ok(db.Q.eps[iq] === 1.05 && db.derived.eps.includes('2024-12-31'), 'רווח למניה ברבעון הרביעי = 100 ÷ 95 (לא ÷ 102.5), מסומן כנגזר');
@@ -101,6 +121,11 @@ ok(!d.fy.includes('2020-12-31') || A('rev', '2020-12-31') === 200, 'טופס 8-K
     ['NetIncomeLoss', 'USD', [[...Y(2023), 40, '10-K', '2024-02-01'], [...Y(2024), 44, '10-K', '2025-02-01']]]]);
   ok(F.normalizeSec(TTMQ, []).fy.join() === '2023-12-31,2024-12-31', 'עמודת 12 חודשים אחרונים בדוח רבעוני — לא נעשית סוף שנה');
   ok(F.TAGS && F.TAGS.gaap && F.TAGS.gaap.rev, 'התגיות המועמדות מיוצאות לכלי ההשוואה');
+  // גל 12 (שלב 3): דואלית בת״א — הדוחות מ־SEC דרך הסימול האמריקאי; רשימה סגורה, ומבנה הקוד מעביר את הסימול האמריקאי
+  ok(F.TA_SEC && Object.entries(F.TA_SEC).every(([k, v]) => /^[A-Z0-9]+\.TA$/.test(k) && /^[A-Z]+$/.test(v)) && F.TA_SEC['TEVA.TA'] === 'TEVA' && !F.TA_SEC['ORA.TA'] && !F.TA_SEC['NICE.TA'],
+    'TA_SEC: רק דואליות 10-K מאומתות (20-F — בלי רבעונים; ORA — חוב בממדים)');
+  const FSRC = require('fs').readFileSync(require('path').join(__dirname, '../ibkr-proxy/lib/fundamentals.js'), 'utf8');
+  ok(/if \(!ta \|\| dual\)/.test(FSRC) && /secSym\(dual \|\| sym\)/.test(FSRC) && /yahooTs\(dual \|\| sym\)/.test(FSRC), 'דואלית: SEC והסדרות של Yahoo — לפי הסימול האמריקאי');
   // זרוע מימון — כמו הממשקים: רווח גולמי מ־Yahoo; רבעון ש־SEC לא מאפשר — המספר שהחברה פרסמה (Yahoo), רק זרימות שיש לנו
   ok(F.finArmOf([{ label: 'Automotive' }, { label: 'GM Financial' }]) && F.finArmOf([{ label: 'Interest expense on Company debt excluding Ford Credit' }]) &&
     !F.finArmOf([{ label: 'Net sales' }, { label: 'Income tax credit' }]), 'זרוע מימון בדוח רווח והפסד — מזוהה (לא זיכוי מס)');
@@ -400,6 +425,13 @@ dfx.A.rev[1] = 222e6;
   const CP = facts([['RevenueFromContractWithCustomerExcludingAssessedTax', 'USD', yrs(M([7, 13]), 2024)], ['OperatingLeaseLeaseIncome', 'USD', yrs(M([1544, 1574]), 2024)], ['NetIncomeLoss', 'USD', yrs(M([1, 1]), 2024)]]);
   const dcp = F.normalizeSec(CP, [], { is: page([['ro', 'us-gaap_OperatingLeaseLeaseIncome', 'Property revenues', ['1574', '1544']], ['ro', 'us-gaap_RevenueFromContractWithCustomerExcludingAssessedTax', 'Fee and asset management', ['13', '7']]]) });
   ok(dcp.tags.rev === 'OperatingLeaseLeaseIncome' && dcp.A.rev.join() === M([1544, 1574]).join(), 'הכנסות בלי שורת סך (Camden) — השורה הגדולה שבדוח');
+  // F50 (גל 12): בנק — הכנסות ריבית נטו + הכנסות שאינן מריבית, לא שורת "הכנסות חכירה" (Fifth Third: ‏$80M)
+  const BK = facts([['OperatingLeaseLeaseIncome', 'USD', yrs(M([100, 80]), 2024)], ['InterestIncomeExpenseNet', 'USD', yrs(M([5600, 5982]), 2024)],
+    ['NoninterestIncome', 'USD', yrs(M([2900, 3035]), 2024)], ['NetIncomeLoss', 'USD', yrs(M([2300, 2500]), 2024)]]);
+  const bkF = { is: page([['rou', 'us-gaap_InterestIncomeExpenseNet', 'Net interest income', ['5982', '5600']], ['ro', 'us-gaap_OperatingLeaseLeaseIncome', 'Leasing business revenue', ['80', '100']],
+    ['rou', 'us-gaap_NoninterestIncome', 'Total noninterest income', ['3035', '2900']], ['rou', 'us-gaap_NetIncomeLoss', 'Net income', ['2500', '2300']]]) };
+  const dbk = F.normalizeSec(BK, [], bkF);
+  ok(dbk.tags.rev === 'InterestIncomeExpenseNet+NoninterestIncome' && dbk.A.rev.join() === M([8500, 9017]).join(), 'F50: בנק — הכנסות = ריבית נטו + שאינן מריבית, לא הכנסות החכירה');
   // דוח "רווח כולל" משולב — רק כשאין דוח רווח והפסד אחר (Royal Caribbean, Devon)
   const fs1 = (n) => SF.pickStatements(`<FilingSummary><MyReports><Report><HtmlFileName>R2.htm</HtmlFileName><ShortName>${n}</ShortName><MenuCategory>Statements</MenuCategory></Report></MyReports></FilingSummary>`);
   ok(fs1('CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME (LOSS)').isAlt === true && fs1('Consolidated Statements of Comprehensive Earnings').is === 'R2.htm' && fs1('Consolidated Statements of (Loss) Earnings').is === 'R2.htm',
@@ -1316,6 +1348,23 @@ ok(vr.some((c) => c.k === 'rst' && c.m === 'rev' && c.p === '2023-12-31') && !vr
     // "Notes Payable to Eversource Parent" במאזן המאוחד (ES ‏10-Q ‏2018) — לא חוב של הקבוצה
     const par = F.bsfDebt({ q: { form: '10-Q', filed: '2018-05-03', bs: sheet(['2018-03-31', '2017-12-31'], [['NotesPayable', 'Notes Payable', [1049, 1088]], ['NotesPayableRelatedPartiesClassifiedCurrent', 'Notes Payable to Eversource Parent', [276, 116]], ['LongTermDebtNoncurrent', 'Long-Term Debt', [12016, 11776]]]) } }, 'USD');
     ok(par.get('2018-03-31').v === 13065e6, '(24) "Notes payable to … Parent" — לא נספר');
+    // גל 12 (morning-questions §2.5, לפי באפט): מאזן מסווג בלי שום שורת חוב — 0; לא מסווג — ריק כמו קודם
+    const z = F.bsfDebt({ k: { form: '10-K', filed: '2024-02-20', bs: sheet(['2023-12-31', '2022-12-31'], [['AccountsPayableCurrent', 'Accounts payable', [50, 40]], ['LiabilitiesCurrent', 'Total current liabilities', [80, 70]], ['OperatingLeaseLiabilityNoncurrent', 'Operating lease liabilities', [30, 30]]]) } }, 'USD');
+    ok(z.get('2023-12-31') && z.get('2023-12-31').v === 0 && z.get('2023-12-31').zero && z.get('2022-12-31').v === 0, '(24) מאזן מסווג בלי שורת חוב — 0 (zero)');
+    const z2 = F.bsfDebt({ k: { form: '10-K', filed: '2024-02-20', bs: sheet(['2023-12-31'], [['AccountsPayableCurrent', 'Accounts payable', [50]], ['Liabilities', 'Total liabilities', [80]]]) } }, 'USD');
+    ok(!z2.has('2023-12-31'), '(24) מאזן לא מסווג בלי שורת חוב — ריק (לא 0)');
+    const z3 = F.bsfDebt({ q: { form: '10-Q', filed: '2024-05-01', bs: sheet(['2024-03-31'], [['LiabilitiesCurrent', 'Total current liabilities', [80]], ['LongTermDebtNoncurrent', 'Long-term debt', [500]]]) },
+      k: { form: '10-K', filed: '2024-02-20', bs: sheet(['2023-12-31'], [['LiabilitiesCurrent', 'Total current liabilities', [80]]]) } }, 'USD');
+    ok(z3.get('2024-03-31').v === 500e6 && z3.get('2023-12-31').v === 0, '(24) 0 רק בתאריך שבו המאזן בלי חוב');
+    // Caterpillar ב־10-Q: שורות החוב מודפסות אחרי "סך התחייבויות והון" (פירוט לפי מגזר) — הפענוח לא סופר אותן, אבל זה לא "בלי חוב"
+    const zc = sheet(['2026-09-30'], [['LiabilitiesCurrent', 'Total current liabilities', [80]]]);
+    zc.rows.push({ ns: 'us-gaap', tag: 'ShortTermBorrowings', label: 'Short-term borrowings', v: [3454], total: false });
+    ok(!F.bsfDebt({ q: { form: '10-Q', filed: '2026-11-04', bs: zc } }, 'USD').has('2026-09-30'), '(24) שורת חוב בכל מקום בצד ההתחייבויות (גם אחרי הסך) — לא 0');
+    // EMCOR ‏2023: ב־10-Q שורת חוב (‏$5.3M) לסוף השנה, וה־10-K המאוחר (עמודת ההשוואה) בלי השורה — 0 לא גובר, בשני הסדרים
+    const zq = { form: '10-Q', filed: '2024-05-01', bs: sheet(['2024-03-31', '2023-12-31'], [['LiabilitiesCurrent', 'Total current liabilities', [80, 80]], ['LongTermDebtCurrent', 'Current maturities of long-term debt', [4, 5.3]]]) };
+    const zk = { form: '10-K', filed: '2025-02-26', bs: sheet(['2024-12-31', '2023-12-31'], [['LiabilitiesCurrent', 'Total current liabilities', [90, 80]]]) };
+    const ze1 = F.bsfDebt({ q: zq, k: zk }, 'USD'), ze2 = F.bsfDebt({ k: zk, q: zq }, 'USD');
+    ok(ze1.get('2023-12-31').v === 5.3e6 && ze2.get('2023-12-31').v === 5.3e6 && ze1.get('2024-12-31').v === 0, '(24) 0 לא גובר על שורת חוב שהודפסה לאותו תאריך בהגשה אחרת');
     // גל 2, ‏F12 — ארבעה שורשים מהלפני/אחרי על כל היקום:
     const bd = (rows, cols) => F.bsfDebt({ k: { form: '10-K', filed: '2024-02-20', bs: sheet(cols || ['2023-12-31', '2022-12-31'], rows) } }, 'USD').get((cols || ['2023-12-31'])[0]);
     // Prologis: אותה שורה פעמיים (שני רושמים) — פעם אחת
