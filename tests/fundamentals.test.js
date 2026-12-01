@@ -2136,5 +2136,14 @@ ${row('ro', 'us-gaap_CostOfRevenue', 'Cost of sales', ['1', '2', '3', '4', '5', 
       row('ora:LiabilityAssociatedWithSaleOfTaxBenefits', 'Liability associated with sale of tax benefits', [190168]), row('DeferredIncomeTaxLiabilitiesNet', 'Deferred income taxes', [68661]),
       row('LiabilitiesAndStockholdersEquity', 'Total liabilities and equity', [6246508], 1)] };
     ok(F.debtFace({ bs: ora }, 'USD').tot.get('2025-12-31') === 1948985e3, '(44) F45: חוב בלי חזרה ועם חזרה בתגיות פרטיות — חוב; מסים נדחים — לא');
+    /* (45) גל 13: הוצאת ריבית שתויגה במינוס ב־10-K (Disney ‏2021–2026) מול רבעונים חיוביים — שנתי חיובי, ורבעון 4 = שנה פחות 3 רבעונים */
+    const qd = (a, b, v) => [a, b, v, '10-Q', b.slice(0, 4) + '-' + b.slice(5, 7) + '-28'];
+    const INT = facts([['RevenueFromContractWithCustomerExcludingAssessedTax', 'USD', [[...Y(2022), 900, '10-K', '2023-02-01'], [...Y(2023), 1000, '10-K', '2024-02-01'],
+        qd('2023-01-01', '2023-03-31', 240), qd('2023-04-01', '2023-06-30', 250), qd('2023-07-01', '2023-09-30', 255)]],
+      ['InterestExpense', 'USD', [[...Y(2022), -400, '10-K', '2023-02-01'], [...Y(2023), -450, '10-K', '2024-02-01'],
+        qd('2023-01-01', '2023-03-31', 100), qd('2023-04-01', '2023-06-30', 110), qd('2023-07-01', '2023-09-30', 115)]]]);
+    const di = F.normalizeSec(INT, []);
+    ok(di.A.int[di.fy.indexOf('2023-12-31')] === 450 && di.A.int[di.fy.indexOf('2022-12-31')] === 400 && di.Q.int[di.q.indexOf('2023-12-31')] === 125,
+      '(45) הוצאת ריבית במינוס ב־10-K — חיובית, ורבעון 4 ‏125 (לא ‏-775)');
   }
 })().catch((e) => { console.error('נכשל:', e.stack || e.message); process.exit(1); });

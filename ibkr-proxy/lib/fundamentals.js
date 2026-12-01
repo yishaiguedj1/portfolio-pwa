@@ -1112,6 +1112,9 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
     }
     if (k === 'cogs') { cogsRows = costRows(face, tax, list, rc || cur || 'USD', tags.rev); if (cogsRows && cogsRows.tot) order = [cogsRows.tot, ...order.filter((t) => t !== cogsRows.tot)]; }
     let fs = order.map((tag) => (/-/.test(tag) ? diffFacts(...tag.split('-').map((t) => tagFacts(tax[t], unitOf(k)))) : /\+/.test(tag) ? sumFacts(tag.split('+').map((t) => tagFacts(tax[t], unitOf(k)))) : tagFacts(tax[tag], unitOf(k)))), names = order;
+    // הוצאת ריבית היא תגית חובה — ערך שלילי = שגיאת סימן של המגיש (Disney ‏10-K ‏2021–2026: ‏InterestExpense ‏(1,546) מול רבעונים
+    // חיוביים — רבעון 4 המחושב יצא ‏-3,445; ‏Constellation ‏2023). מתקנים לפני המיזוג וחישוב רבעון 4 (גל 13)
+    if (k === 'int') for (const f of fs) for (const h of f.dur.values()) { if (h && h.v < 0) h.v = -h.v; if (h && h.all) for (const [fd, v] of h.all) if (v < 0) h.all.set(fd, -v); }
     if (k === 'cogs' && cogsRows && cogsRows.parts) { fs = [sumFacts(cogsRows.parts.map((t) => tagFacts(tax[t], unitOf(k)))), ...fs]; names = [cogsRows.parts.join('+'), ...names]; }
     if (k === 'capex' && !isIfrs) {
       let parts = CAPEX_PARTS.filter((t) => onFace.includes(t) && tax[t]);
