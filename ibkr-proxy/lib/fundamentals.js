@@ -368,6 +368,11 @@ function bsfDebt(have, cur) {
     if (!dF.lines.length) {
       const lc = dF.cls && x.bs.rows.find((r) => r.tag === 'LiabilitiesCurrent');
       if (!lc || !a) continue;
+      // ושום שורה בצד ההתחייבויות (אחרי סך הנכסים) שנראית כמו חוב — גם כשהפענוח לא זיהה אותה כשורת חוב (Caterpillar ו־AES
+      // ב־10-Q: "Short-term borrowings", ‏"Long-term debt due after one year" — בלי זה יצא 0 בחברה עם ‏$37B חוב)
+      const ia = x.bs.rows.indexOf(a);
+      if (x.bs.rows.slice(ia + 1).some((r) => /Debt|Borrowing|NotesPayable|LoansPayable|CommercialPaper|ConvertibleNotes|LeaseObligation|SeniorNotes/.test(r.tag || '')
+        || /\bdebt\b|borrowing|notes payable|loans? payable|commercial paper|convertible|credit facilit|senior notes|finance lease/i.test(r.label || ''))) continue;
       const seenE = new Set();
       x.bs.cols.forEach((c, ci) => {
         if (!c || !c.end || seenE.has(c.end) || !SECFACE.colOk(c, cur) || !a.v[ci] || lc.v[ci] == null) return;
