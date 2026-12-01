@@ -5638,7 +5638,27 @@ export function devDl() { return grabOk(); }
 /* "לענן של Studio" (בחירת המשתמש 22/10/2026): רק כשהשרתון מתיר (ui.url — מנהל/"כל המודלים" + הדגל) ובמקור שלא חוסם
    את השרת. יוטיוב חוסם כתובות של חוות שרתים ("not a bot") — שם רק לטלפון */
 export const cloudBlocked = (r) => /^youtube/i.test(String((r && r.s) || '')) && !ui.yc;   // 25/10/2026: עם החשבון הייעודי בשרת — גם יוטיוב
-function cloudOk(L) { return !!(ui.url && L && L.r && !cloudBlocked(L.r)); }
+function cloudOk(L) { return !!(ui.url && L && L.r && !cloudBlocked(L.r) && !GR_LINK.includes(L.sg)); }   // sg — 1/12/2026: השרת חסום (linkSrvGeo)
+/* 1/12/2026 (בקשת המשתמש — באפליקציה הקישור "עבר" והחסימה הגיעה רק בעבודה): באפליקציה הבדיקה רצה בטלפון (כתובת ישראלית),
+   אבל "ישר לענן" מוריד מהשרת. אז אחרי שהבדיקה בטלפון עברה — אותה בדיקה בשרת, ברקע, כמו בדפדפן: חסום במדינה של השרת /
+   חוסם את השרת → ההתראה בדף הקישור, "ישר לענן" כבוי, והכפתור "להמשיך דרך הטלפון שלי". כשל אחר של הבדיקה בשרת לא חוסם
+   (העבודה עצמה — והכרטיס בדף העבודה — הם הגיבוי) */
+function linkSrvGeo(f, L) {
+  if (L.sg || !ui.url || !L.r || cloudBlocked(L.r)) return;
+  L.sg = 'busy';
+  const t0 = Date.now();
+  L.sgP = (async () => {
+    let j = await net.api('urlProbe', L.ref ? { url: L.u, ref: L.ref } : { url: L.u });
+    while (j && j.ok && j.probe && (j.probe.st === 'q' || j.probe.st === 'r') && Date.now() - t0 < LINK_WAIT_MS) {
+      await sleep(LINK_POLL_MS);
+      if (f.link !== L) return;
+      j = await net.api('urlProbe', { pid: j.probe.id });
+    }
+    const e = j && j.ok && j.probe && j.probe.st === 'e' ? j.probe.e : '';
+    L.sg = GR_LINK.includes(e) ? e : 'ok';
+    if (L.sg !== 'ok' && L.to === 'cloud') L.to = 'dev';
+  })().catch(() => { L.sg = 'ok'; }).then(() => { if (root && f.link === L) render('none'); });
+}
 const DL_PKG = 'app.thesnowball.studio', DLP_KEY = 'pwa_studio_dlp', PROBE_WAIT_MS = 240e3;
 const LINK_POLL_MS = 1500, LINK_WAIT_MS = 300e3;   // הבדיקה בשרת (בדפדפן בלי האפליקציה). 24/10/2026: 150 שנ׳ היה צמוד מדי (סריקת התור + הבדיקה עצמה)
 const dlNonce = () => Array.from({ length: 12 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 32)]).join('');
@@ -5743,7 +5763,7 @@ export function studioProbeRes(arg) {
     let r = null;
     try { r = normDevProbe(JSON.parse(b64uText(m[3]))); } catch (e) {}
     if (!r) { L.st = 'err'; L.e = 'fail'; }
-    else { L.st = 'ok'; fnlAdd('link'); L.r = r; if (r.rf && !L.ref) L.ref = r.rf; const rec = linkRec(r); L.v = rec ? rec.v : ''; }
+    else { L.st = 'ok'; fnlAdd('link'); L.r = r; if (r.rf && !L.ref) L.ref = r.rf; const rec = linkRec(r); L.v = rec ? rec.v : ''; linkSrvGeo(f, L); }
   }
   render('none');
   return true;
@@ -6010,11 +6030,16 @@ function pageLink(p) {
     const cOk = cloudOk(L);
     if (L.to === 'cloud' && !cOk) L.to = 'dev';
     const cr = rowRadio({ on: L.to === 'cloud', label: T('studioLinkToCloud'),
-      sub: cOk ? T('studioLinkToCloudS') : !ui.url ? T('studioLinkToCloudOff') : T('studioLinkToCloudNo'),
+      sub: L.sg === 'busy' && cOk ? T('studioGrChk') : cOk ? T('studioLinkToCloudS') : !ui.url ? T('studioLinkToCloudOff') : GR_LINK.includes(L.sg) ? linkErrText(L.sg) : T('studioLinkToCloudNo'),
       onClick: () => { if (cOk) { L.to = 'cloud'; render('none'); } }, k: 'link-to:cloud' });
     if (!cOk) cr.classList.add('off');
     p.append(secT(T('studioLinkToT')), list(
       rowRadio({ on: L.to !== 'cloud', label: T('studioLinkToDev'), sub: T('studioLinkToDevS'), onClick: () => { L.to = 'dev'; render('none'); }, k: 'link-to:dev' }), cr));
+    if (GR_LINK.includes(L.sg) && !f.ka && !f.vi) {   // 1/12/2026: השרת חסום — ההתראה כאן, לא רק כשהעבודה נעצרת
+      const card = h('div', 'st-lk-err'); card.dataset.k = 'link-sg';
+      card.append(ico('alert'), h('span', null, linkErrText(L.sg)));
+      p.append(h('div', 'st-gap sm'), card, grRow(() => grLink(f), 'link-gr'));
+    }
   }
   // עוד
   const sec = L.sec ? fmtDur(L.sec[0]) + '–' + fmtDur(L.sec[1]) : T('studioLinkSecAll');
@@ -6244,6 +6269,8 @@ function startLinkCloud(f) {   // ישר לענן של Studio (העובד מור
   if (ui.access === 'signin' || ui.access === 'denied') { flashSafe(ui.access === 'signin' ? T('studioErrSignin') : T('studioErrDenied')); return; }
   if (!apiMode() && !cpMode() && !ryMode() && !(f.ka && kaOk()) && !(f.qd && quOk())) { flashSafe(T('studioLinkApiOnly')); return; }   // 25/10: גם "המנוי שלי" כשיש שרת (ry)
   if (!f.ka && !f.vi && !langReady(f.from, f.to)) { flashSafe(errText('lang_unsupported')); return; }
+  if (L.sg === 'busy' && L.sgP) { flashSafe(T('studioGrChk')); L.sgP.then(() => { if (form === f && f.link === L) startLinkCloud(f); }); return; }   // 1/12/2026
+  if (GR_LINK.includes(L.sg)) { flashSafe(linkErrText(L.sg)); render('none'); return; }
   const pick = L.blind ? { h: 0 } : linkPick(L);   // 24/10/2026: "בלי בדיקה" — העובד בוחר לבד (הכי טוב עד 1080p, fetchurl.selector)
   if (!pick) return;
   ui.starting = true; render('none');
@@ -6722,7 +6749,9 @@ function grLink(f) {
   return (async () => {
     L.r = L.r || { t: urlTitle(L.u), u: L.u, d: 0, q: [], s: '', ch: [] };
     const blind0 = L.blind; L.blind = 1;
-    const spec = Object.assign(linkSpecOf(f, L, { h: 0 }), { gr: 1 });   // הטלפון בוחר (הכי טוב עד 1080p) ומעדכן שם ואורך
+    const pk = L.st === 'ok' && L.v && !blind0 ? linkPick(L) : null;   // הבדיקה בטלפון עברה — האיכות והקטע שבחרת
+    if (pk) L.blind = blind0;
+    const spec = Object.assign(linkSpecOf(f, L, pk || { h: 0 }), { gr: 1 });   // אחרת הטלפון בוחר (הכי טוב עד 1080p) ומעדכן שם ואורך
     L.blind = blind0;
     const j = await net.api('create', { spec });
     ui.starting = false;

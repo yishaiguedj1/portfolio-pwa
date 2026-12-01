@@ -178,6 +178,9 @@ const { fakeR2, ENV } = require('./_r2fake');
   for (const k of (web.match(/T\('studio(?:Gr\w*|ErrGrMux)'/g) || []).map((x) => x.slice(3, -1))) {
     ok(app.split(k + ': "').length === 3, 'מחרוזת ' + k + ' בעברית ובאנגלית');
   }
+  // 2.214.1: באפליקציה הבדיקה רצה בטלפון (ישראל) — אחריה גם בדיקה בשרת, וחסימה מכבה את "ישר לענן" ומציגה את הכפתור בדף הקישור
+  ok(/L\.v = rec \? rec\.v : ''; linkSrvGeo\(f, L\); \}/.test(web) && /!GR_LINK\.includes\(L\.sg\)\); \}/.test(web) && /data-k|card\.dataset\.k = 'link-sg'/.test(web), 'האפליקציה: בדיקה בשרת אחרי הבדיקה בטלפון, וההתראה בדף הקישור');
+  ok(/if \(GR_LINK\.includes\(L\.sg\)\) \{ flashSafe\(linkErrText\(L\.sg\)\)/.test(web), '"ישר לענן" לא מתחיל כשהשרת חסום');
   for (const f of ['res/values/strings.xml', 'res/values-en/strings.xml']) {
     const bad = rd(AND + f).split('\n').filter((l) => /<string name="phGr/.test(l) && /[^\\]'/.test(l.replace(/<[^>]+>/g, ' ')));
     ok(bad.length === 0, AND + f + ' — בלי גרש לא מוגן במחרוזות phGr (aapt נכשל)');
