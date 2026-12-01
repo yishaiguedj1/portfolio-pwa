@@ -53,7 +53,7 @@ async function fetchAll() {
   const get = async (url) => {
     for (let i = 0; i < 4; i++) {
       try {
-        const r = await fetch(url, UA);
+        const r = await fetch(url, { ...UA, signal: AbortSignal.timeout(60000) });
         if (r.status === 404) return null;
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return await r.text();

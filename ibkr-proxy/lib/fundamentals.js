@@ -38,7 +38,7 @@ async function getText(url, opts = {}, ms = 9000) {
 
 /* ---------- SEC: מיפוי תגיות (סדר = עדיפות) ---------- */
 const FLOW = {
-  rev: ['RevenuesNetOfInterestExpense', 'Revenues', 'RegulatedAndUnregulatedOperatingRevenue', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'SalesRevenueGoodsNet', 'RegulatedOperatingRevenue', 'OperatingLeaseLeaseIncome', 'SalesRevenueServicesNet'],
+  rev: ['RevenuesNetOfInterestExpense', 'Revenues', 'RegulatedAndUnregulatedOperatingRevenue', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'SalesRevenueGoodsNet', 'RegulatedOperatingRevenue', 'OperatingLeaseLeaseIncome', 'SalesRevenueServicesNet', 'InterestIncomeExpenseNet+NoninterestIncome'],
   cogs: ['CostOfRevenue', 'CostOfGoodsAndServicesSold', 'CostOfGoodsSold', 'CostOfServices', 'CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization',
     // גל 4: שתי האחיות של "בלי פחת" — ‏Ball, ‏PPG, ‏Sysco, ‏Howmet, ‏AMETEK (סחורות); ‏Cognizant, ‏IQVIA, ‏Iron Mountain, ‏GoDaddy (שירותים)
     'CostOfGoodsSoldExcludingDepreciationDepletionAndAmortization', 'CostOfServicesExcludingDepreciationDepletionAndAmortization'], // Uber, ‏Newmont ("Costs applicable to sales")
@@ -361,15 +361,35 @@ function bsfDebt(have, cur) {
   for (const x of Object.values(have || {})) {
     if (!x || !x.bs) continue;
     let dF = null; try { dF = debtFace({ bs: x.bs }, cur); } catch (e) { dF = null; }
-    if (!dF || !dF.lines.length) continue;
+    if (!dF) continue;
     const a = x.bs.rows.find((r) => r.tag === 'Assets') || x.bs.rows.find((r) => r.tag === 'LiabilitiesAndStockholdersEquity');
+    // אין שום שורת חוב במאזן (גל 12 — morning-questions.md §2.5, לפי באפט: "כמעט בלי חוב" הוא נתון, לא "לא ידוע"): 0 — רק במאזן
+    // מסווג (שורת התחייבויות שוטפות עם ערך באותה עמודה) שנקרא שלם. עד היום ריק (VRTX, ‏MRNA, ‏INCY, ‏AXON…: ‏155 תאריכים)
+    if (!dF.lines.length) {
+      const lc = dF.cls && x.bs.rows.find((r) => r.tag === 'LiabilitiesCurrent');
+      if (!lc || !a) continue;
+      // ושום שורה בצד ההתחייבויות (אחרי סך הנכסים) שנראית כמו חוב — גם כשהפענוח לא זיהה אותה כשורת חוב (Caterpillar ו־AES
+      // ב־10-Q: "Short-term borrowings", ‏"Long-term debt due after one year" — בלי זה יצא 0 בחברה עם ‏$37B חוב)
+      const ia = x.bs.rows.indexOf(a);
+      if (x.bs.rows.slice(ia + 1).some((r) => /Debt|Borrowing|NotesPayable|LoansPayable|CommercialPaper|ConvertibleNotes|LeaseObligation|SeniorNotes/.test(r.tag || '')
+        || /\bdebt\b|borrowing|notes payable|loans? payable|commercial paper|convertible|credit facilit|senior notes|finance lease/i.test(r.label || ''))) continue;
+      const seenE = new Set();
+      x.bs.cols.forEach((c, ci) => {
+        if (!c || !c.end || seenE.has(c.end) || !SECFACE.colOk(c, cur) || !a.v[ci] || lc.v[ci] == null) return;
+        seenE.add(c.end);
+        const end = c.end, ann = !/^10-Q/.test(x.form), b = per.get(end);
+        // 0 לא גובר על שורת חוב שהודפסה לאותו תאריך בהגשה אחרת (EMCOR ‏2023: ‏$5.3M ב־10-Q, וה־10-K מאוחר בלי השורה)
+        if (!b || (b.zero && ((ann && !b.ann) || (ann === b.ann && x.filed > b.filed)))) per.set(end, { v: 0, form: x.form, filed: x.filed, ann, zero: true });
+      });
+      continue;
+    }
     for (const [end, ci] of dF.cols) {
       // עמודה בלי סך נכסים — ביאור, לא מאזן (Welltower); ‏0 = עמודה ריקה (Albemarle ‏10-Q ‏2015: עמודות של 2014 עם אפסים בכל שורה)
       if (!a || !a.v[ci]) continue;
       // שורת חוב שלילית — שגיאת סימן בהגשה (Hartford ‏10-K ‏2016/2017: ‏"Long-term debt" ‏(5,084) — 2 מתוך 12,288 מאזנים; ‏wave-2.md ‏F12) — לא נספרת
       if (dF.lines.some((l) => l.v[ci] < 0)) continue;
       const ann = !/^10-Q/.test(x.form), b = per.get(end);
-      if (!b || (ann && !b.ann) || (ann === b.ann && x.filed > b.filed)) per.set(end, { v: dF.tot.get(end), form: x.form, filed: x.filed, ann });
+      if (!b || b.zero || (ann && !b.ann) || (ann === b.ann && x.filed > b.filed)) per.set(end, { v: dF.tot.get(end), form: x.form, filed: x.filed, ann });
     }
   }
   return per;
@@ -679,7 +699,32 @@ function tagFacts(node, unitPref) {
     }
   }
   for (const [k, h] of out.dur) h.all = allv.get(k);
+  if (/^[A-Z]{3}$/.test(unit)) qTypo(out);
   return out;
+}
+/* F46 (גל 12): רבעון שהגשה מאוחרת הדפיסה בטעות. ב־10-K של 2020 ‏Akamai הדפיסה בטבלה הרבעונית 688,724 להכנסות של רבעון 1 של 2018,
+   ובשלוש ההגשות שלפניו (ה־10-Q המקורי, ה־10-K של 2019, ה־10-Q של 2019) — ‏668,724; וכלל "ההגשה האחרונה גוברת" הכניס את
+   הטעות למסך. בדיקה: שנה שארבעת הרבעונים שלה מתויגים, והסכום שלהם (בערכים שנבחרו) רחוק מהשנה — ובדיוק רבעון אחד שערך
+   אחר שלו מהגשה קודמת סוגר את הפער — הערך הזה. רק בסכומי כסף (לא רווח למניה ולא מניות, שלא מסתכמים לשנה). הצגה מחדש
+   אמיתית משנה גם את השנה, ולכן הסכום שלה נשאר שלם ולא נוגעים בה */
+function qTypo(out) {
+  const qs = new Map(), next = (e) => new Date(Date.parse(e + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
+  for (const [k, h] of out.dur) { const [s, e] = k.split('|'), d = day(e) - day(s); if (d >= 80 && d <= 100) { if (!qs.has(s)) qs.set(s, []); qs.get(s).push([e, h]); } }
+  for (const [k, Y] of out.dur) {
+    const [S, E] = k.split('|'); if (day(E) - day(S) < 350 || !Y.v) continue;
+    const ch = []; let s = S;
+    for (let i = 0; i < 4; i++) { const c = (qs.get(s) || []).filter(([e]) => (i < 3 ? e < E : e === E)); if (c.length !== 1) break; ch.push(c[0][1]); s = next(c[0][0]); }
+    if (ch.length !== 4) continue;
+    const sum = ch.reduce((a, h) => a + h.v, 0), tol = Math.abs(Y.v) * 3e-4;
+    if (Math.abs(sum - Y.v) <= Math.abs(Y.v) * 3e-3) continue;
+    const fx = [];
+    // רק כשהרבעון החשוד הוגש לא אחרי השנה: רבעון שהוצג מחדש ב־10-Q **אחרי** ה־10-K האחרון של השנה (Honeywell ‏2025 — פעילות
+    // מופסקת) הוא ההצגה החדשה, והשנה עוד לא הוצגה מחדש
+    for (const h of ch) if (h.filed <= Y.filed) for (const [f, v] of h.all || []) if (v !== h.v && f < h.filed && Math.abs(sum - h.v + v - Y.v) <= tol && !fx.some((x) => x[0] === h && x[1] === v)) fx.push([h, v, f]);
+    if (fx.length !== 1) continue;
+    const [h, v] = fx[0]; let f0 = null; for (const [f, v2] of h.all) if (v2 === v && (!f0 || f > f0)) f0 = f;
+    h.v = v; h.filed = f0; h.typo = 1;
+  }
 }
 
 /* איחוד תגיות של אותו מדד: תגית ראשית, והשאר (לפי סדר העדיפות) משלימות תקופות חסרות.
@@ -990,6 +1035,12 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
       const tot = list.filter((t) => !oi.includes(t) && face.is.rows.some((r) => r.total && r.tag === t));
       const rest = list.filter((t) => onFace.includes(t) && !tot.includes(t) && !oi.includes(t)).sort((a, b) => big(b) - big(a));
       order = tot.concat(rest, oi, order.filter((t) => !tot.includes(t) && !rest.includes(t) && !oi.includes(t)));
+      // בנק (בדוח: "Net interest income" ו־"Total noninterest income" כשורות סך) — ההכנסות = הכנסות ריבית נטו + הכנסות שאינן
+      // מריבית, כמו במקורות ההשוואה; לפני שורת רכיב אחת (Fifth Third: "הכנסות חכירה" ‏$80M ב־OperatingLeaseLeaseIncome;
+      // Huntington, M&T: עמלות מלקוחות ‏~$1.6B) — עד 2/12/2026 (בדיקת העומק, גל 12, ‏F50)
+      const BK = 'InterestIncomeExpenseNet+NoninterestIncome';
+      if (list.includes(BK) && ['InterestIncomeExpenseNet', 'NoninterestIncome'].every((t) => face.is.rows.some((r) => r.total && r.tag === t))
+        && !tot.some((t) => t !== BK && big(t) >= 0.9 * (big('InterestIncomeExpenseNet') + big('NoninterestIncome')))) order = [BK].concat(order.filter((t) => t !== BK));
     }
     // מזומן: סדר קבוע — הכולל מזומן מוגבל אחרון גם כשהוא השורה במאזן (בשנים קודמות הוא סך התזרים: IFF 2022 ‏$552M כולל
     // מזומן של פעילות מוחזקת למכירה, מול "מזומן ושווי מזומנים" ‏$483M שהודפס במאזן)
@@ -1377,8 +1428,10 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
   const netCapex = !!(tags.capex && !/\+/.test(tags.capex) && ((face && face.cf && face.cf.rows) || []).some((r) => r.tag === tags.capex && /\bnet\b/i.test(r.label || '')));
   const qneg = [];
   const pairAt = (h2, h1, o) => { const g = o && h1.all ? [...h1.all.keys()].filter((f) => f <= o).sort().pop() : null; return g ? h2.all.get(o) - h1.all.get(g) : null; };
+  // F49 (גל 12): גם דיבידנד למניה לא שלילי — רבעון שיצא שלילי הוא חיסור של בסיסים שונים (Applied Materials ‏FY2016–17 ‏‎−0.20,
+  // ‏Mosaic ‏2025 ‏‎−439,999, ‏Leidos ‏2016 ‏‎−13.32 — דיבידנד מיוחד בשנה, תיוג של ערך מצטבר כרבעון) — לא מוצג
   const nonNegQ = (k, h2, h1, v) => {
-    if (!(v < 0) || k !== 'capex' || netCapex) return v;
+    if (!(v < 0) || (k !== 'capex' && k !== 'dps') || (k === 'capex' && netCapex)) return v;
     const fs = h2.all ? [...h2.all.keys()].sort() : [];
     for (const x of [pairAt(h2, h1, fs[0]), pairAt(h2, h1, fs[fs.length - 1])]) if (x != null && x >= 0) return x;
     return null;
@@ -1432,7 +1485,7 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
         const pk = dur.has(ka) && hs.every((x, i) => x && x[0].v === Q[k][qs[i]]) ? subPick(merged[k], ka, dur.get(ka), hs, k) : { v: A[k][e] - qs.reduce((t, q) => t + Q[k][q], 0) };
         if (!pk) { if (!qneg.some((x) => x.m === k && x.p === e)) qneg.push({ k: 'qmix', m: k, p: e, x: 'rst' }); continue; }
         const v = pk.v;
-        if (v < 0 && k === 'capex' && !netCapex) { if (!qneg.some((x) => x.m === k && x.p === e)) qneg.push({ k: 'qmix', m: k, p: e }); continue; }
+        if (v < 0 && ((k === 'capex' && !netCapex) || k === 'dps')) { if (!qneg.some((x) => x.m === k && x.p === e)) qneg.push({ k: 'qmix', m: k, p: e }); continue; }
         Q[k][e] = v; qset.add(e); (derived[k] = derived[k] || []).push(e);
       }
     }
@@ -1635,7 +1688,8 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
     if (D.debt && D.stb && D.stb[e]) D.debt[e] = (D.debt[e] || 0) + D.stb[e];
     if (debtLine && debtLine.has(e)) { if (!D.debt) D.debt = {}; D.debt[e] = debtLine.get(e); }
     // המאזן המודפס של ההגשה (bsfDebt) — אותו יום או עד 3 ימים (שנה של 52/53 שבועות: סוף העמודה מול סוף התקופה)
-    if (bsfM && bsfM.size) { const p = bsfAt(bsfM, e); if (p && p.v != null) { if (!D.debt) D.debt = {}; D.debt[e] = p.v; bsfN++; } }
+    // 0 (מאזן בלי שורת חוב) — רק כשאין לנו ערך אחר: חוב שמופיע בביאור בלבד נשאר כמו היום
+    if (bsfM && bsfM.size) { const p = bsfAt(bsfM, e); if (p && p.v != null && !(p.zero && D.debt && D.debt[e] != null)) { if (!D.debt) D.debt = {}; D.debt[e] = p.v; bsfN++; } }
   }
   // פחת והשקעות הוניות של השנה — מדף התזרים המודפס (bsfCf, גל 3 F13). רק השנתי; הרבעונים נשארים מהסדרה (הרבעון הרביעי — מחושב)
   const cfy = [];
@@ -2505,21 +2559,29 @@ async function secFace(cik, sub) {
 
 /* ---------- הכל יחד ---------- */
 const FUND_TTL = 12 * H;
+// חברות דואליות (בדיקת העומק, גל 12 — שלב 3, 1/12/2026): אותה חברה נסחרת בת״א ומגישה ל־SEC (10-K או 20-F, בדולרים), ומניה
+// בת״א = מניה (או ADS) אחת בארה״ב. עד היום הסימול בת״א קיבל רק 4 שנים מ־Yahoo ובהגדרות של Yahoo (רכוש קבוע וחוב כולל
+// חכירות), בעוד שהסימול האמריקאי של אותה חברה מקבל 12+ שנים מהדוחות. עכשיו הדוחות מ־SEC (דרך הסימול האמריקאי), והמחיר,
+// הפרופיל והתחזיות — מת״א (בשקלים; analysis.js ממיר את המחיר לדולר). רק רשימה סגורה ומאומתת: סימול זהה בשתי הבורסות
+// אינו בהכרח אותה חברה (MTRX.TA ≠ MTRX), ויחס ADS שאינו 1:1 ישבש את הרווח למניה. נמדד על 9 הדואליות (wave-12.md §3):
+// מגישות 20-F (NICE, ESLT, ICL, TSEM, NVMI, ENLT, CAMT) — אין רבעונים ואין 12 חודשים ב־SEC, כך שהמעבר היה מוחק את לשונית
+// הרבעונים; ORA — החוב של פרויקטים בלי חזרה מודפס בממדים ואצלנו חסר (F45). לכן כרגע רק TEVA (10-K, ביקום ומאומתת)
+const TA_SEC = { 'TEVA.TA': 'TEVA' };
 async function fundamentals(sym0) {
   const sym = String(sym0 || '').trim().toUpperCase();
   const hit = cget('fund:' + sym, FUND_TTL); if (hit) return hit;
-  const ta = /\.TA$/.test(sym);
+  const ta = /\.TA$/.test(sym), dual = TA_SEC[sym] || null;
   const errs = [];
   const safe = (p, code) => p.catch((e) => { errs.push(code + ':' + (e && e.message ? String(e.message).slice(0, 24) : 'x')); return null; });
   const monthly = safe(yahooMonthly(sym), 'px');
   const summary = safe(monthly.then((m) => yahooSummary(sym, (m && m.div) || (ta ? 100 : 1))), 'qs');
-  const ysTs = safe(yahooTs(sym), 'yts');
+  const ysTs = safe(yahooTs(dual || sym), 'yts'); // דואלית: הסדרות של הסימול האמריקאי — כמו הדוחות
   const nq = ta ? Promise.resolve(null) : safe(nasdaqForecast(sym), 'nq');
   const peersP = safe(yahooPeers(sym), 'peers');
   let sec = null, cik = null, face = null, xbAdded = [], secPr = null, sbcX = null;
-  if (!ta) {
+  if (!ta || dual) {
     try {
-      cik = (await cikMap()).get(secSym(sym)) || null;
+      cik = (await cikMap()).get(secSym(dual || sym)) || null;
       if (cik) {
         const SH = { headers: { 'User-Agent': SEC_UA() } }, prev = CIK_PREV[cik];
         const subP = getJson('https://data.sec.gov/submissions/CIK' + cik + '.json', SH, 8000).catch(() => null);
@@ -2687,7 +2749,7 @@ async function handle(body, res) {
 
 // בקשה ל־SEC עם המזהה (עבודת הרקע של המאזנים — server.js → startBsf → lib/bsfiled.js)
 const secText = (u) => getText(u, { headers: { 'User-Agent': SEC_UA() } }, 15000);
-module.exports = { handle, fundamentals, tagQ, tagTTM, BX_TAGS, holes, q4Press, q4Ni, fxMonthly, adrRatio, FX_FRED, capexNil, debtFace, bsfDebt, bsfCf, bsfIs, secText, secFacts, goneSince, noteFlags, flaggedSyms, warnKinds, CHECK_INFO, FLAG_PRE, q4Eps, finArmOf, yQuarterFill, qShares, macro, yahooMonthly, normalizeSec, mergeTags, fixRuns, faceCheck, secFace, cikMap, secSym, mergeFacts, CIK_PREV, validate, crossCheck, parseYahooTs, parseSummary, parseMonthly, parseNasdaq, parsePeers, parseFred, parseTreasury,
+module.exports = { handle, fundamentals, TA_SEC, tagQ, tagTTM, BX_TAGS, holes, q4Press, q4Ni, fxMonthly, adrRatio, FX_FRED, capexNil, debtFace, bsfDebt, bsfCf, bsfIs, secText, secFacts, goneSince, noteFlags, flaggedSyms, warnKinds, CHECK_INFO, FLAG_PRE, q4Eps, finArmOf, yQuarterFill, qShares, macro, yahooMonthly, normalizeSec, mergeTags, fixRuns, faceCheck, secFace, cikMap, secSym, mergeFacts, CIK_PREV, validate, crossCheck, parseYahooTs, parseSummary, parseMonthly, parseNasdaq, parsePeers, parseFred, parseTreasury,
   industryFor, industryData, _cache: cache,
   // התגיות המועמדות לכל שורה — לכלי ההשוואה (fundxcheck: SEC גולמי גם לתקופות שהושלמו מתגית משנית). נשמט ב־f9db4c74 — tools/fund-xcheck.js מצפה לו
   TAGS: { gaap: { ...FLOW, ...INST }, ifrs: IFRS } };

@@ -43,7 +43,7 @@ const getNet = async (url) => {
   for (let i = 0; i < 4; i++) {
     const w = last + gap - Date.now(); last = Math.max(Date.now(), last + gap); if (w > 0) await sleep(w);
     nReq++;
-    let r; try { r = await fetch(url, { headers: { 'User-Agent': 'TheSnowball/1.0 data@thesnowball.app' } }); } catch (e) { if (i === 3) throw e; await sleep(2000 * (i + 1)); continue; }
+    let r; try { r = await fetch(url, { headers: { 'User-Agent': 'TheSnowball/1.0 data@thesnowball.app' }, signal: AbortSignal.timeout(60000) }); } catch (e) { if (i === 3) throw e; await sleep(2000 * (i + 1)); continue; }
     if (r.status === 404) throw new Error('http_404');
     if (r.status === 429 || r.status === 403) { await sleep(10000 * (i + 1)); continue; }
     if (!r.ok) { if (i === 3) throw new Error('http_' + r.status); await sleep(2000); continue; }

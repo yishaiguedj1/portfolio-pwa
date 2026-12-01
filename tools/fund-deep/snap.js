@@ -39,10 +39,14 @@ function loadAnalysis() {
 
 /* ---------- צילום ---------- */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// --local <fundamentals.js>: בלי השרתון — handle של קובץ מקומי (לפני/אחרי של שינוי בשרתון, גל 12). אותה תשובה כמו op:'fund'
+const LOCAL = arg('local') && arg('local') !== true ? require(path.resolve(String(arg('local')))) : null;
 async function post(body, tries = 4) {
+  if (LOCAL) return LOCAL.handle(body, { status: () => ({ json: (v) => v }) });
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetch(API, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      // גל 12: מגבלת זמן — בקשה אחת שנתקעה עצרה את הצילום של כל היקום לשעתיים
+      const r = await fetch(API, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) });
       if (r.status === 429) { await sleep(65000); continue; }
       const t = await r.text();
       if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + t.slice(0, 200));

@@ -2864,6 +2864,7 @@ def prepare_subs(args):
 
 def subs_prep(ctx):
     """קובץ כתוביות: המקור לתרגום (tr/source.md) + המילון שלך + הערות — במקום plan/align (הכתוביות כבר מחולקות)."""
+    apply_notes(ctx)                             # 01/12/2026 (בדיקת העומק, המלצה 15): לפני tr-prep — "S3 היא …" מגיע לתוויות
     vt(ctx, ['tr-prep', ctx.name])
     gl_merge(ctx)
     apply_notes(ctx)
@@ -3916,7 +3917,8 @@ def sm_collect(ctx):
         for v in speakers_from_brief(brief).values():
             g = gender_of(v)
             nm = str(v.get('name') or '')
-            if g and nm and not _SM_DOUBT.search(nm) and 'לא ודאי' not in str(v.get('gender') or '') \
+            if g and nm and v.get('name_sure') is not False and not _SM_DOUBT.search(nm) \
+                    and 'לא ודאי' not in str(v.get('gender') or '') \
                     and not any(c[0] == nm for c in ch):
                 ch.append([nm, g, v.get('role') or ''])
     v = sm_valid({'gl': gl[:SM_GL], 'ch': ch[:SM_CH]}, mask=SM_UNSURE | SM_FIX)
@@ -3988,6 +3990,7 @@ def align(args):
     else:
         vt(ctx, ['align', ctx.name], 'al', base, 0.9)
     vt(ctx, ['plan', ctx.name])
+    apply_notes(ctx)                             # 01/12/2026 (בדיקת העומק, המלצה 15): לפני tr-prep — "S3 היא …" מגיע לתוויות
     vt(ctx, ['tr-prep', ctx.name])
     gl_merge(ctx)                                # v380: המונחים מהמילון שלך שמופיעים בסרטון
     apply_notes(ctx)                             # v382: הערות שלך שכבר נקראו → לתדריך
@@ -4006,6 +4009,7 @@ def align_prep(ctx):
     """ייבוא ההגהה + תכנון על זמני התמלול — מספיק כדי להתחיל לתרגם לפני היישור."""
     vt(ctx, ['edit-import', ctx.name])
     vt(ctx, ['plan', ctx.name])
+    apply_notes(ctx)                             # 01/12/2026 (בדיקת העומק, המלצה 15): לפני tr-prep — "S3 היא …" מגיע לתוויות
     vt(ctx, ['tr-prep', ctx.name])
     gl_merge(ctx)                                # v380: המונחים מהמילון שלך שמופיעים בסרטון
     apply_notes(ctx)                             # v382: הערות שלך שכבר נקראו → לתדריך

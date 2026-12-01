@@ -49,19 +49,22 @@ def bsf_pages(w, c, st, end, cache, months=12):
         if not cols:
             continue
         sc = d.get('scale') or {}
-        out, filled = set(), 0
+        out, filled, rowv = set(), 0, []
         for r in d.get('rows') or []:
-            got = False
+            got, rv = False, set()
             for i in cols:
                 v = r['v'][i] if i < len(r.get('v') or []) else None
                 if v is None:
                     continue
                 f = (sc.get('cols') or [None] * (i + 1))[i] if sc.get('cols') and i < len(sc['cols']) and sc['cols'][i] is not None else sc.get('cur', 1)
                 out.add(abs(round(v * (f or 1))))
+                rv.add(abs(round(v * (f or 1))))
                 got = True
             filled += got
+            if rv:
+                rowv.append((r.get('ns') or '', r.get('tag') or '', r.get('label') or '', sorted(rv)))
         # עמודה חלקית (גל 7): העמודה של התקופה מלאה בפחות ממחצית השורות של הדף — הצגה של כמה שורות בלבד, לא דוח מלא של התקופה
-        x = dict(x, _part=filled * 2 < len(d.get('rows') or []))
+        x = dict(x, _part=filled * 2 < len(d.get('rows') or []), _rows=rowv)
         pages.append((x, sorted(out)))
     pages.sort(key=lambda p: p[0]['filed'], reverse=True)
     return pages
@@ -77,6 +80,28 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 STMT = {'cf': 'CF', 'bs': 'BS', 'is': 'IS'}
 PER_SHARE = {'eps', 'dps'}
+# גל 12 — "בשורה של המדד" (לקח F44): שורה היא של המדד כשהתגית שלה ברשימה של המוצר, או כשהתגית פרטית (לא us-gaap/ifrs) והתווית
+# שלה היא של המדד. ‏F44 הראה ש"מודפס בשורה כלשהי" (‏--anytag, ‏-r) לא מבחין בין ריבית ל"הכנסות אחרות" שוות־ערך
+import re
+ROW_LAB = {
+    'int': re.compile(r'interest expense|interest(,| and other)? net|interest and debt|interest on (debt|borrowings)|finance (cost|expense)|borrowing cost', re.I),
+    'pretax': re.compile(r'before (provision for )?(income )?tax|pre-?tax|before taxes', re.I),
+    'tax': re.compile(r'income tax|provision for (income )?taxes|tax (expense|provision|benefit)|taxes on income', re.I),
+    'cogs': re.compile(r'cost of (sales|revenue|goods|products|services|operations)|costs? of (net )?(sales|revenues)', re.I),
+    'rnd': re.compile(r'research|development', re.I),
+    'op': re.compile(r'operating (income|profit|loss|earnings)|(income|loss|earnings) from operations', re.I),
+}
+NEG_LAB = re.compile(r'other (income|expense|revenue)|noncontrolling|minority|equity in', re.I)
+
+
+def metric_row(k, ns, tag, label, tags):
+    """השורה היא של המדד k: התגית ברשימה של המוצר, או תגית פרטית בתווית של המדד (ולא "הכנסות אחרות"/מיעוט)"""
+    if tag in (tags.get(k) or []):
+        return True
+    if ns in ('us-gaap', 'ifrs-full'):
+        return False
+    rx = ROW_LAB.get(k)
+    return bool(rx and rx.search(label) and not NEG_LAB.search(label))
 
 
 def month_end(d):
@@ -116,6 +141,7 @@ def main():
     ap.add_argument('--ciks', default=os.path.join(HERE, 'ciks.tsv'))
     ap.add_argument('--out', default=None)
     ap.add_argument('--anytag', action='store_true', help='גל 5 (F20): כל שורה בדוח, לא רק התגיות של המוצר')
+    ap.add_argument('--row', action='store_true', help='גל 12: עם --bsf — פסק שני "בשורה של המדד" (התגית של המוצר או תווית המדד), עמודה row')
     ap.add_argument('--bsf', action='store_true', help='גל 6: neither / nofsds — פסק דין שני מדפי ה־R של כל 10-K (<w>/bsf)')
     o = ap.parse_args()
     TAGS, ST = product_tags(os.path.abspath(o.fs))
@@ -168,6 +194,12 @@ def main():
                 a, b = any(same(old, x, k) for x in pr), any(same(new, x, k) for x in pr)
                 v = ('both' if a and b else 'better' if b else 'worse' if a else 'neither') + ('-rk' if skip else '-r')
                 printed = pr
+                if o.row:
+                    mr = [x for rr in pages[0][0]['_rows'] if metric_row(k, rr[0], rr[1], rr[2], TAGS) for x in rr[3]]
+                    a, b = any(same(old, x, k) for x in mr), any(same(new, x, k) for x in mr)
+                    rowv = 'both' if a and b else 'better' if b else 'worse' if a else 'neither'
+                    cnt[(k, 'row:' + rowv)] += 1
+                    v = v + '/row:' + rowv
         cnt[(k, v)] += 1
         res.append([sym, mode, k, end, old, new, v] + ([printed] if printed else []))
     by = {}
@@ -175,7 +207,8 @@ def main():
         by.setdefault(k, {})[v] = n
     print(json.dumps(by, ensure_ascii=False))
     for r in res:
-        if r[6] in ('worse', 'neither', 'ambig', 'worse-r', 'neither-r', 'worse-rk', 'neither-rk') or r[6].endswith('/nor'):
+        v0 = r[6].split('/row:')[0]
+        if v0 in ('worse', 'neither', 'ambig', 'worse-r', 'neither-r', 'worse-rk', 'neither-rk') or v0.endswith('/nor') or r[6].endswith('/row:worse'):
             print(' ', *r)
     json.dump(res, open(o.out or os.path.join(o.w, 'judge.json'), 'w'))
 

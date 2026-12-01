@@ -61,8 +61,30 @@ def speaker_label(spk: str | None, speakers: dict) -> str:
     g = gender_of(info)
     # 26/10/2026 (ניתוח האיכות: 57 הערות מגדר): המגדר ליד השם בכל החלפת דובר — עד היום רק בטבלה שבתדריך, והמתרגם
     # (בעיקר Haiku) כתב "אני חושב" למראיינת ו"אני מוכנה" לגבר
-    tail = " · " + ("אישה" if g == "f" else "גבר") if g else ""
+    # 01/12/2026 (בדיקת העומק, המלצות 1 ו־7): שם לא ודאי — "(?)"; מגדר לא ודאי — "כנראה" (רמז בלבד, בלי [gen])
+    if name and info.get("name_sure") is False:
+        name += " (?)"
+    tail = (" · " + ("" if gender_sure(info) else "כנראה ") + ("אישה" if g == "f" else "גבר")) if g else ""
     return (f"{spk} · {name}" if name else spk) + tail
+
+
+def part_spks(c: dict) -> list:
+    """התוויות של שני החלקים בכתובית של שני דוברים. 01/12/2026 (בדיקת העומק, המלצה 16): שאלה ותשובה עם אותה תווית
+    (הזיהוי הקולי לא הבדיל ביניהם) — התשובה של מישהו אחר: החלק השני בלי תווית (לא מיוחס לשואל, ובלי [gen])."""
+    s = [p.get("spk") for p in (c.get("parts") or [])]
+    if len(s) == 2 and s[0] and s[0] == s[1]:
+        s[1] = None
+    return s
+
+
+def part_label(spk: str | None, speakers: dict) -> str:
+    return speaker_label(spk, speakers) if spk else "דובר אחר"
+
+
+_G_F = ("נקבה", "אישה", "אשה", "נשי", "ילדה", "נערה", "בחורה")
+_G_M = ("זכר", "גבר", "גברי", "ילד", "נער", "בחור")
+_G_LAT = re.compile(r"(?i)(?<![a-z])(f|female|woman|girl|m|male|man|boy)(?![a-z])")
+_G_DOUBT = re.compile(r"(?i)לא ודאי|לא בטוח|לא ברור|כנראה|ככל הנראה|ניחוש|משוער|\?|קול|voice|hz|הרץ")
 
 
 def gender_of(info: dict | None) -> str:
@@ -72,46 +94,137 @@ def gender_of(info: dict | None) -> str:
     # כתב "לא ודאי", המגדר היה נכון ב־11 מתוך 14. העבודה מדליקה את VT_GQ (job._vt) רק כשהדגל פעיל; נמדד ב־M2 (מונה gen)
     if os.environ.get("VT_GQ") == "1" and ("לא ודאי" in g or "?" in g):
         return ""
-    f, m = ("נקבה" in g or "אישה" in g), ("זכר" in g or "גבר" in g)
+    # 01/12/2026 (בדיקת העומק, המלצה 1): גם "נשי", "אשה", "ילדה", "M/F" (100 מגדרים בתדריכים לא זוהו)
+    words = re.sub(r"[^\w\u0590-\u05ff]+", " ", g).split()
+    f = any(w.lstrip("ו") in _G_F for w in words)
+    m = any(w.lstrip("ו") in _G_M for w in words)
+    if not (f or m):
+        lat = {x.lower()[0] for x in _G_LAT.findall(g)}
+        lat = {"f" if x in ("f", "w", "g") else "m" for x in lat}
+        f, m = "f" in lat, "m" in lat
     return "f" if f and not m else "m" if m and not f else ""
 
 
-_SPK_LABEL = re.compile(r"^\s*\**\s*(S\d{1,2})\b")
+def gender_sure(info: dict | None) -> str:
+    """01/12/2026 (בדיקת העומק, המלצה 7): המגדר רק כשהוא ודאי — לא "לא ודאי"/"כנראה"/"?", לא ניחוש מהקול, ולא כשהשם
+    עצמו לא ודאי. רק עליו נאכפת [gen] (ובעקבותיה KEEP_BACK); מגדר לא ודאי הוא רמז בתווית בלבד."""
+    g = gender_of(info)
+    if not g or (info or {}).get("name_sure") is False or _G_DOUBT.search(str((info or {}).get("gender") or "")):
+        return ""
+    return g
+
+
+_SPK_LABEL = re.compile(r"^\s*[*`'\"\[(]*\s*(S\d{1,2})\b")
+_SPK_ALL = re.compile(r"\bS\d{1,2}\b")
+_NAME_DOUBT = re.compile(r"לא ודאי|לא בטוח|לא מזוהה|כנראה|ככל הנראה|ניחוש|\?")
+_SPK_LIST = re.compile(r"^\s*(?:[-*•]\s*)?[*`]*\s*(S\d{1,2})\s*[*`]*\s*(?:=|:|–|—)\s*(.+)$")
+_NOTE_SPK = re.compile(r"\b(S\d{1,2})\s*(?:=|:|–|—|היא|הוא|זה|זו|זאת)\s*([^,.;\n]+)")
+
+
+def _clean_cell(x: str) -> str:
+    return x.strip().strip("`*").strip()
+
+
+def _spk_entry(name_cell: str, role: str, gender: str) -> dict | None:
+    """תא שם → {name, name_sure, role, gender}; "(לא ודאי)" כבר לא נמחק בשקט — נשמר כ־name_sure=False."""
+    unsure = bool(_NAME_DOUBT.search(name_cell))
+    name = re.sub(r"\s*\([^)]*\)\s*", " ", name_cell)
+    name = re.sub(r"\s*[—–-]\s*(?:לא ודאי[ת]?|כנראה)\s*$", "", name).strip(" ,*`?")
+    if not name or name in ("—", "-") or "לא דובר" in name:
+        return None
+    return {"name": name[:40], "name_sure": not unsure, "role": role[:60], "gender": gender[:30]}
 
 
 def speakers_from_brief(text: str) -> dict[str, dict]:
-    """טבלת הדוברים שההגהה כותבת בתדריך (| S1 | שם | תפקיד | מגדר | …) → {S1: {name, role, gender}}.
-    לפי שורת הכותרת של הטבלה; תווית שהטבלה אומרת שאינה דובר ("לא דובר נפרד") — בחוץ."""
+    """טבלת הדוברים שההגהה כותבת בתדריך (| S1 | שם | תפקיד | מגדר | …) → {S1: {name, name_sure, role, gender}}.
+    לפי שורת הכותרת של הטבלה; תווית שהטבלה אומרת שאינה דובר ("לא דובר נפרד") — בחוץ.
+
+    01/12/2026 (בדיקת העומק, המלצה 1 — נמדד על 152 תדריכים: 4 טבלאות נעלמו, 31 תוויות לא נקראו, 613 "לא ודאי" נמחקו):
+    תווית בגרשיים הפוכים; עמודה לפני התווית; תא עם כמה תוויות ("S3/S7") — לכל אחת; תווית שכבר נקראה לא נדרסת;
+    רק טבלת הדוברים הראשונה (טבלת "מי פונה למי" לא דורסת שם ומגדר); גם צורת רשימה `S1 = …` כשאין טבלה;
+    הערות המשתמש בסוף התדריך ("S3 היא …") — גוברות."""
     out: dict[str, dict] = {}
     cols: dict[str, int] = {}
+    done = False                      # טבלת הדוברים הראשונה נקראה — טבלה אחרת עם "מגדר" לא נקראת
+    in_table = False
+    notes = []
+    in_notes = False
     for raw in (text or "").splitlines():
         line = raw.strip()
+        if line.startswith("#"):
+            in_notes = "הערות מהמשתמש" in line
+        elif in_notes and line:
+            notes.append(line)
         if not line.startswith("|"):
+            if in_table and out:
+                done = True
+            in_table = False
             cols = {} if not line else cols
             continue
+        in_table = True
         cells = [x.strip() for x in line.strip("|").split("|")]
         if all(re.fullmatch(r":?-{2,}:?", x) for x in cells if x):
             continue
-        m = _SPK_LABEL.match(cells[0]) if cells else None
-        if not m:
-            hdr = {}
-            for i, h in enumerate(cells):
-                if "מגדר" in h and "gender" not in hdr:
-                    hdr["gender"] = i
-                elif "תפקיד" in h and "role" not in hdr:
-                    hdr["role"] = i
-                elif "שם" in h and "name" not in hdr:
-                    hdr["name"] = i
-            if "gender" in hdr:
-                cols = hdr
+        li = next((i for i, x in enumerate(cells[:2]) if _SPK_LABEL.match(x)), None)
+        if li is None or not cols:
+            if li is None and not done:
+                hdr = {}
+                for i, h in enumerate(cells):
+                    h = _clean_cell(h)
+                    if "מגדר" in h and "gender" not in hdr:
+                        hdr["gender"] = i
+                    elif "תפקיד" in h and "role" not in hdr:
+                        hdr["role"] = i
+                    elif "שם" in h and "name" not in hdr:
+                        hdr["name"] = i
+                    elif ("תווית" in h or "דובר" in h) and "label" not in hdr:
+                        hdr["label"] = i
+                if "gender" in hdr and ("label" not in hdr or hdr["label"] < hdr["gender"]):
+                    cols = hdr
             continue
-        if not cols:
+        if done:
             continue
-        get = lambda k: cells[cols[k]] if k in cols and cols[k] < len(cells) else ""
-        name = re.sub(r"\s*\([^)]*\)\s*", " ", get("name")).strip(" ,*")
-        if not name or name in ("—", "-") or "לא דובר" in name:
+        li = cols.get("label", li)
+        if li >= len(cells):
             continue
-        out[m.group(1)] = {"name": name[:40], "role": get("role")[:60], "gender": get("gender")[:30]}
+        labels = list(dict.fromkeys(_SPK_ALL.findall(_clean_cell(cells[li]))))
+        get = lambda k: _clean_cell(cells[cols[k]]) if k in cols and cols[k] < len(cells) else ""
+        e = _spk_entry(get("name"), get("role"), get("gender"))
+        if not e:
+            continue
+        for lab in labels:
+            out.setdefault(lab, dict(e))
+    if not out:
+        for raw in (text or "").splitlines():
+            m = _SPK_LIST.match(raw)
+            if not m:
+                continue
+            body = m.group(2)
+            g = "נקבה" if gender_of({"gender": body}) == "f" else "זכר" if gender_of({"gender": body}) == "m" else ""
+            if g and _G_DOUBT.search(body):
+                g += " (לא ודאי)"
+            name = re.split(r"[,(;·|]|\s[—–-]\s", body, maxsplit=1)[0]
+            e = _spk_entry(name + (" (לא ודאי)" if _NAME_DOUBT.search(body) else ""), "", g)
+            if e:
+                out.setdefault(m.group(1), e)
+    for line in notes:                 # הערות המשתמש גוברות: "S3 היא דמות־ד", "S2 = דמות־ב, אישה"
+        for m in _NOTE_SPK.finditer(line):
+            body = m.group(2).strip()
+            verb = line[m.end(1):m.start(2)]
+            g = gender_of({"gender": body}) or ("f" if "היא" in verb or "זו" in verb or "זאת" in verb else
+                                                 "m" if "הוא" in verb or "זה" in verb else "")
+            name = re.split(r"[,(;·]|\s[—–-]\s", body, maxsplit=1)[0]
+            name = " ".join(w for w in name.split() if w.lstrip("ו") not in _G_F + _G_M).strip()
+            cur = dict(out.get(m.group(1)) or {})
+            if name and len(name) <= 40 and not name.startswith("לא "):
+                cur.update(name=name, name_sure=True)
+            if g:
+                cur["gender"] = "נקבה" if g == "f" else "זכר"
+            if cur.get("name"):
+                cur.setdefault("role", "")
+                cur.setdefault("gender", "")
+                cur["src"] = "note"
+                out[m.group(1)] = cur
     return out
 
 
@@ -139,8 +252,9 @@ def render_batch(k: int, total: int, batch: list[dict], prev: list[dict], he: di
         meta = f"{fmt_ts(c['speech_s'])[3:]} · {c['dur']:.1f}ש׳ · ≤{c['budget']}"
         if c.get("parts"):
             p1, p2 = c["parts"]
-            lines.append(f"#{c['id']} [שני דוברים · {meta}] {speaker_label(p1['spk'], speakers)}: {p1['en']} "
-                         f"|| {speaker_label(p2['spk'], speakers)}: {p2['en']}")
+            s1, s2 = part_spks(c)
+            lines.append(f"#{c['id']} [שני דוברים · {meta}] {part_label(s1, speakers)}: {p1['en']} "
+                         f"|| {part_label(s2, speakers)}: {p2['en']}")
         else:
             lines.append(f"#{c['id']} [{meta}] {c['en']}")
     lines.append("")
@@ -199,8 +313,9 @@ def render_source(cues: list[dict], speakers: dict, size: int = 150) -> tuple[st
                 out.append(f"**{speaker_label(cur, speakers)} · {fmt_ts(c['speech_s'])[:8]}**")
             if c.get("parts"):
                 p1, p2 = c["parts"]
-                out.append(f"#{c['id']} ≤{c['budget']} [שני דוברים] {speaker_label(p1['spk'], speakers)}: "
-                           f"{p1['en']} || {speaker_label(p2['spk'], speakers)}: {p2['en']}")
+                s1, s2 = part_spks(c)
+                out.append(f"#{c['id']} ≤{c['budget']} [שני דוברים] {part_label(s1, speakers)}: "
+                           f"{p1['en']} || {part_label(s2, speakers)}: {p2['en']}")
             else:
                 out.append(f"#{c['id']} ≤{c['budget']} {c['en']}")
         out.append("")
@@ -621,12 +736,12 @@ def gender_issues(cues: list[dict], he: dict[str, str], speakers: dict | None) -
         if not t or t in ("=", "∅"):
             continue
         if c.get("parts"):
-            segs = list(zip([p.get("spk") for p in c["parts"]], t.split("||"))) if "||" in t else []
+            segs = list(zip(part_spks(c), t.split("||"))) if "||" in t else []
         else:
             segs = [(c.get("spk"), t)]
         for spk, txt in segs:
             info = speakers.get(spk or "") or {}
-            g = gender_of(info)
+            g = gender_sure(info)                # 01/12/2026 (המלצה 7): [gen] רק על מגדר ודאי
             for hit in gender_slips(txt, g)[:1]:
                 who = (info.get("name") or spk) + (", אישה" if g == "f" else ", גבר")
                 out.append(f"- #{k}: [gen] הדובר {spk} ({who}) — '{hit}' {'בלשון זכר' if g == 'f' else 'בלשון נקבה'}; "
@@ -690,12 +805,12 @@ def agreement_issues(cues: list[dict], he: dict[str, str], speakers: dict | None
         if not t or t in ("=", "∅"):
             continue
         if c.get("parts"):
-            segs = list(zip([p.get("spk") for p in c["parts"]], t.split("||"))) if "||" in t else []
+            segs = list(zip(part_spks(c), t.split("||"))) if "||" in t else []
         else:
             segs = [(c.get("spk"), t)]
         for spk, txt in segs:
             info = (speakers or {}).get(spk or "") or {}
-            g = gender_of(info)
+            g = gender_sure(info)                # 01/12/2026 (המלצה 7): "self" רק על מגדר ודאי; התאמת נושא ונשוא — בלי קשר
             hits = agreement_slips(txt, g, dep)
             if not hits:
                 continue
