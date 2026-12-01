@@ -225,6 +225,21 @@ def sbc_amt(snap, sbcx, i, rel, t):
         if pick:
             (v, mm), c = pick
             return {'v': v, 's': 'pr', 'ci': allv.index(c), 'm': mm, 'n': len(vs0)}
+    # B-058 (§2ד.1, וההבהרות ב־§2ה): "מוציא" ואין שום תגמול ב־XBRL — הסכום מהשורה בגישור (כפי שהודפסה): העמודה הראשונה, או השנייה
+    # כשהשנים מהישן לחדש (r[14] ‏−1) ומספר העמודות זוגי; סדר הגודל — היחידות שבטבלה (r[13]) או מיליונים/אלפים/יחידות, ובכל מקרה רק
+    # כשהתגמול 0.1%–30% מההכנסות של הרבעון
+    bxi = (snap.get('bx') or {}).get(snap['q'][i]) or []
+    no_ap = not (len(bxi) > 2 and fin(bxi[2]) and bxi[2] > 0)      # "אין שום תג": גם לא APIC
+    if rel is not None and rel[1] and not ref > 0 and no_ap and isinstance(vs0, list) and vs0:
+        ix = 1 if f_(rel, 14) == -1 and len(vs0) % 2 == 0 else 0
+        c = vs0[ix] if ix < len(vs0) else None
+        u = f_(rel, 13)
+        rev = ((snap.get('Q') or {}).get('rev') or [None] * (i + 1))[i]
+        if fin(c) and c > 0 and fin(rev) and rev > 0:
+            for m in ([u] if fin(u) and u else [1e6, 1e3, 1.0]):
+                mm = m / (1 - t) if f_(rel, 6) else m
+                if 0.001 <= c * mm / rev <= 0.30:
+                    return {'v': c * mm, 's': 'pr', 'ci': ix, 'm': mm, 'n': len(vs0)}
     v, src = xbrl_sbc(snap, i)
     return {'v': v, 's': src}
 
@@ -456,6 +471,10 @@ def compute(snap, pxk=None):
             ig = f_(rel, 18) if own else None
             if ig is not None and ig != 0 and rep is None and abs(st - g) <= abs(st - (g - ig)):
                 st, rep = g - ig, 'ig'
+            # B-059 (§2ד.1): בהודעה של הרבעון אין רווח מותאם (r[19] ‏na = 0) — הרחוב = GAAP; Yahoo רק לסימון.
+            # הבהרה (לא במפרט): רק כשלא הוחלף כבר (ae/ig), ורק כשהפער מ־GAAP מעל 0.005 — אחרת אין מה להחליף
+            if own and rep is None and len(rel) > 19 and rel[19] == 0 and abs(st - g) > 0.005:
+                st, rep = g, 'g'
         rows.append({'i': i, 'e': e, 'y': y, 's': st, 'rep': rep, 'aex': aex, 'g': g, 'sh': sh, 'D': D, 'amt': v, 'as': am['s'],
                      't': t, 'ts': ts, 'sb': v * (1 - t) / D, 'pre': v / D, 'so': so * (1 - t) / D, 'ra': w2['avg'] * (1 - t) / D,
                      'rx': own and isinstance(f_(rel, 12), list), 'pol': (1 if rel[1] else 0) if rel is not None else None,

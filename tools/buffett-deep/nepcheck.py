@@ -27,7 +27,7 @@ REV = ['Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'Reven
 PRETAX = ['IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest',
           'IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments',
           'ProfitLossBeforeTax']   # לא ‏...Domestic — רק החלק המקומי (ORCL)
-NI = ['NetIncomeLoss', 'ProfitLoss', 'ProfitLossAttributableToOwnersOfParent']
+NI = ['IncomeLossFromContinuingOperationsIncludingPortionAttributableToNoncontrollingInterest', 'IncomeLossFromContinuingOperations', 'ProfitLoss', 'NetIncomeLoss', 'ProfitLossAttributableToOwnersOfParent']   # רווח לפני מס = כולל זכויות המיעוט, מפעילות נמשכת (NI, ‏ALL 2021)
 TAX = ['IncomeTaxExpenseBenefit', 'IncomeTaxExpenseContinuingOperations']
 AM = ['AmortizationOfIntangibleAssets']
 IG = ['EquitySecuritiesFvNiGainLoss', 'EquitySecuritiesFvNiUnrealizedGainLoss', 'GainLossOnInvestments']
@@ -37,12 +37,19 @@ def d(s):
     return date.fromisoformat(s[:10])
 
 
-def facts(cik):
+PREV_CIK = {2115436: 34088}   # ישות קודמת (XOM) — כמו ב־xbrl.py
+
+
+def facts(cik, _prev=True):
     f = os.path.join(CACHE, 'data.sec.gov', 'api', 'xbrl', 'companyfacts', 'CIK%010d.json' % int(cik))
     if not os.path.exists(f):
         return None
     j = json.load(open(f))
     out = {}
+    pc = PREV_CIK.get(int(cik)) if _prev else None
+    if pc:
+        for tg, L in (facts(pc, False) or {}).items():
+            out.setdefault(tg, []).extend(L)
     for tax in ('us-gaap', 'ifrs-full'):
         for tg, v in (j.get('facts', {}).get(tax) or {}).items():
             for u, L in (v.get('units') or {}).items():
@@ -68,6 +75,24 @@ def annual(F, tags, end, one=True):
         if best is not None:
             return float(best['val']), tg
     return None, None
+
+
+def vintages(F, tg, end):
+    """כל הערכים השנתיים של תגית לשנה, מהחדש לישן: [(ערך, הוגש)]"""
+    e, out = d(end), []
+    for x in F.get(tg, []) if tg else []:
+        if x.get('form') in FORMS and x.get('start') and abs((d(x['end']) - e).days) <= 5 and 350 <= (d(x['end']) - d(x['start'])).days <= 380:
+            out.append((float(x['val']), x.get('filed', '')))
+    return sorted(out, key=lambda z: z[1], reverse=True)
+
+
+def stale(F, tg, end, sv):
+    """הערך של המערכת = הצגה ישנה של אותה תגית, ובהגשה האחרונה הערך שונה (הצגה מחדש — MMM ‏2022 אחרי Solventum)"""
+    V = vintages(F, tg, end)
+    if not V or sv is None or rel(V[0][0], sv) <= 0.005:
+        return None
+    old = [z for z in V[1:] if rel(z[0], sv) <= 0.005]
+    return (V[0][0], V[0][1], old[0][1]) if old else None
 
 
 def rel(a, b):
@@ -128,21 +153,32 @@ def main():
             am_s = row[1] if row[1] and row[1] > 0 else 0
             ig_s = next((row[i] for i in (2, 4, 3) if row[i] is not None), 0) or 0
             # המקור
-            # קודם התגית שהמערכת מדווחת (`tags`) — נאמנות הקלט; ואם אין לה עובדה לשנה — הרשימה שלנו (תגית אחרת = `alt:`)
+            # נאמנות הקלט: כל חלופה סבירה מהמקור — התגית שהמערכת מדווחת (`tags`), כל תגית ברשימה שלנו, ובלי שורת רווח לפני
+            # מס — רווח נקי (כל אחת מהגרסאות: מפעילות נמשכת, כולל זכויות מיעוט, לבעלי המניות) + מס. הקרובה לערך של המערכת נבחרת;
+            # תגית אחרת מזו שהמערכת מדווחת = `alt:` — זו בחירה, לא פער. בלי ערך של המערכת — הראשונה ברשימה
             tg_s = s.get('tags') or {}
-            xr, rtg = annual(F, [tg_s['rev']] if tg_s.get('rev') else [], end)
-            if xr is None:
-                xr, rtg = annual(F, REV, end)
-                rtg = rtg and 'alt:' + rtg
-            xp, ptg = annual(F, [tg_s['pretax']] if tg_s.get('pretax') else [], end)
-            if xp is None:
-                xp, ptg = annual(F, PRETAX, end)
-                ptg = ptg and 'alt:' + ptg
-            if xp is None:
-                n_, _ = annual(F, NI, end)
-                t_, _ = annual(F, TAX, end)
-                xp = n_ + t_ if n_ is not None and t_ is not None else None
-                ptg = 'ni+tax' if xp is not None else None
+
+            def cands(lst, own):
+                out = []
+                for tg in ([own] if own else []) + [x for x in lst if x != own]:
+                    v_, _ = annual(F, [tg], end)
+                    if v_ is not None:
+                        out.append((v_, tg if tg == own else 'alt:' + tg))
+                return out
+
+            def best(cs, sv):
+                if not cs:
+                    return None, None
+                if sv is None:
+                    return cs[0]
+                return min(cs, key=lambda c: rel(sv, c[0]))
+            xr, rtg = best(cands(REV, tg_s.get('rev')), rv)
+            pc = cands(PRETAX, tg_s.get('pretax'))
+            t_, _ = annual(F, TAX, end)
+            if t_ is not None:
+                for n_, ntg in cands(NI, None):
+                    pc.append((n_ + t_, 'ni+tax:' + ntg.replace('alt:', '')))
+            xp, ptg = best(pc, pt)
             xa, _ = annual(F, AM, end)
             xg = None
             for tg in IG:
@@ -153,6 +189,14 @@ def main():
                                  ('ig', ig_s, xg if xg is not None else (0 if F else None))):
                 rr = rel(sv, xv)
                 v = 'NOSRC' if xv is None else 'V2' if rr is not None and rr <= 0.005 else 'DIFF'
+                stl = stale(F, tg_s.get(comp), end, sv) if comp in ('rev', 'pretax') else None
+                if stl:
+                    v, xv, rr = 'STALE', stl[0], rel(sv, stl[0])
+                    ok_in = False
+                    if comp == 'pretax':
+                        xp = stl[0]          # המימוש העצמאי — על ההצגה האחרונה (באותו בציר כמו ההכנסות)
+                    else:
+                        xr = stl[0]
                 if comp in ('rev', 'pretax') and v == 'DIFF':
                     ok_in = False
                 rows.append((sym, end, comp, sv, xv, '' if rr is None else '%.4f' % rr, v, rtg if comp == 'rev' else ptg if comp == 'pretax' else ''))
@@ -161,7 +205,7 @@ def main():
                 yrs.append((end, (xp - (xg or 0) + xa0) / xr))
         D = (s.get('Q') or {}).get('sh') or []
         sh = D[-1] if D else None
-        ind = nep(yrs, f.get('rev'), f.get('t'), sh)
+        ind = nep(yrs, f.get('rev') or (r.get('ttm') or {}).get('rev'), f.get('t') if f.get('t') is not None else b.get('tl'), sh)
         se, ie = f.get('eps'), (ind or {}).get('eps')
         if f.get('why') == 'reit':
             ind = {'why': 'reit'}       # ריט — אין נורמלי לפי המפרט (הבסיס AFFO); נבדק שהמערכת סימנה ריט

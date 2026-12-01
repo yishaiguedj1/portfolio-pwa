@@ -51,7 +51,7 @@ snap('ANN', { pol: [1, 1, 1, 1], extraQ: false });        // הרבעון האח
 // גל 1–2 של ההגדרה (§2א–2ב): רשומות מלאות של המסווג (19 שדות), לכל אחד מ־12 הרבעונים האחרונים
 // [filed, ex, fut, n, tr, sa, nt, qe, k, tb, ns, pp, rx, u, yo, so, ae, af, ig]
 const rel19 = (e, o) => [new Date(Date.parse(e) + 30 * 864e5).toISOString().slice(0, 10), o.ex ?? 1, o.ex ?? 1, 5000, o.tr ?? null, o.sa ?? null, o.nt ?? 0, e, 3,
-  o.tb ?? 0, o.ns ?? null, 0, o.rx ?? null, o.u ?? 0, o.yo ?? 0, o.so ?? null, o.ae ?? null, o.af ?? null, o.ig ?? null];
+  o.tb ?? 0, o.ns ?? null, 0, o.rx ?? null, o.u ?? 0, o.yo ?? 0, o.so ?? null, o.ae ?? null, o.af ?? null, o.ig ?? null, ...(o.na !== undefined ? [o.na] : [])];
 function snap2(sym, o, f) {
   snap(sym, { pol: [1, 1, 1, 1], d: o.d });
   const p = path.join(snapD, sym + '.json'), d = JSON.parse(fs.readFileSync(p, 'utf8')), L = d.q.length - 1;
@@ -74,6 +74,11 @@ snap2('RET', { extra: { sic: 6798 } }, (i, L, d) => ({ af: Math.round((d.Q.eps[i
 snap2('TBX', {}, () => ({ tb: 1 }));
 snap2('NTX', {}, (i, L, d) => ({ sa: [Math.round(d.Q.sbc[i] * 0.8 / 1e4) / 100], nt: 1 }));
 snap2('SOX', {}, (i, L, d) => ({ sa: [Math.round(d.Q.sbc[i] / 1e6)], so: [[40]] }));
+// r9 — תיקוני 2.211.1: ‏B-059 (אין רווח מותאם בהודעה → הרחוב = GAAP), ‏B-058 (אין תגמול ב־XBRL → הסכום מהשורה בגישור)
+snap2('NAG', {}, () => ({ na: 0 }));
+snap2('NOU', {}, (i, L, d) => { d.Q.sbc = d.Q.sbc.map(() => 0); return { sa: [250000, 210000], u: 1000, yo: -1 }; });
+snap2('NOM', {}, (i, L, d) => { d.Q.sbc = d.Q.sbc.map(() => 0); return { sa: [400] }; });
+snap2('NOT', {}, (i, L, d) => { d.Q.sbc = d.Q.sbc.map(() => 0); return { sa: [2], u: 1000 }; });   // 2 אלף — מתחת ל־0.1% מההכנסות → לא
 // סדרה מעורבת: שני רבעונים = GAAP, והחברה מוציאה → אין אריח
 snap2('MXS', { d: (j) => (j < 2 ? 0 : 0.5) }, () => ({}));
 
@@ -105,6 +110,10 @@ ok(M.RET.buf && M.RET.buf.reit && M.RET.rows.every((x) => x.t === 0 && x.rep ===
 ok(M.MXS.buf === null && M.MXS.why === 'mixed-street', 'סדרה מעורבת → null עם הסיבה');
 ok(M.TBX.rows.every((x) => x.t === 0 && x.ts === 'tb'), 'tb: המס של המדד כבר כולל את ההטבה — הניכוי לפני מס');
 ok(M.NTX.rows.every((x) => x.as === 'pr' && x.ts === 'x' && Math.abs(x.sbAt * x.sh - Math.round(x.sbc * 0.8 / 1e4) * 1e4) < 1), '"net of tax": הסכום בשורה כבר אחרי מס');
+ok(M.NAG.rows.every((x) => x.rep === 'g' && x.s === x.g) && M.NAG.buf.ded === 0, 'B-059: אין רווח מותאם בהודעה — הרחוב = GAAP, בלי ניכוי');
+ok(M.NOU.rows.every((x) => x.as === 'pr' && x.amt === 210000 * 1000), 'B-058: אין תגמול ב־XBRL — העמודה השנייה (השנים מהישן לחדש), היחידות מ־u');
+ok(M.NOT.rows.every((x) => x.as !== 'pr' && !x.amt), 'B-058: גם עם יחידות — רק בתחום 0.1%–30% מההכנסות');
+ok(M.NOM.rows.every((x) => x.as === 'pr' && x.amt === 400e6), 'B-058: בלי יחידות — סדר הגודל שבו התגמול 0.1%–30% מההכנסות');
 ok(M.SOX.buf.so > 0 && M.SOX.rows.every((x) => Math.abs(x.amt - (Math.round(x.sbc / 1e6) + 40) * 1e6) < 1), 'תגמול נוסף חוזר: נוסף לסכום של הרבעון');
 
 const py = (f, args) => spawnSync('python3', ['-I', path.join(T, f), ...args], { encoding: 'utf8' });
