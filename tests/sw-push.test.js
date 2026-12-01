@@ -90,6 +90,20 @@ if (/actions: m\.k === 'done'/.test(sw)) {
     L.notificationclose(ev({ notification: Object.assign({}, sn, { data: { k: 'done', at: Date.now() } }) })); await ev.p;
     L.notificationclose(ev({ notification: Object.assign({}, sn, { data: { k: 'stage', at: Date.now() - 4 * 3600e3 } }) })); await ev.p;
     ok(!live.size, 'התראת סוף, או שלב שלא התעדכן 3 שעות — נסגרת כרגיל');
+    // 1/12/2026: כל סוג התראה שהשרתון שולח — נפתח במקום שההודעה מבטיחה (התראת מנהל → המסך שלה במרכז הניהול, לא Studio)
+    const WP = require('../ibkr-proxy/lib/webpush.js');
+    const X = { cap80: {}, daily: {}, spend: {}, watch: { p: 0.5 }, watch_end: {}, watch_clear: {}, fs_hot: { k: 'tot', tot: 1, h: 1, proj: 1 } };
+    const bad = [];
+    for (const k of WP.KINDS) {
+      const msg = WP.message(k, /^(watch|watch_end|stage)$/.test(k) ? J : '', 'he', X[k] || {}, 5);
+      if (!msg) continue;
+      live.clear();
+      const sh = await push(msg);
+      const want = /^https:\/\/admin\./.test(msg.u) ? msg.u : msg.u.replace(/^https:\/\/[^#]*/, './');
+      if (sh.data.url !== want) bad.push(k + ' → ' + sh.data.url + ' (צריך ' + want + ')');
+      if (/^https:\/\/admin\./.test(msg.u) && !/^(adm-|watch-)/.test(sh.tag)) bad.push(k + ': תג ' + sh.tag);
+    }
+    ok(!bad.length, 'כל סוג התראה נפתח במקום הנכון (מנהל → המסך במרכז הניהול): ' + bad.join(' · '));
     console.log('# ' + n + ' בדיקות עברו');
   })().catch((e) => { console.error(e); process.exit(1); });
 } else console.log('# ' + n + ' בדיקות עברו');
