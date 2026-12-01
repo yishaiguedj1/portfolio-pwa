@@ -1416,8 +1416,10 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
   const netCapex = !!(tags.capex && !/\+/.test(tags.capex) && ((face && face.cf && face.cf.rows) || []).some((r) => r.tag === tags.capex && /\bnet\b/i.test(r.label || '')));
   const qneg = [];
   const pairAt = (h2, h1, o) => { const g = o && h1.all ? [...h1.all.keys()].filter((f) => f <= o).sort().pop() : null; return g ? h2.all.get(o) - h1.all.get(g) : null; };
+  // F49 (גל 12): גם דיבידנד למניה לא שלילי — רבעון שיצא שלילי הוא חיסור של בסיסים שונים (Applied Materials ‏FY2016–17 ‏‎−0.20,
+  // ‏Mosaic ‏2025 ‏‎−439,999, ‏Leidos ‏2016 ‏‎−13.32 — דיבידנד מיוחד בשנה, תיוג של ערך מצטבר כרבעון) — לא מוצג
   const nonNegQ = (k, h2, h1, v) => {
-    if (!(v < 0) || k !== 'capex' || netCapex) return v;
+    if (!(v < 0) || (k !== 'capex' && k !== 'dps') || (k === 'capex' && netCapex)) return v;
     const fs = h2.all ? [...h2.all.keys()].sort() : [];
     for (const x of [pairAt(h2, h1, fs[0]), pairAt(h2, h1, fs[fs.length - 1])]) if (x != null && x >= 0) return x;
     return null;
@@ -1471,7 +1473,7 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
         const pk = dur.has(ka) && hs.every((x, i) => x && x[0].v === Q[k][qs[i]]) ? subPick(merged[k], ka, dur.get(ka), hs, k) : { v: A[k][e] - qs.reduce((t, q) => t + Q[k][q], 0) };
         if (!pk) { if (!qneg.some((x) => x.m === k && x.p === e)) qneg.push({ k: 'qmix', m: k, p: e, x: 'rst' }); continue; }
         const v = pk.v;
-        if (v < 0 && k === 'capex' && !netCapex) { if (!qneg.some((x) => x.m === k && x.p === e)) qneg.push({ k: 'qmix', m: k, p: e }); continue; }
+        if (v < 0 && ((k === 'capex' && !netCapex) || k === 'dps')) { if (!qneg.some((x) => x.m === k && x.p === e)) qneg.push({ k: 'qmix', m: k, p: e }); continue; }
         Q[k][e] = v; qset.add(e); (derived[k] = derived[k] || []).push(e);
       }
     }
