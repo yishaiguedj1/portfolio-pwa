@@ -41,7 +41,7 @@ def main():
                 n_ok += 1
             continue
         bad = []
-        for k in ('st', 'g', 'ded', 'eps', 't', 'yGaap', 'pol'):
+        for k in ('st', 'g', 'ded', 'eps', 'tl', 'yGaap', 'pol'):
             n_val += 1
             if k == 'pol':
                 if ma[k] != ib[k]:
@@ -49,19 +49,20 @@ def main():
             elif not same(ma[k], ib[k]):
                 bad.append((k, ma[k], ib[k]))
         for j, (ra, rb) in enumerate(zip(a.get('rows') or [], ib['rows'])):
-            for ka, kb in (('e', 'e'), ('g', 'g'), ('sh', 'sh'), ('sbAt', 'sb'), ('pol', 'pol'), ('ded', 'ded')):
+            for ka, kb in (('e', 'e'), ('g', 'g'), ('sh', 'sh'), ('s', 's'), ('t', 't'), ('amt', 'amt'), ('sbAt', 'sb'), ('ra', 'ra'), ('pol', 'pol'), ('ded', 'ded')):
                 n_val += 1
                 va, vb = ra[ka], rb[kb]
                 if (ka in ('e', 'pol') and va != vb) or (ka not in ('e', 'pol') and not same(va, vb)):
                     bad.append(('q%d.%s' % (j, ka), va, vb))
             n_val += 1
-            if not same(ra['hq']['a'], rb['s']):
-                bad.append(('q%d.s' % j, ra['hq']['a'], rb['s']))
-        fa, fb = ma.get('f'), ib.get('f')
-        if (fa is None) != (fb is None):
-            bad.append(('f', fa, fb))
-        elif fa:
-            for k in ('base', 'rate', 'ded', 'eps', 'fut', 'chg'):
+            if not same(ra['hq']['a'], rb['y']):
+                bad.append(('q%d.y' % j, ra['hq']['a'], rb['y']))
+        # גל 4: המכפיל הנורמלי (b.f — eps או why)
+        fa, fb = ma.get('f') or {}, ib.get('f') or {}
+        if (fa.get('why') or None) != (fb.get('why') or None):
+            bad.append(('f.why', fa.get('why'), fb.get('why')))
+        elif fa.get('eps') is not None or fb.get('eps') is not None:
+            for k in ('m7', 'm', 'eps'):
                 n_val += 1
                 if not same(fa.get(k), fb.get(k)):
                     bad.append(('f.' + k, fa.get(k), fb.get(k)))

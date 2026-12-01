@@ -12,6 +12,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadAnalysis } = require('../fund-deep/snap.js');
+const vm = require('node:vm');
 
 const argv = process.argv.slice(2);
 const arg = (k, d) => { const i = argv.indexOf('--' + k); return i < 0 ? d : argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true; };
@@ -36,7 +37,7 @@ function nullWhy(A, co) {
     if (g == null || !isFinite(g)) return 'no-gaap:' + e;
     if (!(sh > 0)) return 'no-sh:' + e;
   }
-  return 'units';
+  return 'units'; // ‏'units' — עוד לא ידוע: model() שואל את bufRec (ריט בלי AFFO, סדרה מעורבת, יחידות)
 }
 
 // ההודעה שנבחרה לרבעון — sbcRel של analysis.js עצמו (החלון של 100 יום בלי הודעה על רבעון אחר, קודם ספירת האזכורים r[8], אחר כך
@@ -59,6 +60,9 @@ function model(sb, d, mac, fx, pxk) {
     sbcX: co.sbcX || null, est1: (co.est || []).find((e) => e.p === '+1y') || null, hist: co.hist || [],
     buf: b ? JSON.parse(JSON.stringify(b)) : null, why: b ? null : nullWhy(A, co),
   };
+  // אחרי הבדיקות של nullWhy (הקלט) — הסיבות שבתוך החישוב, מהעותק של bufCalc (bufRec)
+  // (בסדר של bufCalc: רבעון אחרי רבעון, ובכל רבעון ריט בלי AFFO לפני הקלט — REG, ‏VMRK)
+  if (!b && !/^(no-data|fxMix|fxNote|q<4|no-period|last-q-not-now|q-gap)$/.test(out.why)) { sb.__why = null; sb.bufRec(co); if (sb.__why) out.why = sb.__why; else if (out.why === 'units') out.why = 'units?'; }
   const p = A.periodList(co, 'fy').slice(-1)[0];
   out.now = p ? { kind: p.kind, end: p.end } : null;
   if (p) {
@@ -75,46 +79,58 @@ function model(sb, d, mac, fx, pxk) {
     if (m > 0) { const px2 = A.pxFrom(co, k, m * 1.1); out.inv[k] = { m11: m * 1.1, px: num(px2), back: px2 ? num(px2 / (k === 'bpe' ? b.eps : b.f.eps)) : null }; }
   }
   if (!b) return out;
-  // השורות לפי רבעון — מאותן פונקציות (sbcRel, ‏bufTau, ‏sbcAmt; מ־#721, ‏SV=4), ובדיקה מול הסכומים של bufCalc
+  // השורות לפי רבעון — מ־bufCalc עצמו (עותק מתועד של הפונקציה ב־vm, ראו bufRec): אותו קוד בדיוק, ושום שיקוף שיכול לסטות מהייצור.
+  // ליד כל שורה — מה שהיומן צריך בנוסף: ההודעה שקבעה (polBy), המניות, הסכום ומקורו, Yahoo (hq)
+  const R = sb.bufRec(co);
+  if (!R) { out.agree = false; out.why = 'rec-null'; return out; }
   const n = co.q.length, L = n - 1, hist = (co.hist || []).filter((x) => x && x.q && x.a != null && isFinite(x.a)), rows = [];
-  const fy = A.periodList(co, 'fy').filter((x) => x.kind === 'fy').slice(-1)[0], TOK = (x) => x >= 0.1 && x <= 0.3;
-  let pt = A.raw(co, 'pretax', p), tx = A.raw(co, 'tax', p);
-  if (!(pt > 0 && tx != null) && fy) { pt = A.raw(co, 'pretax', fy); tx = A.raw(co, 'tax', fy); }
-  const xt = pt > 0 && tx != null && TOK(tx / pt) ? tx / pt : null;
-  for (let i = L - 3; i <= L; i++) {
-    const e = co.q[i], hq = hist.find((x) => Math.abs(Date.parse(x.q) - Date.parse(e)) <= 20 * D864);
-    const g = co.Q.eps[i], sh = co.Q.sh[i], sbc = co.Q.sbc ? co.Q.sbc[i] : null;
-    const pr = polRec(A, co, e), rel = pr ? pr.r : null, tau = A.bufTau(co, rel, e, xt), am = A.sbcAmt(co, i, rel, tau.t);
-    const ns = rel && rel[10] > 1.15 * sh && rel[10] < 4 * sh ? rel[10] : sh, sbAt = am.v * (1 - tau.t) / ns;
-    const amz = (co.bx && co.bx[e] && co.bx[e][3]) || 0;
-    rows.push({ e, hq: hq ? { q: hq.q, a: hq.a, est: hq.e } : null, g, sbc, sh, ns, amt: am.v, as: am.s, oth: !!am.oth, t: tau.t, ts: tau.s, sbAt,
-      pre: am.v / ns, amz: amz > 0 ? amz * (1 - 0.21) / sh : 0, pol: rel ? (rel[1] ? 1 : 0) : null,
+  for (let j = 0; j < R.rows.length; j++) {
+    const i = L - 3 + j, e = co.q[i], r = R.rows[j], hq = hist.find((x) => Math.abs(Date.parse(x.q) - Date.parse(e)) <= 20 * D864);
+    const pr = polRec(A, co, e), sh = co.Q.sh[i];
+    rows.push({ e, hq: hq ? { q: hq.q, a: hq.a, est: hq.e } : null, s: r.s, rep: r.rep || null, g: r.g, sbc: co.Q.sbc ? co.Q.sbc[i] : null, sh,
+      ns: r.ns, amt: r.amv, t: r.t, ts: r.ts, as: r.as, oth: !!r.oth, sbAt: r.sb, pre: r.pre,
+      so: r.so, ra: r.ra, rx: !!r.rx, amz: r.amz, pol: r.pol, adj: r.adj, ded: r.ded,
       polBy: pr ? { how: pr.how, filed: pr.r[0], ex: pr.r[1], fut: pr.r[2], n: pr.r[3], k: pr.r[8] || 0, pp: pr.r[11] ? 1 : 0 } : null });
   }
-  const eqG = (r) => Math.abs(r.hq.a - r.g) <= Math.max(0.005, 0.005 * Math.abs(r.hq.a));
-  for (const r of rows) { r.eqG = eqG(r); r.ded = r.pol === 1 && !b.yGaap && !r.eqG ? r.sbAt : 0; }
-  if (!rows.some((r) => r.pol === 1 || r.pol === 0) && !b.yGaap) {
-    // בלי הודעות: הפער פחות ההפחתה מרכישות, עד התגמול אחרי מס — כסכום, ולא לפי רבעון
-    const sa = rows.reduce((t, r) => t + r.hq.a - r.g - r.amz, 0), cap = rows.reduce((t, r) => t + r.sbAt, 0);
-    const tot = Math.min(Math.max(sa, 0), cap);
-    for (const r of rows) r.ded = cap > 0 ? tot * r.sbAt / cap : 0;
-  }
+  // חברה בלי הודעות: הניכוי הוא סכום (הפער פחות ההפחתה, עד התגמול) — מחולק לרבעונים לפי התגמול, רק לתצוגה ביומן
+  if (R.unk && !b.yGaap) { const cap = rows.reduce((t, r) => t + r.sbAt, 0); for (const r of rows) r.ded = cap > 0 ? b.ded * r.sbAt / cap : 0; }
   out.rows = rows;
-  const sum = (k) => rows.reduce((s, r) => s + (k === 'a' ? r.hq.a : r[k]), 0);
+  const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
   const close = (x, y) => Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x), Math.abs(y));
-  out.agree = close(sum('a'), b.st) && close(sum('g'), b.g) && close(sum('ded'), b.ded) && close(sum('sbAt'), b.sbcAt);
+  out.agree = close(sum('s'), b.st) && close(sum('g'), b.g) && close(sum('ded'), b.ded) && close(sum('sbAt'), b.sbcAt);
   // ההערה בגיליון (bufSheet)
   const same = Math.abs(b.gap) <= 0.02 * Math.max(Math.abs(b.st), 0.05);
   out.note = same ? 'anBPolGaap' : ({ ex: 'anBPolEx', in: 'anBPolIn', mix: 'anBPolMix' }[b.pol] || 'anBPolUnk');
-  out.noteF = b.f ? (b.f.chg ? 'anBFutIn' : out.note) : null;
   out.qL = co.Q.sh[L];
   return out;
+}
+
+// bufRec — bufCalc של analysis.js עצמו, עם ארבעה תוספות רישום בלבד (בלי שינוי חישוב): השורה שומרת ns ו־amv, הלולאה שומרת את
+// הניכוי ואת "מותאם" של כל רבעון, והפונקציה מחזירה גם את השורות. תיקון שלא נמצא במקור = קריסה (המקור השתנה — לעדכן כאן)
+function addBufRec(sb) {
+  let src = vm.runInContext('bufCalc.toString()', sb);
+  const P = [
+    ['function bufCalc(co) {', 'function bufRec(co) {'],
+    ['rows.push({ s: st, ', 'rows.push({ ns, amv, s: st, '],
+    ['    st += r.s; g += r.g;', '    r.adj = adj; r.ded = d; st += r.s; g += r.g;'],
+    ['  const out = { st, g, gap: st - g,', '  const __rows = rows, __unk = unk; const out = { st, g, gap: st - g,'],
+    // הסיבה ל־null מהקוד עצמו (לא שיקוף): ריט בלי AFFO לרבעון, סדרה מעורבת של Yahoo, יחידות
+    ['    if (reit && !(own && rel[17] != null)) return null;', "    if (reit && !(own && rel[17] != null)) { globalThis.__why = 'reit-affo:' + e; return null; }"],
+    ['rows.some((r) => r.pol === 1 && !eqG(r))) return null;', "rows.some((r) => r.pol === 1 && !eqG(r))) { globalThis.__why = 'mixed-street'; return null; }"],
+    ['(Math.abs(st / g) > 8 || Math.abs(st / g) < 0.125)) return null;', "(Math.abs(st / g) > 8 || Math.abs(st / g) < 0.125)) { globalThis.__why = 'units'; return null; }"],
+  ];
+  for (const [a, b] of P) { if (src.split(a).length !== 2) throw new Error('bufRec: לא נמצא במקור: ' + a); src = src.replace(a, b); }
+  // כל return out — עם השורות
+  src = src.replace(/return out;\s*}\s*$/, 'return { out, rows: __rows, unk: __unk };\n}');
+  if (!/rows: __rows/.test(src)) throw new Error('bufRec: לא נמצא return out בסוף');
+  vm.runInContext(src + '\n;globalThis.bufRec = bufRec;', sb);
 }
 
 function main() {
   const snapDir = arg('snap'), outF = arg('out');
   if (!snapDir || !outF) { console.error('שימוש: --snap <dir> --out <file.jsonl>'); process.exit(2); }
   const sb = loadAnalysis();
+  addBufRec(sb);
   const macF = path.join(snapDir, '_macro.json'), mac = fs.existsSync(macF) ? JSON.parse(fs.readFileSync(macF, 'utf8')) : null;
   const fx = +(arg('fx', 0)) || null; // כמו snap.js: שער הדולר־שקל מהאפליקציה; בלעדיו — מניה בת״א בדולרים נשארת fxMix
   let syms = arg('syms') ? String(arg('syms')).split(',') : fs.readdirSync(snapDir).filter((f) => !f.startsWith('_') && f.endsWith('.json')).map((f) => f.slice(0, -5));
