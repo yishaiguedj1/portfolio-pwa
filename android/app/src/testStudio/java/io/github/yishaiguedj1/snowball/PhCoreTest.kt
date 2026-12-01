@@ -148,7 +148,7 @@ class PhCoreTest {
         assertFalse(PhCore.ytOk("https://x.com/" + "a".repeat(2100)))
         assertEquals(8, PhCore.CAP)
     }
-    /** 1/12/2026: "עובר דרך הטלפון" — הבחירה מתוך ‎-J‎ של yt-dlp (פורמטים כמו של יוטיוב), השמות שהעובד מזהה והטווחים */
+    /** 1/12/2026: "עובר דרך הטלפון" — הבחירה מתוך ‎-J‎ של yt-dlp (פורמטים במבנה של אתר וידאו), השמות שהעובד מזהה והטווחים */
     private fun f(id: String, v: String, a: String, h: Int = 0, tbr: Double = 0.0, ext: String = "mp4", extra: (JSONObject) -> Unit = {}) =
         JSONObject().put("format_id", id).put("vcodec", v).put("acodec", a).put("height", h).put("tbr", tbr).put("ext", ext).put("protocol", "https")
             .put("url", "https://rr1.example.googlevideo.com/videoplayback?itag=$id&clen=${1000 + h}&ip=1.2.3.4").put("http_headers", JSONObject().put("User-Agent", "UA")).also(extra)
