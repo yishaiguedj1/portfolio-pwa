@@ -267,6 +267,11 @@ def refine_splits(splits, ysp):
     return out
 
 
+# גל 12: הוצאת ריבית והשקעה הונית — המסך מציג אותן חיוביות, והחברה מדפיסה לפעמים בסימן שלילי (CPAY, ‏FIS, ‏ETN, ‏CSX: ‏InterestExpense
+# בתוך "הכנסות (הוצאות) אחרות"); הסימן הוא הצגה, לא ערך אחר — משווים בערך מוחלט
+ABS_M = ('int', 'capex')
+
+
 def late_splits(splits, rows, used):
     """גל 12: פיצול שהמוצר החיל ושקרה **אחרי** ההגשה האחרונה ב־FSDS (APH 2:1 ב־3/9/2026; ה־FSDS של הרבעון הבא עוד לא פורסם) —
        אין שתי הגשות להסיק ממנו, וכל הערכים המודפסים לפניו: חל על כולם. ‏refine_splits מקבל גם את רשימת המוצר (splitsUsed): איחוד
@@ -352,7 +357,7 @@ class Printed:
             if k in seen:
                 continue
             seen.add(k)
-            out.append((rank, adsh, form, fdate(filed), tag, plabel, self.adj(m, filed, val), stmt))
+            out.append((rank, adsh, form, fdate(filed), tag, plabel, self.adj(m, filed, abs(val) if m in ABS_M and val is not None else val), stmt))
         if m == 'rev' and out:
             # גל 12: שורה בתגית של הכנסות שהיא רכיב — באותה הגשה שורת הכנסות (לפי התווית) גדולה ממנה פי 3 ויותר (Camden:
             # ‏"Fee and asset management" ‏1.8M בתגית RevenueFromContract… מול "Property revenues" ‏248.6M) — לא ההכנסות
@@ -527,7 +532,7 @@ class Co:
             for unit in units:
                 for v, fl in (self.cfi.get((tag, ddate, qtrs, unit)) or {}).items():
                     for f in fl:
-                        out.setdefault(round(self.pr.adj(m, f, v), 6), []).append(f)
+                        out.setdefault(round(self.pr.adj(m, f, abs(v) if m in ABS_M else v), 6), []).append(f)
         return out
 
     def capex_sums(self, ddate, qtrs):
