@@ -1360,6 +1360,11 @@ ok(vr.some((c) => c.k === 'rst' && c.m === 'rev' && c.p === '2023-12-31') && !vr
     const zc = sheet(['2026-09-30'], [['LiabilitiesCurrent', 'Total current liabilities', [80]]]);
     zc.rows.push({ ns: 'us-gaap', tag: 'ShortTermBorrowings', label: 'Short-term borrowings', v: [3454], total: false });
     ok(!F.bsfDebt({ q: { form: '10-Q', filed: '2026-11-04', bs: zc } }, 'USD').has('2026-09-30'), '(24) שורת חוב בכל מקום בצד ההתחייבויות (גם אחרי הסך) — לא 0');
+    // EMCOR ‏2023: ב־10-Q שורת חוב (‏$5.3M) לסוף השנה, וה־10-K המאוחר (עמודת ההשוואה) בלי השורה — 0 לא גובר, בשני הסדרים
+    const zq = { form: '10-Q', filed: '2024-05-01', bs: sheet(['2024-03-31', '2023-12-31'], [['LiabilitiesCurrent', 'Total current liabilities', [80, 80]], ['LongTermDebtCurrent', 'Current maturities of long-term debt', [4, 5.3]]]) };
+    const zk = { form: '10-K', filed: '2025-02-26', bs: sheet(['2024-12-31', '2023-12-31'], [['LiabilitiesCurrent', 'Total current liabilities', [90, 80]]]) };
+    const ze1 = F.bsfDebt({ q: zq, k: zk }, 'USD'), ze2 = F.bsfDebt({ k: zk, q: zq }, 'USD');
+    ok(ze1.get('2023-12-31').v === 5.3e6 && ze2.get('2023-12-31').v === 5.3e6 && ze1.get('2024-12-31').v === 0, '(24) 0 לא גובר על שורת חוב שהודפסה לאותו תאריך בהגשה אחרת');
     // גל 2, ‏F12 — ארבעה שורשים מהלפני/אחרי על כל היקום:
     const bd = (rows, cols) => F.bsfDebt({ k: { form: '10-K', filed: '2024-02-20', bs: sheet(cols || ['2023-12-31', '2022-12-31'], rows) } }, 'USD').get((cols || ['2023-12-31'])[0]);
     // Prologis: אותה שורה פעמיים (שני רושמים) — פעם אחת

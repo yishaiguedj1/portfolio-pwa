@@ -378,7 +378,8 @@ function bsfDebt(have, cur) {
         if (!c || !c.end || seenE.has(c.end) || !SECFACE.colOk(c, cur) || !a.v[ci] || lc.v[ci] == null) return;
         seenE.add(c.end);
         const end = c.end, ann = !/^10-Q/.test(x.form), b = per.get(end);
-        if (!b || (ann && !b.ann) || (ann === b.ann && x.filed > b.filed)) per.set(end, { v: 0, form: x.form, filed: x.filed, ann, zero: true });
+        // 0 לא גובר על שורת חוב שהודפסה לאותו תאריך בהגשה אחרת (EMCOR ‏2023: ‏$5.3M ב־10-Q, וה־10-K מאוחר בלי השורה)
+        if (!b || (b.zero && ((ann && !b.ann) || (ann === b.ann && x.filed > b.filed)))) per.set(end, { v: 0, form: x.form, filed: x.filed, ann, zero: true });
       });
       continue;
     }
@@ -388,7 +389,7 @@ function bsfDebt(have, cur) {
       // שורת חוב שלילית — שגיאת סימן בהגשה (Hartford ‏10-K ‏2016/2017: ‏"Long-term debt" ‏(5,084) — 2 מתוך 12,288 מאזנים; ‏wave-2.md ‏F12) — לא נספרת
       if (dF.lines.some((l) => l.v[ci] < 0)) continue;
       const ann = !/^10-Q/.test(x.form), b = per.get(end);
-      if (!b || (ann && !b.ann) || (ann === b.ann && x.filed > b.filed)) per.set(end, { v: dF.tot.get(end), form: x.form, filed: x.filed, ann });
+      if (!b || b.zero || (ann && !b.ann) || (ann === b.ann && x.filed > b.filed)) per.set(end, { v: dF.tot.get(end), form: x.form, filed: x.filed, ann });
     }
   }
   return per;
