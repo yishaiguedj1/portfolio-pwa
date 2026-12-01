@@ -182,7 +182,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
   const sm = W.message('spend', '', 'he', { nm: 'רון', usd: 52.1, s: 50, cap: 10000 }, now);
   ok(sm && /\$50 החודש/.test(sm.t) && /#people$/.test(sm.u) && /#use$/.test(W.message('daily', '', 'he', { u: 1, n: 1, usd: 1, mo: 5 }, now).u)
     && /החודש \$5\.00/.test(W.message('daily', '', 'he', { u: 1, n: 1, usd: 1, mo: 5 }, now).b), 'התראת סכום וסיכום יומי עם סכום החודש — נפתחים במסכים הנכונים');
-  ok(/if \(sp\) await notify\(deps, adm, 'spend'/.test(api) && /\|spend\)\$\//.test(read('sw.js')) && /people\|use\|act\|ov/.test(read('sw.js')), 'התראת סכום: נשלחת ומוצגת');
+  ok(/if \(sp\) await notify\(deps, adm, 'spend'/.test(api) && /\|spend[|)][^\n]*\)\$\/\.test\(String\(m\.k/.test(read('sw.js')) && /people\|use\|act\|ov/.test(read('sw.js')), 'התראת סכום: נשלחת ומוצגת');
   // מרכז הניהול: כל מסך — שם אחד (מסך כפול דורס את הקודם בשקט), וכל מפתח מחרוזת — פעם אחת בכל שפה
   const pk = [...adm.matchAll(/^page\('([a-zA-Z]+)'/gm)].map((m) => m[1]);
   ok(pk.length > 20 && new Set(pk).size === pk.length, 'מרכז הניהול: אין שני מסכים באותו שם');
