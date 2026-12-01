@@ -56,6 +56,13 @@ const root = path.join(__dirname, '..');
   const r3 = JSON.parse(JSON.stringify(r)); r3.A.rev[0] *= 1.004; r3.A.ta = r3.A.ta.map((x) => (x == null ? x : -x));
   ok(FA.goldCheck(GOLD, sym, r3).length === 0, 'goldCheck: עד 0.5% והסימן (הסימן נבדק מול הדוח עצמו)');
   if (r.A.eps) { const r4 = JSON.parse(JSON.stringify(r)); const i = r4.A.eps.findIndex((x) => x != null); r4.A.eps[i] += 0.02; ok(FA.goldCheck(GOLD, sym, r4).length === 1, 'goldCheck: רווח למניה — עד סנט'); }
+  // גל 12: איחוד מניות 1:2 אחרי ההגשה של סט הזהב (Honeywell, 29/6/2026) — המסך מתואם (×2), הדף המודפס לא
+  {
+    const G1 = { companies: { HX: { filed: '2026-02-17', v: { eps: { '2024-12-31': 8.71 } }, qfiled: '2026-10-22', q: { eps: { '2026-09-30': 2.08 } } } } };
+    const rx = { fy: ['2024-12-31'], A: { eps: [17.42] }, q: ['2026-09-30'], Q: { eps: [2.08] }, splitsUsed: [['2026-06-29', 0.5]] };
+    ok(FA.goldCheck(G1, 'HX', rx).length === 0, 'goldCheck: פיצול אחרי ההגשה — הערך המודפס מתואם; רבעון שהוגש אחרי הפיצול — כמו שהוא');
+    ok(FA.goldCheck(G1, 'HX', { ...rx, splitsUsed: [['2026-06-29', 0.9535]] }).length === 1, 'goldCheck: יחס לא "נקי" (התאמת פיצול־חברה) — לא מתואם');
+  }
   const r5 = JSON.parse(JSON.stringify(r)); r5.A.rev = r5.A.rev.map(() => null);
   ok(FA.goldCheck(GOLD, sym, r5).length === ends.length, 'goldCheck: ערך שנעלם = סטייה');
   // רבעונים: g.q מול r.Q/r.q; רבעון שיצא מחלון המסך (לפני r.q[0]) — לא נבדק; חסר בתוך החלון — סטייה

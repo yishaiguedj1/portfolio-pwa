@@ -46,7 +46,7 @@ function niParent(k, S, row) {
   if (k !== 'ni' || row.tag !== 'ProfitLoss') return row;
   // AMT ו־AEP: השורה של בעלי המניות מתויגת NetIncomeLossAvailableToCommonStockholdersBasic ("…attributable to … common stockholders")
   return S.rows.find((w) => w.tag === 'NetIncomeLoss') || S.rows.find((w) => w.tag === 'NetIncomeLossAvailableToCommonStockholdersBasic' &&
-    /attributable to/i.test(w.label) && !/noncontrolling|non-controlling/i.test(w.label)) || row;
+    /attributable to|available to/i.test(w.label) && !/noncontrolling|non-controlling/i.test(w.label)) || row;
 }
 
 /* ה־10-Q האחרון: FilingSummary ← דפי רווח והפסד ומאזן ← אותן כותרות שורה, בעמודות של 3 חודשים (המאזן — כל עמודה) */

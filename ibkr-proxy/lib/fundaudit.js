@@ -21,14 +21,24 @@ function goldCheck(gold, sym, r) {
   const g = gold && gold.companies && gold.companies[sym];
   if (!g || !r || !r.A || !Array.isArray(r.fy)) return [];
   const bad = [];
-  for (const [k, byYear] of Object.entries(g.v || {})) for (const [end, want] of Object.entries(byYear)) {
+  // פיצול שאחרי ההגשה שממנה נשמר הערך — המסך מתאם אותו, הדף המודפס לא (Honeywell, איחוד מניות 1:2 ב־29/6/2026: הרווח
+  // למניה של 2024 ב־10-K מ־2/2026 הוא 8.71, ובמסך 17.42). רק יחס "נקי" (שלם או 1/שלם) מרשימת הפיצולים שהמוצר החיל
+  const clean = (x) => x > 0 && (Math.abs(x - Math.round(x)) < 1e-6 || Math.abs(1 / x - Math.round(1 / x)) < 1e-6);
+  const adj = (k, want, filed) => {
+    if ((k !== 'eps' && k !== 'sh') || !filed) return want;
+    let f = 1; for (const [d, x] of r.splitsUsed || []) if (d > filed && clean(x)) f *= x;
+    return k === 'eps' ? want / f : want * f;
+  };
+  for (const [k, byYear] of Object.entries(g.v || {})) for (const [end, want0] of Object.entries(byYear)) {
+    const want = adj(k, want0, g.filed);
     const i = r.fy.findIndex((e) => Math.abs(Date.parse(e) - Date.parse(end)) < 9 * 864e5);
     const got = i >= 0 && r.A[k] ? r.A[k][i] : null;
     const tol = k === 'eps' ? 0.011 : 0.005 * Math.abs(want);
     if (got == null || Math.abs(Math.abs(got) - Math.abs(want)) > tol) bad.push({ sym, m: k, p: end, want, got: got == null ? null : got });
   }
   // שלב 4 בבדיקת העומק (1/12/2026): הרבעונים מה־10-Q האחרון (g.q) מול r.Q. רבעון שכבר יצא מהחלון של המסך (48 רבעונים) — לא נבדק
-  if (g.q && Array.isArray(r.q) && r.Q) for (const [k, byQ] of Object.entries(g.q)) for (const [end, want] of Object.entries(byQ)) {
+  if (g.q && Array.isArray(r.q) && r.Q) for (const [k, byQ] of Object.entries(g.q)) for (const [end, want0] of Object.entries(byQ)) {
+    const want = adj(k, want0, g.qfiled);
     const i = r.q.findIndex((e) => Math.abs(Date.parse(e) - Date.parse(end)) < 9 * 864e5);
     if (i < 0 && Date.parse(end) < Date.parse(r.q[0] || end)) continue;
     const got = i >= 0 && r.Q[k] ? r.Q[k][i] : null;
