@@ -101,6 +101,11 @@ ok(!d.fy.includes('2020-12-31') || A('rev', '2020-12-31') === 200, 'טופס 8-K
     ['NetIncomeLoss', 'USD', [[...Y(2023), 40, '10-K', '2024-02-01'], [...Y(2024), 44, '10-K', '2025-02-01']]]]);
   ok(F.normalizeSec(TTMQ, []).fy.join() === '2023-12-31,2024-12-31', 'עמודת 12 חודשים אחרונים בדוח רבעוני — לא נעשית סוף שנה');
   ok(F.TAGS && F.TAGS.gaap && F.TAGS.gaap.rev, 'התגיות המועמדות מיוצאות לכלי ההשוואה');
+  // גל 12 (שלב 3): דואלית בת״א — הדוחות מ־SEC דרך הסימול האמריקאי; רשימה סגורה, ומבנה הקוד מעביר את הסימול האמריקאי
+  ok(F.TA_SEC && Object.entries(F.TA_SEC).every(([k, v]) => /^[A-Z0-9]+\.TA$/.test(k) && /^[A-Z]+$/.test(v)) && F.TA_SEC['TEVA.TA'] === 'TEVA' && !F.TA_SEC['ORA.TA'] && !F.TA_SEC['NICE.TA'],
+    'TA_SEC: רק דואליות 10-K מאומתות (20-F — בלי רבעונים; ORA — חוב בממדים)');
+  const FSRC = require('fs').readFileSync(require('path').join(__dirname, '../ibkr-proxy/lib/fundamentals.js'), 'utf8');
+  ok(/if \(!ta \|\| dual\)/.test(FSRC) && /secSym\(dual \|\| sym\)/.test(FSRC) && /yahooTs\(dual \|\| sym\)/.test(FSRC), 'דואלית: SEC והסדרות של Yahoo — לפי הסימול האמריקאי');
   // זרוע מימון — כמו הממשקים: רווח גולמי מ־Yahoo; רבעון ש־SEC לא מאפשר — המספר שהחברה פרסמה (Yahoo), רק זרימות שיש לנו
   ok(F.finArmOf([{ label: 'Automotive' }, { label: 'GM Financial' }]) && F.finArmOf([{ label: 'Interest expense on Company debt excluding Ford Credit' }]) &&
     !F.finArmOf([{ label: 'Net sales' }, { label: 'Income tax credit' }]), 'זרוע מימון בדוח רווח והפסד — מזוהה (לא זיכוי מס)');

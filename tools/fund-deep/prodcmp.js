@@ -23,7 +23,7 @@ async function net(u) { // מטמון לכל כתובת; עד ~3 בקשות לש
   const f = path.join(XD, require('crypto').createHash('sha1').update(u).digest('hex') + '.gz');
   if (fs.existsSync(f)) { const t = zlib.gunzipSync(fs.readFileSync(f)).toString('utf8'); if (t === '\u0000404') throw new Error('404'); return t; }
   const w = lastNet + +opt('xgap', 350) - Date.now(); if (w > 0) await new Promise((r) => setTimeout(r, w)); lastNet = Date.now();
-  const r = await fetch(u, { headers: UA });
+  const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(60000) });
   if (r.status === 404) { fs.mkdirSync(XD, { recursive: true }); fs.writeFileSync(f, zlib.gzipSync('\u0000404')); throw new Error('404'); }
   if (!r.ok) throw new Error('http ' + r.status);
   const t = await r.text(); fs.mkdirSync(XD, { recursive: true }); fs.writeFileSync(f, zlib.gzipSync(t)); return t;

@@ -29,7 +29,19 @@ const root = path.join(__dirname, '..');
       }
     }
   }
+  // שלב 4 בבדיקת העומק (1/12/2026): רבעונים מה־10-Q האחרון — q (הכנסות, רווח נקי, רווח למניה, סך נכסים), qacc, qfiled
+  let qn = 0;
+  for (const [, c] of cos) {
+    if (!c.q) continue;
+    if (!/^\d{10}-\d{2}-\d{6}$/.test(c.qacc) || !/^\d{4}-\d{2}-\d{2}$/.test(c.qfiled)) shape = false;
+    for (const [k, by] of Object.entries(c.q)) {
+      if (!['rev', 'ni', 'eps', 'ta'].includes(k)) shape = false;
+      for (const [end, x] of Object.entries(by)) { qn++; if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || !Number.isFinite(x) || (k === 'eps' ? Math.abs(x) > 1e5 : k !== 'ni' && x < 1e6)) shape = false; }
+    }
+    if (Object.keys(c).some((k) => !['acc', 'filed', 'form', 'v', 'q', 'qacc', 'qfiled'].includes(k))) shape = false;
+  }
   ok(shape, 'golden.json: סימבול, מספר הגשה, טופס, מדדים מוכרים, תאריכים ומספרים סבירים');
+  ok(cos.length >= 50 && qn >= 300, 'golden.json: שלב 4 — לפחות 50 חברות ו־300 ערכים רבעוניים (' + cos.length + ', ' + qn + ')');
   ok(vals >= 300, 'golden.json: לפחות 300 ערכים (' + vals + ')');
   ok(cos.every(([, c]) => c.v.rev && c.v.ta), 'golden.json: לכל חברה הכנסות וסך נכסים');
 
@@ -46,6 +58,22 @@ const root = path.join(__dirname, '..');
   if (r.A.eps) { const r4 = JSON.parse(JSON.stringify(r)); const i = r4.A.eps.findIndex((x) => x != null); r4.A.eps[i] += 0.02; ok(FA.goldCheck(GOLD, sym, r4).length === 1, 'goldCheck: רווח למניה — עד סנט'); }
   const r5 = JSON.parse(JSON.stringify(r)); r5.A.rev = r5.A.rev.map(() => null);
   ok(FA.goldCheck(GOLD, sym, r5).length === ends.length, 'goldCheck: ערך שנעלם = סטייה');
+  // רבעונים: g.q מול r.Q/r.q; רבעון שיצא מחלון המסך (לפני r.q[0]) — לא נבדק; חסר בתוך החלון — סטייה
+  const gq = Object.entries(GOLD.companies).find(([, c]) => c.q && c.q.rev);
+  if (gq) {
+    const [qs, qc] = gq, qe = [...new Set(Object.values(qc.q).flatMap((by) => Object.keys(by)))].sort();
+    const rq = { ok: true, src: 'sec', fy: Object.keys(qc.v.rev).sort(), A: {}, q: qe.slice(), Q: {} };
+    for (const [k, by] of Object.entries(qc.v)) rq.A[k] = rq.fy.map((e) => by[e]);
+    for (const [k, by] of Object.entries(qc.q)) rq.Q[k] = rq.q.map((e) => (by[e] != null ? by[e] : null));
+    ok(FA.goldCheck(GOLD, qs, rq).length === 0, 'goldCheck: רבעונים זהים — בלי סטייה');
+    const rq2 = JSON.parse(JSON.stringify(rq)); rq2.Q.rev[rq2.q.indexOf(Object.keys(qc.q.rev).sort().pop())] *= 1.02;
+    const qb = FA.goldCheck(GOLD, qs, rq2);
+    ok(qb.length === 1 && qb[0].m === 'rev' && qb[0].p === 'Q ' + Object.keys(qc.q.rev).sort().pop(), 'goldCheck: הכנסות רבעון שזזו ב־2% — סטייה אחת, מסומנת "Q"');
+    const rq3 = JSON.parse(JSON.stringify(rq)); rq3.q = rq3.q.slice(1); for (const k in rq3.Q) rq3.Q[k] = rq3.Q[k].slice(1);
+    ok(FA.goldCheck(GOLD, qs, rq3).length === 0, 'goldCheck: רבעון לפני חלון המסך — לא נבדק');
+    const rq4 = JSON.parse(JSON.stringify(rq)); rq4.Q.rev[rq4.q.indexOf(Object.keys(qc.q.rev).sort().pop())] = null;
+    ok(FA.goldCheck(GOLD, qs, rq4).length === 1, 'goldCheck: רבעון שנעלם בתוך החלון = סטייה');
+  }
 
   /* ---------- 2. הסיכום ---------- */
   const res = [
@@ -284,6 +312,44 @@ const root = path.join(__dirname, '..');
     const fl = /const FL_INFO = new Set\((\[[^\]]*\])\)/.exec(an)[1].replace(/'/g, '"');
     ok(JSON.stringify(JSON.parse(fl).sort()) === JSON.stringify([...F.CHECK_INFO].sort()), 'CHECK_INFO בשרתון = FL_INFO במסך');
     ok(/admFaUser/.test(fs.readFileSync(path.join(root, 'admin-app.js'), 'utf8')), 'מרכז הניהול מציג את הרשימה');
+  }
+
+  /* ---------- שכבה 9 (שלב 5 בבדיקת העומק): כל הגשה מול הדף המודפס ---------- */
+  {
+    const r9 = { ok: true, src: 'sec', cur: 'USD', tags: { rev: 'Revenues', int: 'InterestExpense', tl: 'Liabilities' },
+      fy: ['2024-12-31', '2025-12-31'], A: { rev: [100e6, 120e6], int: [5e6, 6e6], tl: [50e6, 70e6] },
+      q: ['2025-09-30'], Q: { rev: [31e6], int: [null], tl: [66e6] } };
+    const sc = { cur: 1e6 };
+    const have = {
+      // ה־10-K האחרון: 2025 תואם; 2024 הוצג מחדש (101) — ההצגה האחרונה גוברת על ה־10-K הישן
+      a: { form: '10-K', filed: '2026-02-20', is: { scale: sc, cols: [{ end: '2025-12-31', months: 12 }, { end: '2024-12-31', months: 12 }],
+        rows: [{ ns: 'us-gaap', tag: 'Revenues', v: [120, 101] }, { ns: 'us-gaap', tag: 'OtherNonoperatingIncomeExpense', v: [9, 9] }] },
+        bs: { scale: sc, cols: [{ end: '2025-12-31' }], rows: [{ ns: 'us-gaap', tag: 'Liabilities', v: [70] }] } },
+      b: { form: '10-K', filed: '2025-02-20', is: { scale: sc, cols: [{ end: '2024-12-31', months: 12 }], rows: [{ ns: 'us-gaap', tag: 'Revenues', v: [100] }] } },
+      // 10-Q: הכנסות הרבעון תואמות, הריבית חסרה אצלנו, וההתחייבויות שונות (65 מול 66)
+      c: { form: '10-Q', filed: '2025-11-01', is: { scale: sc, cols: [{ end: '2025-09-30', months: 3 }, { end: '2025-09-30', months: 9 }],
+        rows: [{ ns: 'us-gaap', tag: 'Revenues', v: [31, 90] }, { ns: 'us-gaap', tag: 'InterestExpense', v: [2, 5] }] },
+        bs: { scale: sc, cols: [{ end: '2025-09-30' }], rows: [{ ns: 'us-gaap', tag: 'Liabilities', v: [65] }] } },
+    };
+    const a9 = FA.filingsAudit('ZZZ', r9, have);
+    ok(a9.n === 6 && a9.ok === 3 && a9.miss === 1 && a9.rst === 1, 'filingsAudit: ספירה — 6 ערכים, 3 תואמים, 1 כפי שהודפס במקור, 1 חסר (' + JSON.stringify([a9.n, a9.ok, a9.rst, a9.miss]) + ')');
+    // גל 12: 2024 אצלנו = 100, כמו ה־10-K המקורי (ההצגה האחרונה: 101) — הצגה לגיטימית (PH), לא חריגה
+    ok(a9.bad.length === 1 && !a9.bad.some((b) => b.m === 'rev'), 'filingsAudit: ערך כפי שהודפס בהגשה המקורית — rst, לא חריגה');
+    const r9b = JSON.parse(JSON.stringify(r9)); r9b.A.rev[0] = 105e6;
+    ok(FA.filingsAudit('ZZZ', r9b, have).bad.some((b) => b.m === 'rev' && b.p === '2024-12-31' && b.want === 101e6 && b.filed === '2026-02-20'),
+      'filingsAudit: ערך שלא הודפס באף הגשה — נבדק מול ההגשה האחרונה שמדפיסה את התקופה');
+    ok(a9.bad.some((b) => b.m === 'tl' && b.kind === 'Q' && b.want === 65e6), 'filingsAudit: מאזן של 10-Q מול הרבעון');
+    ok(!a9.bad.some((b) => b.m === 'int' && b.p === '2025-09-30'), 'filingsAudit: עמודה של 9 חודשים לא נבדקת');
+    const dup = { a: { form: '10-K', filed: '2026-02-20', is: { scale: sc, cols: [{ end: '2025-12-31', months: 12 }], rows: [{ ns: 'us-gaap', tag: 'Revenues', v: [1] }, { ns: 'us-gaap', tag: 'Revenues', v: [2] }] } } };
+    ok(FA.filingsAudit('ZZZ', r9, dup).n === 0, 'filingsAudit: שתי שורות באותה תגית — לא מכריע');
+    // הצגה מחדש בלי השורה: הגשה מאוחרת מדפיסה את 2024 בשורה אחרת בלבד — ההגשה הישנה שמדפיסה את השורה לא נבדקת
+    const rs = { a: { form: '10-K', filed: '2026-02-20', is: { scale: sc, cols: [{ end: '2024-12-31', months: 12 }], rows: [{ ns: 'us-gaap', tag: 'CostOfRevenue', v: [70] }] } },
+      b: { form: '10-K', filed: '2025-02-20', is: { scale: sc, cols: [{ end: '2024-12-31', months: 12 }], rows: [{ ns: 'us-gaap', tag: 'Revenues', v: [99] }] } } };
+    ok(FA.filingsAudit('ZZZ', r9, rs).n === 0, 'filingsAudit: תקופה שהוצגה מחדש בהגשה מאוחרת בלי השורה — לא נבדקת');
+    const S9 = FA.summarize([{ sym: 'ZZZ', r: Object.assign({}, r9, { f9: a9 }) }], { companies: {} }, Date.now(), 0);
+    ok(S9.f9 && S9.f9.cos === 1 && S9.f9.n === 6 && S9.f9.nb === 1 && S9.f9.rst === 1, 'summarize: שכבה 9 בסיכום');
+    const yml = fs.readFileSync(path.join(root, '.github/workflows/fund-audit.yml'), 'utf8');
+    ok(/--allf \d+/.test(yml), 'fund-audit.yml: שכבה 9 פועלת בכל לילה (--allf)');
   }
 
   console.log('\n' + n + ' בדיקות עברו');

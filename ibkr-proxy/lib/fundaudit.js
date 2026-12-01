@@ -27,6 +27,14 @@ function goldCheck(gold, sym, r) {
     const tol = k === 'eps' ? 0.011 : 0.005 * Math.abs(want);
     if (got == null || Math.abs(Math.abs(got) - Math.abs(want)) > tol) bad.push({ sym, m: k, p: end, want, got: got == null ? null : got });
   }
+  // שלב 4 בבדיקת העומק (1/12/2026): הרבעונים מה־10-Q האחרון (g.q) מול r.Q. רבעון שכבר יצא מהחלון של המסך (48 רבעונים) — לא נבדק
+  if (g.q && Array.isArray(r.q) && r.Q) for (const [k, byQ] of Object.entries(g.q)) for (const [end, want] of Object.entries(byQ)) {
+    const i = r.q.findIndex((e) => Math.abs(Date.parse(e) - Date.parse(end)) < 9 * 864e5);
+    if (i < 0 && Date.parse(end) < Date.parse(r.q[0] || end)) continue;
+    const got = i >= 0 && r.Q[k] ? r.Q[k][i] : null;
+    const tol = k === 'eps' ? 0.011 : 0.005 * Math.abs(want);
+    if (got == null || Math.abs(Math.abs(got) - Math.abs(want)) > tol) bad.push({ sym, m: k, p: 'Q ' + end, want, got: got == null ? null : got });
+  }
   return bad;
 }
 
@@ -105,6 +113,14 @@ function summarize(res, gold, now, ms) {
       for (const b of gb) S.items.push({ sym, k: 'gold', m: b.m, p: b.p, f: b.want, v: b.got });
     }
   }
+  // שכבה 9: סבב חברות בכל לילה (tools/fund-audit.js ‏--allf) — כל הגשה מול הדפים המודפסים
+  for (const { sym, r } of res) {
+    if (!r || !r.f9) continue;
+    S.f9 = S.f9 || { cos: 0, n: 0, ok: 0, miss: 0, rst: 0, items: [], syms: [] };
+    S.f9.cos++; S.f9.syms.push(sym); S.f9.n += r.f9.n; S.f9.ok += r.f9.ok; S.f9.miss += r.f9.miss; S.f9.rst += r.f9.rst || 0;
+    for (const b of r.f9.bad) if (S.f9.items.length < ITEMS_MAX) S.f9.items.push(b);
+    S.f9.nb = (S.f9.nb || 0) + r.f9.bad.length;
+  }
   S.cos.sort((a, b) => (a.ok / a.n) - (b.ok / b.n) || a.sym.localeCompare(b.sym));
   S.items.sort((a, b) => (KIND_W[a.k] ?? 20) - (KIND_W[b.k] ?? 20) || a.sym.localeCompare(b.sym));
   S.ni = S.items.length;
@@ -112,6 +128,65 @@ function summarize(res, gold, now, ms) {
   const X8 = xSummary(res); if (X8) S.x = X8;
   S.n = res.filter((e) => !e.xo && !e.uo).length;
   return S;
+}
+
+/* שכבה 9 (1/12/2026, בדיקת העומק — שלב 5): הדוח המודפס של **כל** הגשה, לא רק ה־10-K האחרון (face). ‏have = {acc: {form, filed,
+   is, cf, bs}} — הדפים כפי ש־lib/bsfiled.js קורא אותם (רווח והפסד; בתזרים רק פחת והשקעות הוניות; במאזן רק צד ההתחייבויות).
+   לכל מדד: השורות בתגית שהשרתון בחר (r.tags[k], תגית אחת), ולכל תקופה — ההגשה **האחרונה** שמדפיסה אותה (המסך מציג את ההצגה
+   האחרונה). 12 חודשים מול r.A, ‏3 חודשים מול r.Q, ומאזן — מול שניהם. שתי שורות באותה תגית באותו דף — לא מכריע (דילוג).
+   → {n, ok, miss, bad: [{sym, m, p, kind, form, filed, want, got}]} */
+const F9_ST = { is: ['rev', 'cogs', 'gp', 'op', 'ni', 'pretax', 'tax', 'rnd', 'int'], cf: ['dep', 'capex'], bs: ['tl', 'cl', 'eq', 're'] };
+function filingsAudit(sym, r, have) {
+  const out = { n: 0, ok: 0, miss: 0, rst: 0, bad: [] };
+  if (!r || !r.ok || !r.tags || !have) return out;
+  const day = (e) => Date.parse(e) / 864e5;
+  const at = (ends, e) => (ends || []).findIndex((x) => Math.abs(day(x) - day(e)) <= 8);
+  const rowVals = (st, row) => row.v.map((x, i) => (x == null ? null : x * (st.scale && st.scale.cols && st.scale.cols[i] != null ? st.scale.cols[i] : (st.scale && st.scale.cur) || 1)));
+  const best = new Map();   // "k|kind|end" → {v, form, filed}
+  // גל 12: כל הערכים שהודפסו לאותה תקופה בכל ההגשות. הערך שלנו = מה שהגשה מוקדמת הדפיסה (Parker ‏Q 2019-12 ו־2020-03: הרווח לפני
+  // מס במקור, וה־10-Q של שנה אחרי מציג אותו מחדש) — הצגה לגיטימית (docs/fund-deep-audit.md §9: "הצגה מחדש מול ביאור"), נספר rst
+  const allV = new Map();
+  // ההגשה האחרונה שמדפיסה כל תקופה בדף, בשורה כלשהי: הצגה מחדש בלי השורה של המדד (Parker ‏2017 — הרווח הגולמי אחרי ASU 2017-07,
+  // בדוח שלא מדפיס "Gross profit") — הערך שלנו מההצגה החדשה, וההגשה הישנה שמדפיסה את השורה כבר לא האמת. לא נבדק
+  const lastF = new Map();
+  const fs = Object.values(have).filter((x) => x && x.form && x.filed).sort((a, b) => (a.filed < b.filed ? 1 : -1));
+  for (const x of fs) for (const st of Object.keys(F9_ST)) {
+    const S = x[st]; if (!S || !Array.isArray(S.rows) || !Array.isArray(S.cols)) continue;
+    S.cols.forEach((c, ci) => {
+      if (!c || !c.end || !S.rows.some((w) => w.v && w.v[ci] != null)) return;
+      const kk = st + '|' + (st === 'bs' ? 'I' : c.months) + '|' + c.end;
+      if (!lastF.has(kk)) lastF.set(kk, x.filed);
+    });
+    for (const k of F9_ST[st]) {
+      const tag = r.tags[k]; if (!tag || /[+-]/.test(tag)) continue;
+      const rows = S.rows.filter((w) => w.tag === tag && (!w.ns || w.ns === 'us-gaap' || w.ns === 'ifrs-full'));
+      if (rows.length !== 1) continue;
+      rowVals(S, rows[0]).forEach((v, ci) => {
+        const c = S.cols[ci]; if (v == null || !c || !c.end || (c.cur && r.cur && c.cur !== r.cur)) return;
+        const kind = st === 'bs' ? 'I' : c.months === 12 ? 'A' : c.months === 3 ? 'Q' : null; if (!kind) return;
+        const key = k + '|' + kind + '|' + c.end;
+        if (!allV.has(key)) allV.set(key, []); allV.get(key).push(v);
+        // fs ממוין מהחדשה — הראשונה היא האחרונה; ורק כשהיא גם האחרונה שמדפיסה את התקופה בדף הזה
+        if (!best.has(key)) best.set(key, lastF.get(st + '|' + (st === 'bs' ? 'I' : c.months) + '|' + c.end) === x.filed ? { v, form: x.form, filed: x.filed } : null);
+      });
+    }
+  }
+  for (const [key, b] of best) {
+    if (!b) continue;
+    const [k, kind, end] = key.split('|');
+    for (const [K, ends] of kind === 'I' ? [['A', r.fy], ['Q', r.q]] : [[kind, kind === 'A' ? r.fy : r.q]]) {
+      const D = K === 'A' ? r.A : r.Q, i = at(ends, end);
+      if (i < 0 || !D || !D[k]) continue;
+      const got = D[k][i];
+      out.n++;
+      if (got == null) { out.miss++; continue; }
+      const near = (w) => Math.abs(Math.abs(got) - Math.abs(w)) <= Math.max(1e3, 5e-3 * Math.abs(w));
+      if (near(b.v)) { out.ok++; continue; }
+      if ((allV.get(key) || []).some(near)) { out.rst++; continue; }
+      out.bad.push({ sym, m: k, p: ends[i], kind: K, form: b.form, filed: b.filed, want: b.v, got });
+    }
+  }
+  return out;
 }
 
 /* שורה בהיסטוריה (history.json באותו Release) */
@@ -214,4 +289,4 @@ function auditView(cur, hist, now) {
   };
 }
 
-module.exports = { REL, DL, SRCS, growthAudit, goldCheck, summarize, xSummary, histEntry, pushHist, normAudit, normHist, auditAlert, auditView, HIST_MAX, ITEMS_MAX, XITEMS_MAX };
+module.exports = { REL, DL, SRCS, growthAudit, goldCheck, filingsAudit, F9_ST, summarize, xSummary, histEntry, pushHist, normAudit, normHist, auditAlert, auditView, HIST_MAX, ITEMS_MAX, XITEMS_MAX };

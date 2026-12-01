@@ -82,6 +82,12 @@ MET = {
         'PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets', 'PaymentsForCapitalImprovements',
         'PaymentsToAcquireOtherPropertyPlantAndEquipment', 'PaymentsToAcquireAndDevelopRealEstate', 'PaymentsToDevelopRealEstateAssets',
         'PaymentsForConstructionInProcess'],  # AEP: "Construction Expenditures"
+        # גל 12: כל החלקים שהשרתון מחבר (CAPEX_PARTS) — רק לסכום של כמה שורות (capex_sums), לא כשורה בודדת. ‏AKAM: רכוש קבוע +
+        # "Capitalized internal-use software development costs" (PaymentsForSoftware) — 59 DIFF מדומים
+        parts=['PaymentsToAcquireSoftware', 'PaymentsToDevelopSoftware', 'PaymentsForSoftware', 'PaymentsToAcquireEquipmentOnLease',
+               'PaymentsToAcquireOilAndGasPropertyAndEquipment', 'PaymentsToAcquireOilAndGasProperty', 'PaymentsToAcquireMiningAssets',
+               'PaymentsToAcquireMachineryAndEquipment', 'PaymentsToExploreAndDevelopOilAndGasProperties', 'PaymentsToAcquireOtherProductiveAssets',
+               'PaymentsToAcquireFurnitureAndFixtures'],
         lab=r'(purchases?|acquisitions?|additions?|payments?) (of|to|for) (property|plant|premises|fixed assets)|capital expenditures|construction expenditures'),
     'sbc': dict(st=('CF',), kind='flow', u='money', tags=['ShareBasedCompensation', 'AllocatedShareBasedCompensationExpense'],
                 lab=r'(share|stock|equity)[- ]based (compensation|awards)'),
@@ -151,6 +157,12 @@ TOL_PS = 0.0051
 SH_TAGS = ('WeightedAverageNumberOfDilutedSharesOutstanding', 'WeightedAverageNumberOfShareOutstandingBasicAndDiluted', 'WeightedAverageNumberOfSharesOutstandingBasic')
 EPS_TAGS = ('EarningsPerShareDiluted', 'EarningsPerShareBasic', 'EarningsPerShareBasicAndDiluted')
 PS_BAD = re.compile(r'per (common |ordinary |diluted |basic )?share|per unit', re.I)
+
+
+# גל 12: ההון הזמני — אותה רשימה כמו tmp ב־ibkr-proxy/lib/fundamentals.js
+TMPEQ = {'TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterest', 'TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests',
+         'RedeemableNoncontrollingInterestEquityCarryingAmount', 'TemporaryEquityCarryingAmountAttributableToParent',
+         'RedeemableNoncontrollingInterestEquityCommonCarryingAmount', 'RedeemableNoncontrollingInterestEquityFairValue', 'RedeemableNoncontrollingInterestEquityOtherCarryingAmount'}
 
 
 def me(s):
@@ -296,7 +308,7 @@ class Printed:
         f = factor_after(self.splits, filed)
         return v * f if u == 'sh' else v / f
 
-    def cands(self, m, ddate, qtrs, cur):
+    def cands(self, m, ddate, qtrs, cur, parts=False):
         """כל השורות המודפסות של המדד לתקופה: [(rank, adsh, form, filed, tag, plabel, value, stmt)] — rank = מקום התגית ברשימה (99 = לפי תווית).
            ערכים למניה / מניות — מותאמים לפיצולים שאחרי ההגשה"""
         d = MET[m]
@@ -310,8 +322,13 @@ class Printed:
                 continue
             if d['u'] == 'money' and (PS_BAD.search(plabel or '') or 'PerShare' in tag):
                 continue
+            # גל 12: גילוי משלים שאינו מזומן ("…included in accounts payable" — ‏CapitalExpendituresIncurredButNotYetPaid, ‏AKAM) — לא שורת השקעה
+            if m == 'capex' and (re.search(r'IncurredButNotYetPaid|Noncash', tag) or re.search(r'included in (accounts payable|accrued)|not yet paid|unpaid', plabel or '', re.I)):
+                continue
             if tag in d['tags']:
                 rank = d['tags'].index(tag)
+            elif parts and tag in d.get('parts', ()):
+                rank = 98
             elif lab_ok(m, plabel) and not tag.startswith(('Increase', 'Decrease', 'ProceedsFrom')):
                 rank = 99
             else:
@@ -494,7 +511,7 @@ class Co:
         """השקעה הונית = כל שורות ההשקעה בתזרים של אותה הגשה (Mastercard: רכוש קבוע + תוכנה מהוונת; Deere/Caterpillar: + ציוד
         להשכרה) — כמו בשרתון. שורת "Acquisitions of …" (רכישת נכסים קיימים — AEP) רק כשאין שורה אחרת. [(filed, סכום, תגיות)]"""
         by = {}
-        for c in self.pr.cands('capex', ddate, qtrs, self.cur):
+        for c in self.pr.cands('capex', ddate, qtrs, self.cur, parts=True):
             by.setdefault(c[1], {})[c[4]] = (c[3], abs(c[6]), c[5])
         out = []
         for adsh, d in by.items():
@@ -686,6 +703,8 @@ class Co:
         if not c and not cfv and not rec.get('ytd'):
             # גל 10 (סיווג ה־EXTRA אחרי הסבב של דפי ה־10-Q): לפני "אין מקור" — שלוש דרכים שהערך כן מודפס בדוח
             hit = self.face_hit(m, ddate, qtrs, ours, u, j, mode)
+            if not hit and m == 'sh':
+                hit = self.sh_parts(ddate, qtrs, ours, u)
             if hit:
                 rec['verdict'], rec['why'] = hit
                 return self.add(**rec)
@@ -694,6 +713,18 @@ class Co:
         rec['verdict'] = 'DIFF'
         rec['why'] = 'מודפס: %s · companyfacts: %s · מצטבר: %s' % (sorted({x[6] for x in c})[:4], sorted(cfv)[:4], rec.get('ytd', [])[:4])
         return self.add(**rec)
+
+    def sh_parts(self, ddate, qtrs, ours, u):
+        """גל 12: מניות מדוללות שלא מודפסות כשורה אחת — בסיסיות + התוספת של התגמול במניות מביאור הרווח למניה (AJG — F34; כך השרתון
+        מחבר: tags.sh = Basic+Incremental). שני הרכיבים מאותה הגשה"""
+        B = self.cfi.get(('WeightedAverageNumberOfSharesOutstandingBasic', ddate, qtrs, 'shares')) or {}
+        I = self.cfi.get(('IncrementalCommonSharesAttributableToShareBasedPaymentArrangements', ddate, qtrs, 'shares')) or {}
+        for b, fb in B.items():
+            for i, fi in I.items():
+                for f in set(fb) & set(fi):
+                    if same(ours, self.pr.adj('sh', f, b + i), u):
+                        return 'DER', 'מניות בסיסיות + תוספת התגמול במניות (ביאור, הגשה %s)' % f
+        return None
 
     def face_hit(self, m, ddate, qtrs, ours, u, j=None, mode='fy'):
         """גל 10: ערך בלי שורה ברשימת התגיות/התוויות של המדד — האם הוא בכל זאת מודפס בדוח של המדד באותה תקופה:
@@ -738,11 +769,16 @@ class Co:
             for r in self.pr.by.get((ddate, 0), []):
                 if r[3] in MET[m]['st'] and not r[4]:
                     byf.setdefault(r[0], {})[r[6]] = (r[11], r[1], r[2])
+            # גל 12: גם פחות ההון הזמני (זכויות מיעוט ומניות בני פדיון — מחוץ להון ומחוץ להתחייבויות), כמו המוצר
+            # (fundamentals.js: ‏tl = tle − eq − tmp). ‏ADM ‏2026: ‏53,527 − 23,580 − 292 = 29,655 = שוטפות 20,012 + לזמן ארוך 9,643
             for t in ('StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest', 'StockholdersEquity'):
                 for F in sorted(byf.values(), key=lambda F: max(x[2] for x in F.values()), reverse=True):
                     L, q = F.get('LiabilitiesAndStockholdersEquity'), F.get(t)
                     if L and q and ok(L[0] - q[0]):
                         return 'TLD', 'סך התחייבויות לא מודפס: LiabilitiesAndStockholdersEquity − %s (%s %s)' % (t, L[1], fdate(L[2]))
+                    tmp = sum(x[0] for k, x in F.items() if k in TMPEQ)
+                    if L and q and tmp and ok(L[0] - q[0] - tmp):
+                        return 'TLD', 'סך התחייבויות לא מודפס: LiabilitiesAndStockholdersEquity − %s − הון זמני (%s %s)' % (t, L[1], fdate(L[2]))
             # ההון הוצג מחדש רק בהגשה מאוחרת (PCAR ‏2021: ‏10-Q של 2022) — המוצר מציג את ההון האחרון ואת סך המאזן המקורי, וסך
             # ההתחייבויות הוא ההפרש ביניהם; עקבי עם שני הערכים שעל המסך
             L = V.get('LiabilitiesAndStockholdersEquity')

@@ -2505,21 +2505,29 @@ async function secFace(cik, sub) {
 
 /* ---------- הכל יחד ---------- */
 const FUND_TTL = 12 * H;
+// חברות דואליות (בדיקת העומק, גל 12 — שלב 3, 1/12/2026): אותה חברה נסחרת בת״א ומגישה ל־SEC (10-K או 20-F, בדולרים), ומניה
+// בת״א = מניה (או ADS) אחת בארה״ב. עד היום הסימול בת״א קיבל רק 4 שנים מ־Yahoo ובהגדרות של Yahoo (רכוש קבוע וחוב כולל
+// חכירות), בעוד שהסימול האמריקאי של אותה חברה מקבל 12+ שנים מהדוחות. עכשיו הדוחות מ־SEC (דרך הסימול האמריקאי), והמחיר,
+// הפרופיל והתחזיות — מת״א (בשקלים; analysis.js ממיר את המחיר לדולר). רק רשימה סגורה ומאומתת: סימול זהה בשתי הבורסות
+// אינו בהכרח אותה חברה (MTRX.TA ≠ MTRX), ויחס ADS שאינו 1:1 ישבש את הרווח למניה. נמדד על 9 הדואליות (wave-12.md §3):
+// מגישות 20-F (NICE, ESLT, ICL, TSEM, NVMI, ENLT, CAMT) — אין רבעונים ואין 12 חודשים ב־SEC, כך שהמעבר היה מוחק את לשונית
+// הרבעונים; ORA — החוב של פרויקטים בלי חזרה מודפס בממדים ואצלנו חסר (F45). לכן כרגע רק TEVA (10-K, ביקום ומאומתת)
+const TA_SEC = { 'TEVA.TA': 'TEVA' };
 async function fundamentals(sym0) {
   const sym = String(sym0 || '').trim().toUpperCase();
   const hit = cget('fund:' + sym, FUND_TTL); if (hit) return hit;
-  const ta = /\.TA$/.test(sym);
+  const ta = /\.TA$/.test(sym), dual = TA_SEC[sym] || null;
   const errs = [];
   const safe = (p, code) => p.catch((e) => { errs.push(code + ':' + (e && e.message ? String(e.message).slice(0, 24) : 'x')); return null; });
   const monthly = safe(yahooMonthly(sym), 'px');
   const summary = safe(monthly.then((m) => yahooSummary(sym, (m && m.div) || (ta ? 100 : 1))), 'qs');
-  const ysTs = safe(yahooTs(sym), 'yts');
+  const ysTs = safe(yahooTs(dual || sym), 'yts'); // דואלית: הסדרות של הסימול האמריקאי — כמו הדוחות
   const nq = ta ? Promise.resolve(null) : safe(nasdaqForecast(sym), 'nq');
   const peersP = safe(yahooPeers(sym), 'peers');
   let sec = null, cik = null, face = null, xbAdded = [], secPr = null, sbcX = null;
-  if (!ta) {
+  if (!ta || dual) {
     try {
-      cik = (await cikMap()).get(secSym(sym)) || null;
+      cik = (await cikMap()).get(secSym(dual || sym)) || null;
       if (cik) {
         const SH = { headers: { 'User-Agent': SEC_UA() } }, prev = CIK_PREV[cik];
         const subP = getJson('https://data.sec.gov/submissions/CIK' + cik + '.json', SH, 8000).catch(() => null);
@@ -2687,7 +2695,7 @@ async function handle(body, res) {
 
 // בקשה ל־SEC עם המזהה (עבודת הרקע של המאזנים — server.js → startBsf → lib/bsfiled.js)
 const secText = (u) => getText(u, { headers: { 'User-Agent': SEC_UA() } }, 15000);
-module.exports = { handle, fundamentals, tagQ, tagTTM, BX_TAGS, holes, q4Press, q4Ni, fxMonthly, adrRatio, FX_FRED, capexNil, debtFace, bsfDebt, bsfCf, bsfIs, secText, secFacts, goneSince, noteFlags, flaggedSyms, warnKinds, CHECK_INFO, FLAG_PRE, q4Eps, finArmOf, yQuarterFill, qShares, macro, yahooMonthly, normalizeSec, mergeTags, fixRuns, faceCheck, secFace, cikMap, secSym, mergeFacts, CIK_PREV, validate, crossCheck, parseYahooTs, parseSummary, parseMonthly, parseNasdaq, parsePeers, parseFred, parseTreasury,
+module.exports = { handle, fundamentals, TA_SEC, tagQ, tagTTM, BX_TAGS, holes, q4Press, q4Ni, fxMonthly, adrRatio, FX_FRED, capexNil, debtFace, bsfDebt, bsfCf, bsfIs, secText, secFacts, goneSince, noteFlags, flaggedSyms, warnKinds, CHECK_INFO, FLAG_PRE, q4Eps, finArmOf, yQuarterFill, qShares, macro, yahooMonthly, normalizeSec, mergeTags, fixRuns, faceCheck, secFace, cikMap, secSym, mergeFacts, CIK_PREV, validate, crossCheck, parseYahooTs, parseSummary, parseMonthly, parseNasdaq, parsePeers, parseFred, parseTreasury,
   industryFor, industryData, _cache: cache,
   // התגיות המועמדות לכל שורה — לכלי ההשוואה (fundxcheck: SEC גולמי גם לתקופות שהושלמו מתגית משנית). נשמט ב־f9db4c74 — tools/fund-xcheck.js מצפה לו
   TAGS: { gaap: { ...FLOW, ...INST }, ifrs: IFRS } };

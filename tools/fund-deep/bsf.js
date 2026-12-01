@@ -50,7 +50,7 @@ async function fetchAll() {
     for (let i = 0; i < 4; i++) {
       const w = last + gap - Date.now(); last = Math.max(Date.now(), last + gap); if (w > 0) await sleep(w);
       try {
-        const r = await fetch(url, UA);
+        const r = await fetch(url, { ...UA, signal: AbortSignal.timeout(60000) });
         if (r.status === 404) return null;
         if (r.status === 429 || r.status === 403) { await sleep(10000 * (i + 1)); continue; }
         if (!r.ok) throw new Error('HTTP ' + r.status);
