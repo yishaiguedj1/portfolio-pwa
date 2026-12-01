@@ -2136,6 +2136,25 @@ ${row('ro', 'us-gaap_CostOfRevenue', 'Cost of sales', ['1', '2', '3', '4', '5', 
       row('ora:LiabilityAssociatedWithSaleOfTaxBenefits', 'Liability associated with sale of tax benefits', [190168]), row('DeferredIncomeTaxLiabilitiesNet', 'Deferred income taxes', [68661]),
       row('LiabilitiesAndStockholdersEquity', 'Total liabilities and equity', [6246508], 1)] };
     ok(F.debtFace({ bs: ora }, 'USD').tot.get('2025-12-31') === 1948985e3, '(44) F45: חוב בלי חזרה ועם חזרה בתגיות פרטיות — חוב; מסים נדחים — לא');
+    /* (47) גל 13, אחרי allcmp על כל היקום: (א) Ford ‏10-Q ‏2017 — שורת "Debt" אחת בגוף, והפירוט לפי מגזר אחרי הסך — לא פעמיים;
+       (ב) International Paper — "Nonrecourse Financial Liabilities of Special Purpose Entities" בתגית חוב — לא חוב (§2.4);
+       (ג) Morgan Stanley — "Other secured financings (… generally non-recourse to the Company)" — "non-recourse to" אינו תווית חוב */
+    const fd = { cols: [{ end: '2017-03-31' }], scale: { cur: 1e3, sh: 1 }, rows: [row('Assets', 'Total assets', [244094], 1),
+      row('AccountsPayableAndAccruedLiabilitiesCurrent', 'Payables', [42047]), row('LiabilitiesCurrent', 'Total current liabilities', [91304], 1),
+      row('OtherLiabilitiesNoncurrent', 'Other liabilities', [25332]), row('Liabilities', 'Total liabilities', [213356], 1),
+      row('DebtAndCapitalLeaseObligations', 'Debt', [145977]), row('LiabilitiesAndStockholdersEquity', 'Total liabilities and equity', [244094], 1),
+      row('DebtCurrent', 'Debt payable within one year', [49257]), row('LongTermDebtAndCapitalLeaseObligations', 'Long-term debt', [96720])] };
+    ok(F.debtFace({ bs: fd }, 'USD').tot.get('2017-03-31') === 145977e3, '(47א) סך חוב בגוף + פירוט אחרי הסך — נספר פעם אחת');
+    const ipb = { cols: [{ end: '2016-12-31' }], scale: { cur: 1e6, sh: 1 }, rows: [row('Assets', 'Total assets', [33093], 1),
+      row('DebtCurrent', 'Notes payable and current maturities of long-term debt', [239]), row('LiabilitiesCurrent', 'Total current liabilities', [4069], 1),
+      row('LongTermDebtNoncurrent', 'Long-Term Debt', [11075]), row('OtherLongTermDebtNoncurrent', 'Nonrecourse Financial Liabilities of Special Purpose Entities (Note 12)', [6284]),
+      row('LiabilitiesAndStockholdersEquity', 'Total liabilities and equity', [33093], 1)] };
+    ok(F.debtFace({ bs: ipb }, 'USD').tot.get('2016-12-31') === 11314e6, '(47ב) שטרות של ישות מיוחדת ("nonrecourse") — לא חוב');
+    const msb = { cols: [{ end: '2013-12-31' }], scale: { cur: 1e6, sh: 1 }, rows: [row('Assets', 'Total assets', [832702], 1),
+      row('ShortTermBorrowings', 'Commercial paper and other short-term borrowings', [2142]),
+      row('OtherSecuredFinancings', 'Other secured financings ($543 related to consolidated variable interest entities, generally non-recourse to the Company)', [14215]),
+      row('LongTermDebt', 'Long-term borrowings', [153575]), row('Liabilities', 'Total liabilities', [763672], 1), row('LiabilitiesAndStockholdersEquity', 'Total liabilities and equity', [832702], 1)] };
+    ok(F.debtFace({ bs: msb }, 'USD').tot.get('2013-12-31') === 155717e6, '(47ג) "non-recourse to the Company" בתיאור — לא תווית חוב');
     /* (45) גל 13: הוצאת ריבית שתויגה במינוס ב־10-K (Disney ‏2021–2026) מול רבעונים חיוביים — שנתי חיובי, ורבעון 4 = שנה פחות 3 רבעונים */
     const qd = (a, b, v) => [a, b, v, '10-Q', b.slice(0, 4) + '-' + b.slice(5, 7) + '-28'];
     const INT = facts([['RevenueFromContractWithCustomerExcludingAssessedTax', 'USD', [[...Y(2022), 900, '10-K', '2023-02-01'], [...Y(2023), 1000, '10-K', '2024-02-01'],

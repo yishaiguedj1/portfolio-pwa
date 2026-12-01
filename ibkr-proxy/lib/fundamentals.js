@@ -204,9 +204,12 @@ const DEBT_OF = new Map(Object.entries(DEBT_CAT).flatMap(([c, ts]) => ts.map((t)
 // "Accounts receivable securitization program" (Vistra ‏2018–2019, ‏ShortTermBorrowings) — הלוואה מובטחת בחייבים, חוב (גל 4)
 // גל 13 (F48): ‏"Series B, C and D Notes, net of current maturities" (Elbit ‏20-F, תגית פרטית) — אגרות החוב של החברה
 // ‏"Limited and non-recourse" / ‏"Full recourse" (Ormat — תגיות פרטיות מתחת לכותרת "Long-term debt" שאין לה ערכים; F45, ‏morning-questions §2.4: חוב תפעולי בלי חזרה נספר)
-const DEBT_LAB = /borrowing|commercial paper|\bseries [a-z0-9][a-z0-9 ,&]{0,24}\bnotes\b|\b(non[- ]?|full |limited )recourse\b|notes? payable|\bdebt\b|loans? payable|bank loans?|credit facilit|senior (unsecured )?notes|convertible (senior )?notes|debentures|bonds payable|term loans?|mortgages? (payable|notes|loans)|lines? of credit|revolving|securitization (program|facilit\w*|bonds?|debt|notes|borrowings?|obligations?)/i;
+const DEBT_LAB = /borrowing|commercial paper|\bseries [a-z0-9][a-z0-9 ,&]{0,24}\bnotes\b|\b(non[- ]?|full |limited )recourse\b(?! to\b)|notes? payable|\bdebt\b|loans? payable|bank loans?|credit facilit|senior (unsecured )?notes|convertible (senior )?notes|debentures|bonds payable|term loans?|mortgages? (payable|notes|loans)|lines? of credit|revolving|securitization (program|facilit\w*|bonds?|debt|notes|borrowings?|obligations?)/i;
 // "Debt and other liabilities of CIP" (Invesco — קרנות מאוחדות, לא חוב של החברה) · "Notes Payable to Eversource Parent" — שורה של חברת־בת שהוצגה במאזן המאוחד של ‏10-Q ‏2018 (בתוך הקבוצה, מתקזזת; ‏wave-2.md ‏F12)
 const DEBT_NOT = /operating lease|interest payable|accrued|accounts payable|deferred|debt securities|held.for.sale|derivative|guarantee|total liabilities|receivable|investment|due to (related|affiliat)|deposits?\b|repurchase|trading|capitalization|fair value|other than long.?term debt|\bto (\w+ )?parent\b|liabilities of/i;
+// שטרות של ישות מיוחדת שמולם נכס פיננסי באותו סכום (International Paper — "Nonrecourse Financial Liabilities of Special Purpose Entities",
+// בתגית OtherLongTermDebtNoncurrent) — לא חוב של העסק, גם כש־"nonrecourse" נראה כמו חוב (morning-questions §2.4; גל 13, אחרי F45)
+const DEBT_SPE = /special purpose entit|financial liabilities of (consolidated )?(variable interest|special purpose)/i;
 // תגיות שאינן חוב גם כשהשם או התווית נשמעים כך: סך ההון והחוב, "התחייבויות לא שוטפות חוץ מחוב", רכיב ההון של אג"ח להמרה,
 // ריבית לשלם, חובות לחברות קשורות, הנחות ועלויות הנפקה, נכסים. תגית מ־DEBT_CAT — תמיד חוב (Hershey: ‏LongTermDebtAndCapitalLeaseObligations)
 // סך התחייבויות (LH ‏10-Q ‏2016–2024: בדף ה־R התוויות זזו בשורה, ו־LiabilitiesCurrent קיבלה את "Long-term debt, less current portion") ורווח כולל אחר
@@ -266,7 +269,7 @@ function debtFace(face, cur) {
     const labD = DEBT_LAB.test(labX) && !DEBT_NOT.test(labX.replace(/,?\s*(measured |carried )?at fair value/ig, ''));
     const debt = (cat || !DEBT_NOTAG.test(r.tag)) && (cat ? !(DEBT_NOT.test(lab) && !DEBT_LAB.test(lab.replace(DEBT_NOT, '')))
       : DEBT_SOFT.test(r.tag) ? labD : !DEBT_NOT.test(txtX) && DEBT_LAB.test(txtX))
-      && !(FIN_LEASE.test(lab) && !DEBT_LAB.test(lab.replace(/(financ\w*|capital) leases?( obligations?| liabilit\w*)?/ig, '')));
+      && !(FIN_LEASE.test(lab) && !DEBT_LAB.test(lab.replace(/(financ\w*|capital) leases?( obligations?| liabilit\w*)?/ig, ''))) && !DEBT_SPE.test(lab);
     if (!debt) { if (isTot) grp++; continue; }
     const v = SECFACE.rowVals(S, r);
     // אותה שורה פעמיים (Prologis ‏10-K ‏2023: שני רושמים, "Debt" חוזרת באותם ערכים) — פעם אחת (גל 2, ‏F12)
@@ -351,12 +354,14 @@ function debtFace(face, cur) {
   // חלויות) את "סך התחייבויות שוטפות", והארוכות את החלק הלא שוטף (liabGaps), בכל עמודה. עד היום החוב של שתיהן ברבעונים היה ריק.
   // וב־10-K של Caterpillar ‏(2019–2025) "Short-term borrowings" בגוף המאזן והשאר אחרי הסך — החוב השנתי היה רק הקצר (‏$5.5B מתוך ‏$43B).
   // שורה אחרי הסך בתגית שכבר נספרה בגוף — פירוט של אותה שורה לפי מגזר, לא נספרת שוב
-  if (c0 >= 0) {
+  // סך חוב שכבר נספר בגוף (Ford ‏10-Q ‏2017: שורת "Debt" אחת, ‏$146B, והפירוט לפי מגזר אחרי הסך סוגר את אותם פערים) — לא מוסיפים
+  if (c0 >= 0 && !lines.some((l) => l.cat === 'tot')) {
     const G = SECFACE.liabGaps(S), had = new Set(lines.map((l) => l.tag));
     const tl = G ? rows.slice(stop + 1).filter((r) => r.ns === 'us-gaap' && DEBT_OF.has(r.tag) && !had.has(r.tag)) : [];
     const cu = tl.filter((r) => /^(st|c|dc)$/.test(DEBT_OF.get(r.tag))), nn = tl.filter((r) => /^(nc|tot)$/.test(DEBT_OF.get(r.tag)));
     const fits = (set, gap) => {
-      if (!set.length) return true;
+      // קבוצה ריקה — רק כשאין פער שנשאר פתוח (Ford ‏2019: החוב הארוך בתגיות פרטיות — בלעדיו נספר רק החלק השוטף, ‏$54B מתוך ‏$154B)
+      if (!set.length) return !gap || S.cols.every((c, ci) => gap[ci] == null || Math.abs(gap[ci]) <= Math.max(1, 1e-4 * Math.abs(gap[ci])));
       if (!gap || gap[c0] == null) return false;
       return S.cols.every((c, ci) => {
         const vs = set.map((r) => SECFACE.rowVals(S, r)[ci]);
