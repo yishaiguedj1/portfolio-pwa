@@ -425,6 +425,13 @@ dfx.A.rev[1] = 222e6;
   const CP = facts([['RevenueFromContractWithCustomerExcludingAssessedTax', 'USD', yrs(M([7, 13]), 2024)], ['OperatingLeaseLeaseIncome', 'USD', yrs(M([1544, 1574]), 2024)], ['NetIncomeLoss', 'USD', yrs(M([1, 1]), 2024)]]);
   const dcp = F.normalizeSec(CP, [], { is: page([['ro', 'us-gaap_OperatingLeaseLeaseIncome', 'Property revenues', ['1574', '1544']], ['ro', 'us-gaap_RevenueFromContractWithCustomerExcludingAssessedTax', 'Fee and asset management', ['13', '7']]]) });
   ok(dcp.tags.rev === 'OperatingLeaseLeaseIncome' && dcp.A.rev.join() === M([1544, 1574]).join(), 'הכנסות בלי שורת סך (Camden) — השורה הגדולה שבדוח');
+  // F50 (גל 12): בנק — הכנסות ריבית נטו + הכנסות שאינן מריבית, לא שורת "הכנסות חכירה" (Fifth Third: ‏$80M)
+  const BK = facts([['OperatingLeaseLeaseIncome', 'USD', yrs(M([100, 80]), 2024)], ['InterestIncomeExpenseNet', 'USD', yrs(M([5600, 5982]), 2024)],
+    ['NoninterestIncome', 'USD', yrs(M([2900, 3035]), 2024)], ['NetIncomeLoss', 'USD', yrs(M([2300, 2500]), 2024)]]);
+  const bkF = { is: page([['rou', 'us-gaap_InterestIncomeExpenseNet', 'Net interest income', ['5982', '5600']], ['ro', 'us-gaap_OperatingLeaseLeaseIncome', 'Leasing business revenue', ['80', '100']],
+    ['rou', 'us-gaap_NoninterestIncome', 'Total noninterest income', ['3035', '2900']], ['rou', 'us-gaap_NetIncomeLoss', 'Net income', ['2500', '2300']]]) };
+  const dbk = F.normalizeSec(BK, [], bkF);
+  ok(dbk.tags.rev === 'InterestIncomeExpenseNet+NoninterestIncome' && dbk.A.rev.join() === M([8500, 9017]).join(), 'F50: בנק — הכנסות = ריבית נטו + שאינן מריבית, לא הכנסות החכירה');
   // דוח "רווח כולל" משולב — רק כשאין דוח רווח והפסד אחר (Royal Caribbean, Devon)
   const fs1 = (n) => SF.pickStatements(`<FilingSummary><MyReports><Report><HtmlFileName>R2.htm</HtmlFileName><ShortName>${n}</ShortName><MenuCategory>Statements</MenuCategory></Report></MyReports></FilingSummary>`);
   ok(fs1('CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME (LOSS)').isAlt === true && fs1('Consolidated Statements of Comprehensive Earnings').is === 'R2.htm' && fs1('Consolidated Statements of (Loss) Earnings').is === 'R2.htm',

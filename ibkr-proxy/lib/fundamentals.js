@@ -38,7 +38,7 @@ async function getText(url, opts = {}, ms = 9000) {
 
 /* ---------- SEC: מיפוי תגיות (סדר = עדיפות) ---------- */
 const FLOW = {
-  rev: ['RevenuesNetOfInterestExpense', 'Revenues', 'RegulatedAndUnregulatedOperatingRevenue', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'SalesRevenueGoodsNet', 'RegulatedOperatingRevenue', 'OperatingLeaseLeaseIncome', 'SalesRevenueServicesNet'],
+  rev: ['RevenuesNetOfInterestExpense', 'Revenues', 'RegulatedAndUnregulatedOperatingRevenue', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'SalesRevenueGoodsNet', 'RegulatedOperatingRevenue', 'OperatingLeaseLeaseIncome', 'SalesRevenueServicesNet', 'InterestIncomeExpenseNet+NoninterestIncome'],
   cogs: ['CostOfRevenue', 'CostOfGoodsAndServicesSold', 'CostOfGoodsSold', 'CostOfServices', 'CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization',
     // גל 4: שתי האחיות של "בלי פחת" — ‏Ball, ‏PPG, ‏Sysco, ‏Howmet, ‏AMETEK (סחורות); ‏Cognizant, ‏IQVIA, ‏Iron Mountain, ‏GoDaddy (שירותים)
     'CostOfGoodsSoldExcludingDepreciationDepletionAndAmortization', 'CostOfServicesExcludingDepreciationDepletionAndAmortization'], // Uber, ‏Newmont ("Costs applicable to sales")
@@ -1029,6 +1029,12 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
       const tot = list.filter((t) => !oi.includes(t) && face.is.rows.some((r) => r.total && r.tag === t));
       const rest = list.filter((t) => onFace.includes(t) && !tot.includes(t) && !oi.includes(t)).sort((a, b) => big(b) - big(a));
       order = tot.concat(rest, oi, order.filter((t) => !tot.includes(t) && !rest.includes(t) && !oi.includes(t)));
+      // בנק (בדוח: "Net interest income" ו־"Total noninterest income" כשורות סך) — ההכנסות = הכנסות ריבית נטו + הכנסות שאינן
+      // מריבית, כמו במקורות ההשוואה; לפני שורת רכיב אחת (Fifth Third: "הכנסות חכירה" ‏$80M ב־OperatingLeaseLeaseIncome;
+      // Huntington, M&T: עמלות מלקוחות ‏~$1.6B) — עד 2/12/2026 (בדיקת העומק, גל 12, ‏F50)
+      const BK = 'InterestIncomeExpenseNet+NoninterestIncome';
+      if (list.includes(BK) && ['InterestIncomeExpenseNet', 'NoninterestIncome'].every((t) => face.is.rows.some((r) => r.total && r.tag === t))
+        && !tot.some((t) => t !== BK && big(t) >= 0.9 * (big('InterestIncomeExpenseNet') + big('NoninterestIncome')))) order = [BK].concat(order.filter((t) => t !== BK));
     }
     // מזומן: סדר קבוע — הכולל מזומן מוגבל אחרון גם כשהוא השורה במאזן (בשנים קודמות הוא סך התזרים: IFF 2022 ‏$552M כולל
     // מזומן של פעילות מוחזקת למכירה, מול "מזומן ושווי מזומנים" ‏$483M שהודפס במאזן)
