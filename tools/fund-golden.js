@@ -23,7 +23,9 @@ const LABELS = {
     /^total (net )?operating revenues?$/i, /^net operating revenues?$/i, /^total revenues and other income$/i, /^total sales and revenues$/i, /^sales to customers$/i,
     /^(total )?revenues?$/i, /^total net revenue$/i, /^operating revenues?$/i,
     // Deere: "Net sales and revenues"; Ford: "Total revenues (Note 4)" (שלב 4)
-    /^(total )?net sales and revenues$/i, /^total revenues \(note \d+\)$/i]],
+    /^(total )?net sales and revenues$/i, /^total revenues \(note \d+\)$/i,
+    // ריט עם שורת הכנסות אחת בלי סך (VMRK/EQR: ‏"Rental income" ואחריה ההוצאות; גל 13) — רק כשהיא השורה הראשונה בדוח
+    /^rental income$/i], (r, i) => i === 0 || !/^rental income$/i.test(r.label.trim())],
   // לבעלי המניות של החברה (לא זכויות מיעוט, לא "לבעלי המניות הרגילות" אחרי דיבידנד בכורה); ואם אין — השורה הכללית
   ni: ['is', [/^(consolidated )?net (income|earnings)(\s*\/?\s*\(?loss\)?)? attributable to (?!.*(noncontrolling|common|non-controlling))[a-z .,&'’-]+$/i,
     /^profit attributable to common (stock|share)holders$/i, /^net (income|earnings) attributable to [a-z .,&'’-]+ common (share|stock)holders$/i,
@@ -64,7 +66,7 @@ async function lastQ(cik, sub, H) {
     if (!S || !S.rows) continue;
     const ok = okRow || (() => true), lab = (w) => w.label.replace(/\d+$/, '').replace(/\s*\((in|usd|\$)[^)]*\)\s*$/i, '').replace(/[–—]/g, '-').trim();
     let row = null;
-    for (const re of res) { row = S.rows.find((w) => ok(w) && (re.test(lab(w)) || re.test(w.label))); if (row) break; }
+    for (const re of res) { row = S.rows.find((w, i) => ok(w, i) && (re.test(lab(w)) || re.test(w.label))); if (row) break; }
     if (!row) continue;
     row = niParent(key, S, row);
     const vals = SF.rowVals(S, row), by = {};
@@ -88,7 +90,7 @@ async function lastQ(cik, sub, H) {
       const S = face[st]; if (!S) continue;
       let row = null;
       const okRow = LABELS[k][2] || (() => true), lab = (r) => r.label.replace(/\d+$/, '').replace(/\s*\((in|usd|\$)[^)]*\)\s*$/i, '').replace(/[–—]/g, '-').trim();
-      for (const re of res) { row = S.rows.find((r) => okRow(r) && (re.test(lab(r)) || re.test(r.label))); if (row) break; }
+      for (const re of res) { row = S.rows.find((r, i) => okRow(r, i) && (re.test(lab(r)) || re.test(r.label))); if (row) break; }
       if (!row) { lines.push(`  ${k}: לא נמצאה שורה`); continue; }
       row = niParent(k, S, row);
       const vals = SF.rowVals(S, row), byYear = {};

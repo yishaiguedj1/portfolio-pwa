@@ -23,7 +23,7 @@ const SF = require(path.join(ROOT, 'ibkr-proxy/lib/secface.js'));
 const BSF = require(path.join(ROOT, 'ibkr-proxy/lib/bsfiled.js'));
 const gz = (f) => JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString());
 const bsF = (cik) => path.join(D, cik + '.json');
-const PERIODIC = /^(10-K|10-Q|10-KT|10-QT)$/;
+const PERIODIC = /^(10-K|10-Q|10-KT|10-QT|20-F)$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // כל ההגשות התקופתיות: recent + דפי ההמשך (files) של submissions

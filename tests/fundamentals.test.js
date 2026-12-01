@@ -230,6 +230,17 @@ ok(F.normalizeSec(facts([['Revenues', 'USD', yrs([100, 40, 110], 2019)]]), []).A
   ok(ca(c3, '2025-12-31') === 6293 && ca(c3, '2024-12-31') === 8262, 'מזומן מהסך הכולל מזומן מוגבל: פחות המזומן המוגבל שדווח (7285 − 174 − 818); בלי פירוט — כמו שהוא');
   // ‏Bank of America / GE / Erie: הסך הכולל הוא שורת המאזן עצמה — לא מחסרים (וגם בלי מאזן מודפס)
   ok(ca(F.normalizeSec(CVX, [], bsFace('us-gaap', R, 7285)), '2025-12-31') === 7285 && ca(F.normalizeSec(CVX, []), '2025-12-31') === 7285, 'הסך הכולל הוא שורת המאזן (או בלי מאזן מודפס) — בלי חיסור');
+  // (2ג) גל 13 (F53, ‏ICE ‏2018–2021): ‏"Cash and cash equivalents" במאזן בתגית CashEquivalentsAtCarryingValue — לא הסך הכולל פיקדונות המרווח.
+  //      רק כשבתאריך אחר היא שווה לתגית הראשית; כשהיא רכיב (BRK.B, ‏PG) — לא נכנסת
+  const ICE = facts([...base, ['CashAndCashEquivalentsAtCarryingValue', 'USD', [inst('2024-12-31', 1799, '10-K', '2025-02-01'), inst('2025-12-31', 837, '10-K', '2026-02-01')]],
+    ['CashEquivalentsAtCarryingValue', 'USD', [inst('2023-12-31', 583, '10-K', '2024-02-01'), inst('2024-12-31', 1799, '10-K', '2025-02-01')]],
+    [R, 'USD', [inst('2023-12-31', 83619, '10-K', '2024-02-01'), inst('2024-12-31', 150343, '10-K', '2025-02-01')]]]);
+  const ci = F.normalizeSec(ICE, []);
+  ok(ca(ci, '2023-12-31') === 583 && ca(ci, '2024-12-31') === 1799, 'מזומן: שורת המאזן בתגית "שווי מזומנים" (ICE ‏583), לא הסך עם פיקדונות המרווח (83,619)');
+  const BRK = facts([...base, ['CashAndCashEquivalentsAtCarryingValue', 'USD', [inst('2022-12-31', 36000, '10-K', '2023-02-01')]],
+    ['CashEquivalentsAtCarryingValue', 'USD', [inst('2023-12-31', 2600, '10-K', '2024-02-01'), inst('2022-12-31', 2700, '10-K', '2023-02-01')]],
+    [R, 'USD', [inst('2023-12-31', 40000, '10-K', '2024-02-01'), inst('2022-12-31', 36000, '10-K', '2023-02-01')]]]);
+  ok(ca(F.normalizeSec(BRK, []), '2023-12-31') === 40000, 'מזומן: "שווי מזומנים" שהוא רכיב (אף פעם לא שווה לשורה) — לא נכנס');
   // (3) Amazon: ב־10-Q גם "12 חודשים שהסתיימו" — לא שנה פיסקלית
   const AM = facts([['Revenues', 'USD', yrs([500, 520], 2023)], ['NetIncomeLoss', 'USD', [...yrs([50, 52], 2023), ['2024-04-01', '2025-03-31', 55, '10-Q', '2025-05-01'],
     ['2024-07-01', '2025-06-30', 58, '10-Q', '2025-08-01']]]]);
@@ -2107,5 +2118,23 @@ ${row('ro', 'us-gaap_CostOfRevenue', 'Cost of sales', ['1', '2', '3', '4', '5', 
       '(43) F52: needIs — דף ישן עם "Net income" שלוש פעמים נקרא שוב; שתיים — לא');
     const ce = F.bsfClsEps({ a: { form: '10-Q', filed: '2026-07-29', is: vs } }, 'USD');
     ok(ce.Q.get('2026-06-30').eps === 2.97 && ce.Q.get('2026-06-30').sh === 1898e6 && ce.Q.get('2025-06-30').eps === 2.69 && !ce.A.size, '(43) F52: bsfClsEps — סוג A, מדולל, רק 3 חודשים לרבעון');
+    /* (44) גל 13: ‏F48 (Elbit ‏20-F — "Series B, C and D Notes" בתגית פרטית) ו־F45 (Ormat — "Limited and non-recourse" / "Full recourse") */
+    const es = { cols: [{ end: '2025-12-31' }], scale: { cur: 1e3, sh: 1 }, rows: [row('Assets', 'TOTAL ASSETS', [12661518], 1),
+      row('ShortTermBankLoansAndNotesPayable', 'Short-term credit and loans', [50532]), row('LongTermDebtCurrent', 'Current maturities of long-term loans and Series B', [83452]),
+      row('LiabilitiesCurrent', 'Total current liabilities', [5976438], 1), row('LongTermDebtNoncurrent', 'Long-term loans, net of current maturities', [18000]),
+      row('eslt:LongTermNotesExcludingCurrentMaturities', 'Series B, C and D Notes, net of current maturities', [237625]),
+      row('LiabilitiesAndStockholdersEquity', 'TOTAL LIABILITIES AND EQUITY', [12661518], 1)] };
+    ok(F.debtFace({ bs: es }, 'USD').tot.get('2025-12-31') === 389609e3, '(44) F48: אגרות חוב "Series … Notes" בתגית פרטית — חוב (389.6M)');
+    ok(B9.periodic({ filings: { recent: { form: ['20-F', '20-F/A', '6-K'], accessionNumber: ['a', 'b', 'c'], filingDate: ['2026-03-17', '2026-04-01', '2026-05-01'], reportDate: ['2025-12-31', '', ''] } } }, null, 13, Date.parse('2026-12-01')).map((x) => x.acc).join() === 'a',
+      '(44) F48: ‏bsf קורא גם 20-F (בלי ‎/A‎)');
+    const ora = { cols: [{ end: '2025-12-31' }], scale: { cur: 1e3, sh: 1 }, rows: [row('Assets', 'Total assets', [6246508], 1),
+      row('AccountsPayableAndAccruedLiabilitiesCurrent', 'Accounts payable and accrued expenses', [234757]),
+      row('ora:CurrentPortionOfLongTermDebtWithLimitedAndNonrecourse', 'Limited and non-recourse (primarily related to VIEs):', [79885]),
+      row('ora:CurrentPortionOfLongTermDebtWithFullRecourse', 'Full recourse', [214207]), row('LiabilitiesCurrent', 'Total current liabilities', [528849], 1),
+      row('ora:LimitedAndNonRecourse', 'Limited and non-recourse (primarily related to VIEs and less deferred financing costs of $13,488 and $8,849, respectively)', [645803]),
+      row('ora:FullRecourseLessDeferredFinancingCosts', 'Full recourse (less deferred financing costs of $4,248 and $4,671, respectively)', [1009090]),
+      row('ora:LiabilityAssociatedWithSaleOfTaxBenefits', 'Liability associated with sale of tax benefits', [190168]), row('DeferredIncomeTaxLiabilitiesNet', 'Deferred income taxes', [68661]),
+      row('LiabilitiesAndStockholdersEquity', 'Total liabilities and equity', [6246508], 1)] };
+    ok(F.debtFace({ bs: ora }, 'USD').tot.get('2025-12-31') === 1948985e3, '(44) F45: חוב בלי חזרה ועם חזרה בתגיות פרטיות — חוב; מסים נדחים — לא');
   }
 })().catch((e) => { console.error('נכשל:', e.stack || e.message); process.exit(1); });

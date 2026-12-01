@@ -202,7 +202,9 @@ const DEBT_FAM = { SecuredDebtOther: ['SecuredDebt'], SecuredDebt: ['SecuredDebt
   LoansPayable: ['LongTermLoansPayable'] };
 const DEBT_OF = new Map(Object.entries(DEBT_CAT).flatMap(([c, ts]) => ts.map((t) => [t, c])));
 // "Accounts receivable securitization program" (Vistra ‏2018–2019, ‏ShortTermBorrowings) — הלוואה מובטחת בחייבים, חוב (גל 4)
-const DEBT_LAB = /borrowing|commercial paper|notes? payable|\bdebt\b|loans? payable|bank loans?|credit facilit|senior (unsecured )?notes|convertible (senior )?notes|debentures|bonds payable|term loans?|mortgages? (payable|notes|loans)|lines? of credit|revolving|securitization (program|facilit\w*|bonds?|debt|notes|borrowings?|obligations?)/i;
+// גל 13 (F48): ‏"Series B, C and D Notes, net of current maturities" (Elbit ‏20-F, תגית פרטית) — אגרות החוב של החברה
+// ‏"Limited and non-recourse" / ‏"Full recourse" (Ormat — תגיות פרטיות מתחת לכותרת "Long-term debt" שאין לה ערכים; F45, ‏morning-questions §2.4: חוב תפעולי בלי חזרה נספר)
+const DEBT_LAB = /borrowing|commercial paper|\bseries [a-z0-9][a-z0-9 ,&]{0,24}\bnotes\b|\b(non[- ]?|full |limited )recourse\b|notes? payable|\bdebt\b|loans? payable|bank loans?|credit facilit|senior (unsecured )?notes|convertible (senior )?notes|debentures|bonds payable|term loans?|mortgages? (payable|notes|loans)|lines? of credit|revolving|securitization (program|facilit\w*|bonds?|debt|notes|borrowings?|obligations?)/i;
 // "Debt and other liabilities of CIP" (Invesco — קרנות מאוחדות, לא חוב של החברה) · "Notes Payable to Eversource Parent" — שורה של חברת־בת שהוצגה במאזן המאוחד של ‏10-Q ‏2018 (בתוך הקבוצה, מתקזזת; ‏wave-2.md ‏F12)
 const DEBT_NOT = /operating lease|interest payable|accrued|accounts payable|deferred|debt securities|held.for.sale|derivative|guarantee|total liabilities|receivable|investment|due to (related|affiliat)|deposits?\b|repurchase|trading|capitalization|fair value|other than long.?term debt|\bto (\w+ )?parent\b|liabilities of/i;
 // תגיות שאינן חוב גם כשהשם או התווית נשמעים כך: סך ההון והחוב, "התחייבויות לא שוטפות חוץ מחוב", רכיב ההון של אג"ח להמרה,
@@ -253,9 +255,9 @@ function debtFace(face, cur) {
   for (let i = a0 + 1; i < stop; i++) {
     // הערה בסוגריים — "(includes $973 at fair value)" — לא חלק מהשם (גל 3: Goldman ‏"Unsecured short-term borrowings…", ‏JPMorgan ‏"Other
     // borrowed funds (included $13,306 … at fair value)" נפלו על "fair value"). רק הערה עם סכום — "(including current portion…)" נשארת (debtCat)
-    // גל 4: גם "(portion measured at fair value: 2015 - $4,844…)" (AIG ‏2015). בשם התגית — בלי סעיף "Excluding …" (Con Edison: ‏ed:LongTermDebtExcludingHeldForSale —
+    // גל 4: גם "(portion measured at fair value: 2015 - $4,844…)" (AIG ‏2015). גל 13: ‏"(less deferred financing costs of $4,248…)" (Ormat). בשם התגית — בלי סעיף "Excluding …" (Con Edison: ‏ed:LongTermDebtExcludingHeldForSale —
     // "בלי המוחזק למכירה", נפסלה על "held for sale"; ‏2021–2024 בלי החוב לזמן ארוך)
-    const r = rows[i], lab = (r.label || '').replace(/\s*\((includ|inclusive|of which|portion|measured)[^)]*\d[^)]*\)/ig, ''), txt = lab + ' ' + r.tag.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\s+Excluding\b.*$/, '');
+    const r = rows[i], lab = (r.label || '').replace(/\s*\((includ|inclusive|of which|portion|measured)[^)]*\d[^)]*\)|\s*\([^)]*\bless (unamortized )?(deferred|debt)[^)]*\d[^)]*\)/ig, ''), txt = lab + ' ' + r.tag.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\s+(Excluding|Less Deferred)\b.*$/, '');
     // גל 9 (F40): "Accounts receivable securitization facility" (Targa ‏2014–2016, ‏CollateralizedFinancings) — הלוואה מובטחת בחייבים, כמו
     // VST בגל 4; שם התגית שם לא הייתה של חוב, ו־"receivable" ב־DEBT_NOT פסל את השורה. "receivable(s)" שלפני "securitization" — לא נכס
     const labX = lab.replace(/\breceivables?\s+(?=securiti[sz]ation)/ig, ''), txtX = txt.replace(/\breceivables?\s+(?=securiti[sz]ation)/ig, '');
@@ -1094,6 +1096,19 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
       order = list.slice();
       if (bsT.includes(DG)) order.splice(order.length - 1, 0, DG);
       if (!bsT.includes('Cash') && order.some((t) => bsT.includes(t))) order = order.filter((t) => t !== 'Cash');
+      // גל 13 (F53): ‏"Cash and cash equivalents" במאזן בתגית CashEquivalentsAtCarryingValue (ICE ‏2018–2021) — עד היום נלקח הסך הכולל
+      // מזומן מוגבל, עם פיקדונות המרווח של חברי המסלקה (‏$83B–$148B במקום ‏$0.6B). התגית לפני הסך הכולל — רק בחברה שבתאריך כלשהו
+      // היא שווה לתגית הראשית (כלומר אצלה זו השורה עצמה); אצל רוב החברות היא רכיב בביאור (BRK.B, ‏PG, ‏BIIB: רק שווי המזומנים —
+      // הוספה לרשימה בגל 12 שברה אותן)
+      const CE = 'CashEquivalentsAtCarryingValue';
+      if (tax[CE] && tax.CashAndCashEquivalentsAtCarryingValue) {
+        const m0 = tagFacts(tax.CashAndCashEquivalentsAtCarryingValue, unitOf(k)), ce = tagFacts(tax[CE], unitOf(k));
+        // השוויון — בתאריך האחרון של התגית: רגע המעבר בין שתי התגיות (ICE ‏2022, ‏Realty Income ‏2017). שוויון מקרי באמצע (American
+        // Express ‏2010: ‏654 בשתיהן, ובשאר השנים רכיב של ‏$0.1B–$1B מול ‏$20B+) — לא
+        let lk = null; for (const kk of ce.inst.keys()) if (!lk || kk > lk) lk = kk;
+        const h = lk && ce.inst.get(lk), x = lk && m0.inst.get(lk);
+        if (h && x && h.v > 0 && Math.abs(x.v - h.v) <= 1e-6 * x.v) order.splice(order.length - 1, 0, CE);
+      }
     }
     if (k === 'cogs') { cogsRows = costRows(face, tax, list, rc || cur || 'USD', tags.rev); if (cogsRows && cogsRows.tot) order = [cogsRows.tot, ...order.filter((t) => t !== cogsRows.tot)]; }
     let fs = order.map((tag) => (/-/.test(tag) ? diffFacts(...tag.split('-').map((t) => tagFacts(tax[t], unitOf(k)))) : /\+/.test(tag) ? sumFacts(tag.split('+').map((t) => tagFacts(tax[t], unitOf(k)))) : tagFacts(tax[tag], unitOf(k)))), names = order;
