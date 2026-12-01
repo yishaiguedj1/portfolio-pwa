@@ -237,4 +237,75 @@ object PhCore {
         }
         return ""
     }
+
+    /* ---------------------------------------------------------------- gr (1/12/2026) */
+    /** "עובר דרך הטלפון": זרם אחד מהאתר — כתובת חתומה (לכתובת של הטלפון), הכותרות ש־yt-dlp דורש, הגודל המדויק (0 = לא ידוע,
+     *  PhGr שואל את האתר), הסיומת והגובה. רק https ישיר — בלי HLS/DASH בחלקים (אי אפשר לקרוא בטווחים בלי קובץ) */
+    data class GrFmt(val id: String, val url: String, val hdr: JSONObject, val size: Long, val ext: String, val h: Int)
+
+    private const val GR_H = 1080   // = DlProbe.DEFAULT_H — "הכי טוב עד 1080p" כשהעבודה נוצרה בלי בדיקה (pick.h = 0)
+    private val CLEN = Regex("[?&]clen=(\\d{1,15})(&|$)")
+    private val GR_EXT = Regex("^[a-z0-9]{2,5}$")
+    private fun codec(f: JSONObject, k: String): String = if (f.has(k) && !f.isNull(k)) f.optString(k, "") else ""
+    private fun grSize(f: JSONObject): Long {
+        val s = f.optLong("filesize", 0L)
+        if (s > 0) return s
+        return CLEN.find(f.optString("url", ""))?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+    }
+    private fun grUsable(f: JSONObject): Boolean {
+        val u = f.optString("url", "")
+        val pr = f.optString("protocol", "https")
+        return u.startsWith("https://") && u.length < 8192 && (pr == "https" || pr == "http") && !f.has("fragments")
+            && GR_EXT.matches(f.optString("ext", "")) && f.optString("ext") != "mhtml"
+    }
+    private fun grOf(f: JSONObject): GrFmt = GrFmt(f.optString("format_id").take(40), f.optString("url"), f.optJSONObject("http_headers") ?: JSONObject(),
+        grSize(f), f.optString("ext").lowercase(Locale.ROOT), f.optInt("height", 0))
+    private fun vRank(f: JSONObject): Int = codec(f, "vcodec").let { c -> when { c.startsWith("vp09") || c.startsWith("vp9") -> 3; c.startsWith("avc1") -> 2; c.startsWith("av01") -> 1; else -> 0 } }
+
+    /** הבחירה מתוך ‎-J‎ (info): וידאו בלי קול + קול בלי וידאו (העובד מחבר), ואם אין זוג כזה — קובץ אחד עם שניהם.
+     *  הבחירה של העבודה (pick.v / pick.a, מהבדיקה בדף) קודמת; אחרת הגובה הכי גבוה עד pick.h (ברירת מחדל 1080), ואם אין
+     *  כזה — הנמוך ביותר מעליו. קול: השפה המקורית (language_preference), בלי drc, הקצב הגבוה */
+    fun grPick(info: JSONObject, pick: JSONObject): Triple<GrFmt?, GrFmt?, GrFmt?> {
+        val all = info.optJSONArray("formats") ?: JSONArray().apply { if (info.optString("url").isNotEmpty()) put(info) }
+        val fs = (0 until all.length()).mapNotNull { all.optJSONObject(it) }.filter { grUsable(it) }
+        val vo = fs.filter { codec(it, "vcodec").let { c -> c.isNotEmpty() && c != "none" } && codec(it, "acodec") == "none" }
+        val ao = fs.filter { codec(it, "acodec").let { c -> c.isNotEmpty() && c != "none" } && codec(it, "vcodec") == "none" }
+        val av = fs.filter { codec(it, "vcodec") != "none" && codec(it, "acodec") != "none" && !(vo.contains(it) || ao.contains(it)) }
+        val hMax = pick.optInt("h", 0).takeIf { it > 0 } ?: GR_H
+        fun byH(l: List<JSONObject>): JSONObject? {
+            val ok = l.filter { it.optInt("height", 0) in 1..hMax }
+            return if (ok.isNotEmpty()) ok.maxWithOrNull(compareBy<JSONObject>({ it.optInt("height", 0) }, { vRank(it) }, { it.optDouble("tbr", 0.0) }))
+            else l.filter { it.optInt("height", 0) > hMax }.minByOrNull { it.optInt("height", 0) } ?: l.maxByOrNull { it.optDouble("tbr", 0.0) }
+        }
+        val v = vo.firstOrNull { it.optString("format_id") == pick.optString("v") && pick.optString("v").isNotEmpty() } ?: byH(vo)
+        val a = ao.firstOrNull { it.optString("format_id") == pick.optString("a") && pick.optString("a").isNotEmpty() }
+            ?: ao.maxWithOrNull(compareBy<JSONObject>({ it.optInt("language_preference", -1) }, { if (it.optString("format_id").contains("drc")) 0 else 1 },
+                { it.optDouble("abr", it.optDouble("tbr", 0.0)) }, { if (it.optString("ext") == "m4a") 1 else 0 }))
+        val c = byH(av)
+        return Triple(v?.let { grOf(it) }, a?.let { grOf(it) }, c?.let { grOf(it) })
+    }
+
+    /** השם בתיקייה של העבודה: וידאו בלי קול — ‎<שם>.gr.<סיומת>‎, הקול — ‎<שם>.gr.audio.<סיומת>‎ (העובד מזהה אותם: GR_RAW_RE
+     *  ב־job.py — "הגיע שלם מהטלפון"), קובץ אחד עם הכל — שם רגיל */
+    fun grName(title: String, ext: String, kind: Char): String {
+        val base = title.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), " ").replace(Regex("\\s+"), " ").trim().take(120).ifEmpty { "video" }
+        val e = ext.lowercase(Locale.ROOT).takeIf { GR_EXT.matches(it) } ?: if (kind == 'a') "m4a" else "mp4"
+        return when (kind) { 'a' -> "$base.gr.audio.$e"; 'v' -> "$base.gr.$e"; else -> "$base.$e" }
+    }
+
+    fun grMime(ext: String, audio: Boolean): String = when (ext.lowercase(Locale.ROOT)) {
+        "m4a" -> "audio/mp4"; "mp4" -> if (audio) "audio/mp4" else "video/mp4"; "webm" -> if (audio) "audio/webm" else "video/webm"
+        "mkv" -> "video/x-matroska"; "opus", "ogg" -> "audio/ogg"; "mp3" -> "audio/mpeg"
+        else -> "application/octet-stream"
+    }
+
+    /** הכותרת מהאתר (העבודה נוצרה בלי בדיקה — השם מהכתובת); ריקה — מה שבעבודה */
+    fun grTitle(site: String, job: String): String = site.replace(Regex("[\\u0000-\\u001f\\u007f]"), " ").replace(Regex("\\s+"), " ").trim().take(200).ifEmpty { job.take(200) }
+
+    /** ‎Content-Range: bytes 0-0/12345‎ → 12345 (0 = לא ידוע) */
+    fun crTotal(h: String?): Long = Regex("/(\\d{1,15})\\s*$").find(h ?: "")?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+
+    /** ‎Range‎ לחלק הבא: עד CHUNK בתים (‎yt-dlp‎ — ‎http_chunk_size‎ 10MB: יוטיוב מאט בקשה אחת ארוכה) */
+    const val GR_CHUNK = 10L shl 20
+    fun grRange(pos: Long, size: Long, chunk: Long = GR_CHUNK): LongRange = pos until minOf(size, pos + chunk)
 }

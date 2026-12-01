@@ -246,6 +246,7 @@ export function normJob(j) {
   if (WL_RE.test(String(sp.wl || ''))) spec.wl = sp.wl;   // רשימת עבודה — כמה סרטונים יחד
   if (WL_RE.test(String(sp.qu || ''))) { spec.qu = sp.qu; if (typeof sp.qn === 'string' && sp.qn.trim()) spec.qn = sp.qn.trim().slice(0, 60); }   // 19/11/2026: תור עבודות (= normSpec בשרתון)
   if (sp.src === 'subs') { spec.src = 'subs'; spec.sdh = sp.sdh === 'keep' ? 'keep' : 'rm'; spec.out = []; }   // 22/10/2026: קובץ כתוביות קיים
+  if (sp.gr === 1 && sp.src === 'url') Object.assign(spec, { gr: 1, vc: 1 });   // 1/12/2026: עובר דרך הטלפון (נוצרה כך בדף הקישור)
   // 1/11/2026: nu — תרגום רגיל בשרת, Studio לאנדרואיד מעלה (vc). vc נשמר גם בעבודת טלפון (עד היום נפל אחרי רענון)
   if (sp.nu === 1 && sp.ph !== 1) Object.assign(spec, { nu: 1, vc: 1 });
   if (sp.ph === 1 && sp.vc === 1) spec.vc = 1;
@@ -263,6 +264,7 @@ export function normJob(j) {
     ext: u.ext === true, extReg: u.extReg === true,   // מקור מ־Drive: בלי העלאה; extReg = נרשם בשרתון
     bx: u.bx === true,   // 26/10/2026: נבחר ברשימת הקבצים של Studio (השרתון מאמת בחיבור של הרשימה)
     link: u.link === true,   // 22/10/2026: מקישור — העובד מוריד; בלי העלאה מהטלפון
+    gr: u.gr === true,   // 1/12/2026: עובר דרך הטלפון — Studio לאנדרואיד מתחיל אותה (לא הדף)
     ph: PH_PID_RE.test(String(u.ph || '')) ? u.ph : '',   // 24/10/2026: תרגום בטלפון — Studio לאנדרואיד מעלה (הסרטון נשאר בטלפון)
     dx: u.dx && FID_RE.test(String(u.dx.f || '')) ? { f: u.dx.f, n: String(u.dx.n || '').slice(0, 120), at: num(u.dx.at),   // התוצר נשמר בתיקייה שבחרת ב־Drive
       j: JOB_RE.test(String(u.dx.j || '')) ? u.dx.j : '', st: ['run', 'ok', 'err'].includes(u.dx.st) ? u.dx.st : 'ok', p: Math.max(0, Math.min(1, +u.dx.p || 0)), e: String(u.dx.e || '').slice(0, 40), mv: u.dx.mv ? 1 : 0, lib: u.dx.lib ? 1 : 0 } : null,   // 26/10/2026: שמירה בשרת (j = עבודת dx)
@@ -324,6 +326,7 @@ export function normJob(j) {
     ppr: normPpr(s.ppr),                      // 25/10/2026: מה הטלפון עושה לפני ההתחלה (שלב 2)
     vcp: normVcp(s.vcp),                      // 29/10/2026: הסרטון עולה לענן מ־Studio לאנדרואיד (spec.vc)
     fv: s.files && s.files.v && FID_RE.test(String(s.files.v.id || '')) ? s.files.v.id : '',   // 29/10/2026: הסרטון בענן (בעבודת טלפון — לא מהדף)
+    gr: s.spec && s.spec.gr === 1 ? 1 : 0,   // 1/12/2026: הטלפון סימן "עובר דרך הטלפון" (phGr) — גם בעבודה שנוצרה בלי
     bg: s.bg === 1 ? 1 : 0,                   // 28/10/2026: התוצרים מוכנים והעובד משלים איכויות צפייה ברקע — ממשיכים לרענן
     sx: num(s.sx),                            // 26/10/2026: מתי סרטון המקור נמחק (0 = עוד שמור)
     rt: s.rt && typeof s.rt === 'object' ? { s: num(s.rt.s), j: num(s.rt.j) } : null,   // עד מתי המקור (s) ועד מתי הקבצים (j)
@@ -1347,6 +1350,7 @@ function errText(code, extra) {
     case 'cp_timeout': case 'cp_empty': return T('studioErrCp');   // סבב 10: העתק־הדבק — לא הודבקה תשובה
     case 'r2_needed': return T('studioLinkApiOnly');
     case 'not_r2': return T('studioShrNoR2');   // 11/11/2026: שיתוף בקישור — רק קבצים בענן של Studio
+    case 'gr_mux': return T('studioErrGrMux');   // 1/12/2026: עובר דרך הטלפון — חיבור הקול לסרטון בשרת
     default:
       if (/^url_/.test(String(code || ''))) return urlErrText(code);   // 22/10/2026: הורדה מקישור
       return T('studioErrGeneric', { c: String(code || '?').slice(0, 30) });
@@ -1589,7 +1593,7 @@ async function refreshJobs(force) {
   // 25/10/2026: סירוב חולף (תחזוקה, דגל כבוי) — שוב לבד כל START_GAP. עבודה שהשרתון כבר התחיל (גם מהבדיקה המתוזמנת) — בלי המתנה
   for (const r of store.jobs) {
     if (r.srv && r.srv.state !== 'new') { if (r.up.wait && !r.up.started) { r.up.wait = ''; r.up.started = r.srv.fired || Date.now(); } continue; }
-    if (startRetryDue(r.up, Date.now()) && (r.up.link || r.up.ext || r.up.a.done || r.up.v.done)) tryStart(r.id);
+    if (startRetryDue(r.up, Date.now()) && !r.up.gr && (r.up.link || r.up.ext || r.up.a.done || r.up.v.done)) tryStart(r.id);   // gr — הטלפון מתחיל
   }
   goldAuto();   // שלב 4
   repaint();
@@ -2100,6 +2104,7 @@ async function runJob(id, run) {
       return;
     }
     if (up.ph) { run.phase = 'done'; return; }   // 24/10/2026: תרגום בטלפון — Studio לאנדרואיד מעלה ומתחיל (PhService)
+    if (up.gr) { run.phase = 'done'; return; }   // 1/12/2026: עובר דרך הטלפון — Studio לאנדרואיד מעלה ומתחיל (phStart)
     if (up.link) {   // 22/10/2026: מקישור — אין מה להעלות: העובד מוריד ישר ל־R2 ורושם את הקבצים בעצמו
       run.phase = 'prep'; paintSoon();
       if (!up.started) await tryStart(id);
@@ -5961,6 +5966,8 @@ function pageLink(p) {
     if (L.e === 'noapp') p.append(apkBtn());
     // 24/10/2026 (כמו ב־Studio DM — ההורדה עצמה היא הבדיקה): הבדיקה בשרת לא חזרה → להוריד בענן בלי לחכות לה
     if (blindOk(L)) p.append(h('div', 'st-gap sm'), btn('st-btn wide', T('studioLinkBlind'), () => linkBlind(f), 'link-blind'), note(T('studioLinkBlindS')));
+    // 1/12/2026 (בקשת המשתמש): האתר חוסם את השרת (המדינה של השרת / "לא בוט") — להמשיך דרך הטלפון, בלי לשמור אותו שם
+    if (GR_LINK.includes(L.e) && !f.ka && !f.vi) p.append(grRow(() => grLink(f), 'link-gr'));
     if (L.e === 'blocked' || L.e === 'login' || L.e === 'unsupported' || L.e === 'no_video') p.append(note(T('studioLinkUpload')));
     // הניסוי: דף שהשרת לא מצא בו סרטון (נשלח מהבועה) — דפדפן הציד רואה את מה שהנגן מבקש בפועל
     // קובץ זעיר מדפדפן הציד → חוזרים לדף (L.ref) ומנגנים את הסרטון עצמו
@@ -6392,6 +6399,7 @@ export function studioPhPick(arg) {
   const r = parsePhPick(arg);
   if (!r) return false;
   if (r.e === 'yqold') { flashSafe(T('studioQbYdOld')); phYdDrop(); return true; }   // 20/11/2026: Studio ישן — לא מכיר phq2
+  if (r.e === 'grold') { ui.grOld = Date.now(); flashSafe(T('studioGrOld')); if (root) render('none'); return true; }   // 1/12/2026: אין Studio / ישן — כפתור ההתקנה
   if (!r.e) { let qa = false; try { qa = sessionStorage.getItem(QB_ASK) === '1'; } catch (e) {} if (qa) return studioPhPicks(String(arg)); }   // ישן: בחירה אחת — לרשימה
   if (r.e === 'pvold') {   // 8/11/2026: phpv לא נמצא — הסרטון כבר בטופס, רק Studio לא מכיר את החיתוך
     try { sessionStorage.removeItem(PVP_KEY); } catch (e) {}
@@ -6445,7 +6453,7 @@ function pvGot(key, file, t) {
   if (root) go('cutsrc', null, 'none');
   return true;
 }
-const PH_ERR_RE = /^(space|no_audio|no_video|probe|noapp|models_wifi|models_sha|models_net|models_io|no_speech)$/;
+const PH_ERR_RE = /^(space|no_audio|no_video|probe|noapp|models_wifi|models_sha|models_net|models_io|no_speech|gr_fmt|gr_size|gr_403|grold)$/;
 function phErrText(c) {
   switch (c) {
     case 'models_wifi': return T('studioPhEWifi');
@@ -6456,6 +6464,9 @@ function phErrText(c) {
     case 'no_video': case 'probe': return T('studioPhEProbe');
     case 'noapp': return T('studioLinkEApp');
     case 'yqold': return T('studioQbYdOld');
+    case 'gr_fmt': return T('studioGrEFmt');   // 1/12/2026: עובר דרך הטלפון — באתר רק זרם בחלקים
+    case 'gr_size': case 'gr_403': return T('studioGrENet');
+    case 'grold': return T('studioGrOld');
     default: return /^dl_/.test(c) ? T('studioPhEDl') : T('studioPhEGen');
   }
 }
@@ -6658,6 +6669,95 @@ function nuCard(rec) {
     if (here) { const x = btn('st-btn ghost wide', ready ? T('studioPhResume') : T('studioPhKeyBusy'), () => phHand(rec, 'ph'), 'ph-ph'); x.disabled = !ready; card.append(h('div', 'st-gap sm'), x); }
     else card.append(h('small', 'st-warn', T('studioNuOtherDev')));
   }
+  return card;
+}
+
+/* 1/12/2026 (בקשת המשתמש — "הסרטון חסום במדינה של השרת שלנו"): "עובר דרך הטלפון" (spec.gr). האתר חוסם את השרת לפי
+   הכתובת שלו (גרמניה), לא את הטלפון שלך. Studio לאנדרואיד מושך את הזרמים מהאתר ומעביר כל חלק ישר לענן של Studio (R2) —
+   בלי לשמור את הסרטון בטלפון — והעבודה ממשיכה בשרת כרגיל (העובד מחבר קול+וידאו בלי קידוד). עובד מתוך האפליקציה ומ־Chrome
+   באנדרואיד (intent לאפליקציה; אין Studio / ישן → ‎#phpick=!grold → כפתור ההתקנה). מחשב ואייפון — רק הסבר.
+   **GR_ERRS זהה ל־GR_ERRS בשרתון (lib/studio.js)** — tests/studio-gr.test.js */
+export const GR_ERRS = ['url_geo', 'url_blocked'];
+const GR_LINK = ['geo', 'blocked'];   // אותן שגיאות בבדיקת הקישור (לפני שיש עבודה)
+const grTap = new Map();   // מתי נגעת ב"להמשיך דרך הטלפון" — הדף בודק את העבודה כל כמה שניות
+const GR_TAP_LIVE = 10 * 60e3;
+const isAndroid = () => { try { return /Android/i.test(navigator.userAgent); } catch (e) { return false; } };
+const grEnv = () => !!ui.r2 && (apiMode() || cpMode() || ryMode());
+export const grOn = (rec) => !!rec && !!((rec.spec && rec.spec.gr) || (rec.srv && rec.srv.gr));
+/* להציע: עבודה מקישור שנכשלה בחסימה (ועוד לא עוברת דרך הטלפון), או עבודה שעוברת דרך הטלפון ועוד לא נגמרה */
+export function grShow(rec) {
+  const s = rec && rec.srv;
+  if (!rec || !rec.up || !rec.up.link || !s) return false;
+  if (grOn(rec)) return !(s.fv && s.state === 'done') && s.state !== 'cancelled';
+  return s.state === 'failed' && GR_ERRS.includes(s.err);
+}
+/* הדף ממשיך לשאול: נגעת בכפתור (עד 10 דק׳), העבודה מחכה לטלפון, או שהסרטון עוד עובר (vcLive בודק spec.vc — כאן גם srv.gr) */
+const grLive = (rec) => !!rec && (Date.now() - (grTap.get(rec.id) || 0) < GR_TAP_LIVE || grOn(rec) && !!rec.srv && (rec.srv.state === 'new'
+  || !rec.srv.fv && !!rec.srv.vcp && !rec.srv.vcp.e && Date.now() - rec.srv.vcp.at < PPR_LIVE));
+function grOpen(rec) {
+  const c = phKeys.get(rec.id);
+  if (!c) return false;
+  grTap.set(rec.id, Date.now()); setTimeout(schedulePoll, 0);
+  location.href = phIntent('phgr', { j: rec.id, k: c.k, b: proxyBase() }, 'grold');
+  return true;
+}
+/* הכפתור וההסבר. בלי אנדרואיד — רק מה צריך; אין Studio / ישן — גם ההתקנה */
+function grRow(go, k, label) {
+  const w = h('div'); w.append(h('div', 'st-gap sm'));
+  if (!isAndroid()) { w.append(note(T('studioGrNoAnd'))); return w; }
+  if (!grEnv()) { w.append(note(T('studioLinkApiOnly'))); return w; }
+  w.append(btn('st-btn tint wide', label || T('studioGrBtn'), go, k), note(T('studioGrS')));
+  if (ui.grOld) w.append(apkBtn());
+  return w;
+}
+/* דף הקישור: יוצרים את העבודה (בלי התחלה — הטלפון מתחיל אחרי שהקול עבר), מפתח לאפליקציה, ופותחים אותה מיד כשהנגיעה
+   עוד בתוקף (Chrome פותח intent רק מתוך נגיעה). אחרת — דף העבודה, עם הכפתור "לפתוח את Studio" */
+function grLink(f) {
+  const L = f && f.link;
+  if (!L || !L.u || ui.starting || f.ka || f.vi) return;   // קריוקי וניתוח — לא בשלב הזה (השרתון מסרב: grOk)
+  if (ui.access === 'signin' || ui.access === 'denied') { flashSafe(ui.access === 'signin' ? T('studioErrSignin') : T('studioErrDenied')); return; }
+  if (!f.ka && !f.vi && !langReady(f.from, f.to)) { flashSafe(errText('lang_unsupported')); return; }
+  ui.starting = true; render('none');
+  return (async () => {
+    L.r = L.r || { t: urlTitle(L.u), u: L.u, d: 0, q: [], s: '', ch: [] };
+    const blind0 = L.blind; L.blind = 1;
+    const spec = Object.assign(linkSpecOf(f, L, { h: 0 }), { gr: 1 });   // הטלפון בוחר (הכי טוב עד 1080p) ומעדכן שם ואורך
+    L.blind = blind0;
+    const j = await net.api('create', { spec });
+    ui.starting = false;
+    if (!j.ok || !j.job) { flashSafe(errText(j.error)); render('none'); return; }
+    fnlAdd('start');
+    const rec = normJob({ id: j.job.id, created: j.job.created || Date.now(), spec: j.job.spec || spec, srv: j.job,
+      fp: { name: spec.name, size: spec.size, lm: 0 }, org: normOrg({ v: { k: 'ln', h: hostOf(spec.url) } }), up: { link: true, gr: true, noAudio: 'link', a: { done: true }, v: { done: true }, folder: j.job.folder || '' } });
+    store.jobs.unshift(rec);
+    if (f.id) store.drafts = store.drafts.filter((d) => d.id !== f.id);
+    save();
+    form = null;
+    await phKeyFor(rec.id);
+    if (hasTap()) grOpen(rec);
+    if (root) jobOpen(f, rec);
+  })();
+}
+/* דף העבודה: נכשלה בחסימה → "להמשיך דרך הטלפון שלי"; עוברת → ההתקדמות (כמו nuCard) ו"לפתוח את Studio" כשצריך */
+function grCard(rec) {
+  const card = h('div', 'st-card st-ph');
+  const on = grOn(rec), s = rec.srv || {};
+  const ready = phKeys.has(rec.id), here = isAndroid() && grEnv();
+  if (here && !ready) phKeyFor(rec.id).then((k) => { if (k && root && ui.view === 'job' && ui.param === rec.id) render('none'); });   // מראש — לפני הנגיעה
+  const go = (label) => { const w = grRow(() => grOpen(rec), 'gr-open', ready ? label : T('studioPhKeyBusy')); const x = w.querySelector('button'); if (x) x.disabled = !ready; return w; };
+  if (!on) {   // נכשלה: "הסרטון חסום במדינה של השרת שלנו" — ההצעה
+    card.append(h('b', null, T('studioGrCardT')), h('small', null, T('studioGrOffer')), go(T('studioGrBtn')));
+    return card;
+  }
+  card.append(h('b', null, T('studioGrCardT')));
+  const cur = () => (jobRec(rec.id) || rec).srv || {};
+  const size = rec.spec.size > 1 ? rec.spec.size : 0, pb = h('span', 'st-pbar'), pi = h('i'); pb.append(pi);
+  card.append(live(h('small'), (el) => {
+    const q = cur(), v = q.vcp;
+    el.className = !q.fv && v && v.e ? 'st-warn' : '';
+    el.textContent = q.fv ? T('studioVcDone') : v && v.e ? T('studioNuStop') + (v.e !== 'cancel' ? ' (' + v.e + ')' : '') : v ? (size ? nuLine(v, size) : T('studioVcUp', { p: Math.round(v.p * 100) })) : q.state === 'new' ? T('studioGrWait') : T('studioNuWait');
+  }), live(pb, () => { const q = cur(); pi.style.width = (q.fv ? 100 : q.vcp ? Math.round(q.vcp.p * 100) : 0) + '%'; pb.hidden = !!q.fv; }));
+  if (s.state === 'new' || nuStuck(rec, Date.now())) card.append(go(T('studioGrOpen')));
   return card;
 }
 
@@ -11448,6 +11548,7 @@ function pageJob(p) {
   if (ask) p.append(ask);
   if (rec.spec.ph) p.append(phCard(rec));   // 24/10/2026: תרגום בטלפון — הסרטון, המדידות והצריבה בטלפון
   else if (rec.spec.nu && !(rec.srv && rec.srv.fv && rec.srv.state === 'done')) p.append(nuCard(rec));   // 1/11/2026: האפליקציה מעלה את הסרטון
+  else if (grShow(rec)) p.append(grCard(rec));   // 1/12/2026: האתר חסם את השרת — להמשיך / עובר דרך הטלפון
   const hsc = hsCard(rec);   // 16/11/2026: כתוביות צרובות במקור — רקע כהה יסתיר אותן (נשאר עד שהקובץ מוכן, ובתוצאות)
   if (hsc) p.append(hsc);
   const cpc = cpCard(rec);   // סבב 10: העתק־הדבק — בקשה שמחכה לתשובה מ־Claude שלך
@@ -12293,7 +12394,8 @@ let lastShape = '';
 function shapeKey() {
   const one = (rec) => { const run = runs.get(rec.id); return rec.id + ':' + jobPhase(rec, run) + ':' + modelFor(rec).stages.map((s) => s.state[0]).join('') + ':' + (rec.up.v.done ? 1 : 0) + (rec.up.wait || '') + (rec.srv && rec.srv.use ? 'u' : '') + (rec.srv && rec.srv.qa ? rec.srv.qa.id + (rec.srv.qa.a ? 'a' : '') : '') + (rec.srv && rec.srv.ck ? rec.srv.ck.s : '') + (ui.resuming === rec.id ? 'r' : '') + (rec.srv && rec.srv.tw ? rec.srv.tw.lv + rec.srv.tw.x + (rec.srv.tw.sh ? 's' : '') : '') + (recovering(rec) ? 'R' : '') + (rec.srv && rec.srv.nt ? 'n' + rec.srv.nt.h.length + (rec.srv.nt.p ? 'p' : '') : '') + (rec.srv && rec.srv.cp ? 'c' + rec.srv.cp.n + (rec.srv.cp.a ? 'a' : '') : '') + (cpBusy ? 'B' : '') + (rec.srv && rec.srv.out.length ? 'o' + rec.srv.out.length : '')
     + (rec.spec.ph && rec.srv ? 'P' + (rec.srv.m ? 1 : 0) + (rec.srv.pbn ? rec.srv.pbn.s + (rec.srv.pbn.at || '') : '') + (phBurnLive(rec) ? 'b' : '') + (phKeys.has(rec.id) ? 'k' : '') + (rec.srv.ppr ? (rec.srv.ppr.s === 'err' ? 'E' : phPrepLive(rec) ? 'L' : '') : '') + (rec.spec.vc ? 'V' + (rec.srv.fv ? 1 : rec.srv.vcp ? (rec.srv.vcp.e ? 'e' : Math.round(rec.srv.vcp.p * 20)) : '') : '') : '')
-    + (rec.spec.nu && rec.srv ? 'U' + (rec.srv.fv ? 1 : rec.srv.vcp && rec.srv.vcp.e ? 'e' : '') + (nuStuck(rec, Date.now()) ? 's' : '') + (phKeys.has(rec.id) ? 'k' : '') : ''); };   // 24/10/2026: תרגום בטלפון — המדידות והצריבה   // v382: הערה שנקראה / ממתינה; סבב 10: העתק־הדבק
+    + (rec.spec.nu && rec.srv ? 'U' + (rec.srv.fv ? 1 : rec.srv.vcp && rec.srv.vcp.e ? 'e' : '') + (nuStuck(rec, Date.now()) ? 's' : '') + (phKeys.has(rec.id) ? 'k' : '') : '')
+    + (grShow(rec) ? 'G' + (grOn(rec) ? 1 : 0) + rec.srv.state + (rec.srv.fv ? 1 : rec.srv.vcp && rec.srv.vcp.e ? 'e' : '') + (nuStuck(rec, Date.now()) ? 's' : '') + (phKeys.has(rec.id) ? 'k' : '') + (ui.grOld ? 'o' : '') : '') };   // 24/10/2026: תרגום בטלפון — המדידות והצריבה   // v382: הערה שנקראה / ממתינה; סבב 10: העתק־הדבק
   const incK = (j) => { const x = ui.inc && ui.inc.list.find((y) => y.j === j); return x ? x.no + x.st + x.s : ''; };
   if (ui.view === 'job' && va && va.id === ui.param) return 'vi|' + va.id + '|' + va.st + '|' + ui.access;   // PR 1.5ב: דף הניתוח לא נבנה מחדש (הנגן והגלילה)
   if (ui.view === 'job') { const r = jobRec(ui.param); return 'job|' + (r ? one(r) + hsSig(r) : '') + '|' + ui.access + '|' + ui.halt + '|' + ui.kinds.join() + (r && towerStopped(r) && ui.fb ? '|' + ui.fb.filter((e) => e.fix).map((e) => e.fp).join() : '') + '|' + incK(ui.param) + '|' + (r && r.up.dx ? r.up.dx.st + Math.round(r.up.dx.p * 20) + r.up.dx.n : '') + (dxBusy === ui.param ? 'X' : ''); }   // 26/10/2026: השמירה ב־Drive
@@ -12594,7 +12696,7 @@ function schedulePoll() {
   let ms = 0;
   // v368: עבודה שמתאוששת — בודקים שוב בסוף החלון (אז השרתון ממשיך אותה)
   const recMs = (list) => { const t = Math.min(...list.filter(recovering).map((r) => r.srv.rw)); return Number.isFinite(t) ? Math.max(2000, Math.min(60000, t - Date.now() + 1500)) : 0; };
-  if (ui.view === 'job') { const r = jobRec(ui.param), st = r && r.srv ? r.srv.state : 'new'; ms = st === 'queued' || st === 'running' || (r && r.srv && r.srv.bg) || phBurnLive(r) || phPrepLive(r) ? 4000 : st === 'new' && r && (r.up.started || r.spec.nu) || vcLive(r) ? 15000 : r ? recMs([r]) : 0; }
+  if (ui.view === 'job') { const r = jobRec(ui.param), st = r && r.srv ? r.srv.state : 'new'; ms = st === 'queued' || st === 'running' || (r && r.srv && r.srv.bg) || phBurnLive(r) || phPrepLive(r) ? 4000 : st === 'new' && r && (r.up.started || r.spec.nu) || vcLive(r) || grLive(r) ? (grLive(r) ? 6000 : 15000) : r ? recMs([r]) : 0; }
   else if (ui.view === 'home' || ui.view === 'vi' || ui.view === 'act') ms = store.jobs.some((r) => r.srv && (r.srv.state === 'queued' || r.srv.state === 'running' || r.srv.bg)) ? 30000 : recMs(store.jobs);   // 26/10/2026: 30 שנ׳ (op:'jobs' = כל העבודות שלך — קריאה מ־Firestore לכל אחת)
   else if (ui.view === 'rr') { ms = rrRunning(rrJobs.get(ui.param)) || rrRunning(rrPv.get(ui.param)) ? 4000 : 0; }   // מ2; סבב 10: גם הבדיקה
   else if (ui.view === 'server' && ui.api && ui.api.admin) ms = 15000;   // מסך השרת: הדופק מתעדכן כל 15 שנ׳
@@ -12762,7 +12864,7 @@ export function openStudio(opt) {
     const done = rec.up.v.done && (rec.up.a.done || rec.up.noAudio);
     const st = rec.srv ? rec.srv.state : 'new';
     if (rec.up.ext) { if ((!rec.up.extReg || !rec.up.started) && st === 'new' && !(runs.get(rec.id) && runs.get(rec.id).active)) startRun(rec.id, null); continue; }   // מ־Drive — בלי קובץ בטלפון
-    if (rec.up.link) { if (!rec.up.started && st === 'new' && !(runs.get(rec.id) && runs.get(rec.id).active)) startRun(rec.id, null); continue; }   // 22/10/2026: מקישור
+    if (rec.up.link) { if (!rec.up.gr && !rec.up.started && st === 'new' && !(runs.get(rec.id) && runs.get(rec.id).active)) startRun(rec.id, null); continue; }   // 22/10/2026: מקישור (gr — הטלפון מתחיל)
     if (rec.up.ph) continue;   // 24/10/2026: תרגום בטלפון — האפליקציה מעלה, לא הדף
     if (!done && !FINAL.includes(st) && !(runs.get(rec.id) && runs.get(rec.id).active) && rec.fp) resumeJob(rec.id, false);
   }

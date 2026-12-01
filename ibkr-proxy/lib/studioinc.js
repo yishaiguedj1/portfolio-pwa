@@ -37,6 +37,7 @@ const ERR_INFO = {
   url_blocked: ['server', 2], url_net: ['server', 3], url_timeout: ['server', 3], url_fail: ['server', 3], url_no_tool: ['server', 1],
   url_login: ['phone', 4], url_gone: ['phone', 4], url_geo: ['phone', 4], url_drm: ['phone', 4], url_live: ['phone', 4], url_unsupported: ['phone', 4],
   url_playlist: ['phone', 4], url_no_video: ['phone', 4], url_private: ['phone', 4], url_bad_url: ['phone', 4], url_dns: ['phone', 4],
+  gr_mux: ['server', 2],   // 1/12/2026: עובר דרך הטלפון — העובד לא הצליח לחבר את הקול לסרטון (ffmpeg)
 };
 const errInfo = (e) => ERR_INFO[e] || (/^routine_/.test(e) ? ['routine', 2] : ['claude', 2]);
 /* רכיבים שכשל בהם פוגע בכל עבודה (תקלה רחבה גם בהתראה אחת שפוגעת בשתי עבודות, עוד לפני שיש "נכשלה") */

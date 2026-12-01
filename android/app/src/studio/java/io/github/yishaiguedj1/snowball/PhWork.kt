@@ -55,6 +55,7 @@ object PhWork {
     /* ---------------------------------------------------------------- up */
     fun up(ctx: Context, pid: String, stopped: () -> Boolean) {
         var r = PhStore.get(ctx, pid) ?: return
+        if (r.optBoolean("gr")) return upGr(ctx, pid, stopped)   // 1/12/2026: עובר דרך הטלפון — מהאתר ל־R2 בלי קובץ
         if (r.optBoolean("pu")) return upPu(ctx, pid, stopped)
         val title = r.optString("name")
         val n = net(r)
@@ -229,6 +230,71 @@ object PhWork {
         }
     }
 
+    /* ---------------------------------------------------------------- gr (1/12/2026) */
+    /** "עובר דרך הטלפון" (spec.gr — בקשת המשתמש: "הסרטון חסום במדינה של השרת שלנו"): האתר חוסם את השרת, לא את הטלפון.
+     *  yt-dlp כאן מוצא את הזרמים, וכל חלק נקרא מהאתר ונשלח ישר ל־R2 (PhGr.Src — בלי קובץ בטלפון). קודם הקול → phStart
+     *  (חדשה — מתחילה; נכשלה בחסימה — "המשך" בשרתון), והווידאו (בלי קול) ב־PhUpJob; העובד מחבר ביניהם בלי קידוד.
+     *  אין זוג וידאו/קול נפרד — קובץ אחד עם הכל עולה כסרטון (noA), וההתחלה אחריו (video1) */
+    private fun upGr(ctx: Context, pid: String, stopped: () -> Boolean) {
+        var r = PhStore.get(ctx, pid) ?: return
+        var title = r.optString("name").ifEmpty { s(ctx, R.string.phGrT) }
+        val n = net(r)
+        fun stage(st: String, text: Int, p: Float = -1f) {
+            r = PhStore.update(ctx, pid) { it.put("st", st) } ?: r
+            notify(ctx, progress(ctx, title, s(ctx, text), p))
+        }
+        try {
+            stage("gr", R.string.phGrFind)
+            val g = n.call("phGr")
+            if (!g.optBoolean("ok")) throw Stop(g.optString("error", "gr"))
+            val jj = n.call("phJob")
+            val j = jj.optJSONObject("job") ?: throw Stop(jj.optString("error", "gr"))
+            if (r.optJSONObject("gv") == null) {
+                val u = j.optString("u")
+                if (!PhCore.ytOk(u)) throw Stop("bad_url")
+                val info = try { DlEngine.info(ctx, u, "gr$pid") } catch (e: IllegalArgumentException) {
+                    throw Stop(if (e.message == "cancel" || stopped()) "stopped" else "dl_" + (e.message ?: "fail").take(16)) }
+                if (stopped()) throw Stop("stopped")
+                val (v, a, c) = PhCore.grPick(info, j.optJSONObject("pk") ?: JSONObject())
+                val one = v == null || a == null
+                val vv = PhGr.sized((if (one) c else v) ?: throw Stop("gr_fmt"))
+                val aa = if (one) null else PhGr.sized(a!!)
+                title = PhCore.grTitle(info.optString("title"), j.optString("nm"))
+                r = PhStore.update(ctx, pid) { x -> x.put("u", u).put("gv", PhGr.toJson(vv)).put("gm", one).put("name", title).put("size", vv.size)
+                    .put("ydur", info.optDouble("duration", 0.0)); if (aa != null) x.put("ga", PhGr.toJson(aa)) } ?: r
+            }
+            // נכשלה אחרי שהשרת כבר הוריד את הקול / הסרטון — לא מעבירים שוב
+            if (j.optBoolean("v") && r.optString("vId").isEmpty()) r = PhStore.update(ctx, pid) { it.put("vId", "srv") } ?: r
+            if ((j.optBoolean("a") || j.optBoolean("v")) && r.optString("aId").isEmpty()) r = PhStore.update(ctx, pid) { it.put("aId", "srv") } ?: r
+            if (r.optBoolean("gm") && r.optString("aId").isEmpty()) r = PhStore.update(ctx, pid) { it.put("noA", true) } ?: r
+            else if (r.optString("aId").isEmpty()) {
+                stage("upa", R.string.phUpA, 0f)
+                val ga = PhGr.fmt(r.getJSONObject("ga"))
+                val id = n.uploadPar(PhGr.Src(ctx, pid, "ga", ga), PhCore.grMime(ga.ext, true), PhCore.grName(title, ga.ext, 'a'), JSONObject(),
+                    r.optString("aUp0"), r.optString("aUp"), { id, up -> PhStore.update(ctx, pid) { it.put("aUp0", id).put("aUp", up) } }, stopped) { b ->
+                    notify(ctx, progress(ctx, title, s(ctx, R.string.phUpA), b.toFloat() / maxOf(1L, ga.size))) }
+                val fr = n.call("phFile", JSONObject().put("which", "a").put("id", id))
+                if (!fr.optBoolean("ok")) throw Stop(fr.optString("error", "file"))
+                r = PhStore.update(ctx, pid) { it.put("aId", id) } ?: r
+            }
+            if (!r.optBoolean("noA") && !r.optBoolean("started")) {
+                stage("start", R.string.phStart)
+                val sr = n.call("phStart", JSONObject().put("ov", r.optBoolean("ov")).put("nm", title).apply { if (r.optDouble("ydur", 0.0) > 0) put("dur", r.optDouble("ydur")) })
+                if (!sr.optBoolean("ok")) throw Stop(sr.optString("error", "start"))
+                r = PhStore.update(ctx, pid) { it.put("started", true) } ?: r
+            }
+            PhStore.update(ctx, pid) { it.put("st", "wait") }
+            nm(ctx).cancel(N_ID)
+            if (r.optBoolean("started")) nm(ctx).notify(N_DONE, simple(ctx, s(ctx, R.string.phGrSent), s(ctx, R.string.phGrSentS), webIntent(ctx, r, "")))
+        } catch (e: Throwable) {
+            val code = codeOf(e)
+            if (code == "stopped" || stopped()) return
+            PhStore.update(ctx, pid) { it.put("e", code).put("st", "err").put("est", r.optString("st")) }
+            nm(ctx).cancel(N_ID)
+            nm(ctx).notify(N_DONE, simple(ctx, s(ctx, R.string.phFailed), title, webIntent(ctx, r, code)))
+        }
+    }
+
     /* ---------------------------------------------------------------- burn */
     /** שלב 3: הטלפון לוקח את העבודה (phClaim — מפתח עבודה חדש) ומריץ job.py run ואז auto. כשל — job.py כבר דיווח
      *  לשרתון (קוד 1); קריסה של התהליך — מדווחים כאן (worker_crash), כמו agent.py בשרת */
@@ -275,7 +341,7 @@ object PhWork {
         var r = PhStore.get(ctx, pid) ?: return true
         if (!r.optBoolean("vc") || r.optString("vId").isNotEmpty() || r.optString("vE").isNotEmpty()) return true
         val t0 = System.currentTimeMillis()
-        val pu = r.optBoolean("pu")
+        val pu = r.optBoolean("pu") || r.optBoolean("gr")   // 1/12/2026: gr — כמו pu (קובץ אחד בלי קול נפרד: noA)
         while (!r.optBoolean("pw") && r.optString("aId").isEmpty() && !(pu && r.optBoolean("noA"))) {
             if (r.optString("st") == "err") return true                  // הקול נעצר — "להמשיך" באתר (phgo) מתזמן שוב
             if (stopped() || System.currentTimeMillis() - t0 > VC_WAIT) return false
@@ -291,10 +357,12 @@ object PhWork {
 
     private fun video1(ctx: Context, pid: String, r0: JSONObject, stopped: () -> Boolean, show: (Notification) -> Unit): Boolean {
         var r = PhStore.get(ctx, pid) ?: r0
-        val pu = r.optBoolean("pu")
+        val gr = r.optBoolean("gr")
+        val pu = r.optBoolean("pu") || gr
         if (r.optString("vId").isNotEmpty() || r.optString("vE").isNotEmpty()) return true
-        // 1/11/2026 (pu): הסרטון נקרא במקומו (URI), בלי העותק הפרטי
-        val f: PhNet.Src = try { if (pu) PhPu.src(ctx, r) else PhNet.FileSrc(src(ctx, r)) } catch (e: Stop) {
+        // 1/11/2026 (pu): הסרטון נקרא במקומו (URI), בלי העותק הפרטי. 1/12/2026 (gr): ישר מהאתר, בטווחים — בלי קובץ בטלפון
+        val gv = if (gr) r.optJSONObject("gv")?.let { PhGr.fmt(it) } else null
+        val f: PhNet.Src = try { if (gr) PhGr.Src(ctx, pid, "gv", gv ?: throw Stop("gr_fmt")) else if (pu) PhPu.src(ctx, r) else PhNet.FileSrc(src(ctx, r)) } catch (e: Stop) {
             PhStore.update(ctx, pid) { it.put("vE", e.code) }
             try { net(r).call("phVp", JSONObject().put("p", 0).put("e", e.code)) } catch (x: Throwable) {}
             return true
@@ -309,7 +377,8 @@ object PhWork {
         var rateB = -1L; var rateT = 0L; var rate = 0.0
         show(vprogress(ctx, title, 0f))
         return try {
-            val id = n.uploadPar(f, if (pu) vmimeOf(r.optString("name")) else vmime(File(r.optString("src"))), title, JSONObject().put("v", true), r.optString("vUp0"), r.optString("vUp"),
+            val id = n.uploadPar(f, if (gv != null) PhCore.grMime(gv.ext, false) else if (pu) vmimeOf(r.optString("name")) else vmime(File(r.optString("src"))),
+                if (gv != null) PhCore.grName(title, gv.ext, if (r.optBoolean("gm")) 'f' else 'v') else title, JSONObject().put("v", true), r.optString("vUp0"), r.optString("vUp"),
                 { id, up -> PhStore.update(ctx, pid) { it.put("vUp0", id).put("vUp", up) } }, stopped) { b ->
                 val p = b.toFloat() / size
                 val now = System.currentTimeMillis()
@@ -324,7 +393,7 @@ object PhWork {
             r = PhStore.update(ctx, pid) { it.put("vId", id) } ?: r
             // pu בלי קול (קודק שאי אפשר להעתיק): העבודה מתחילה עכשיו, מהסרטון
             if (pu && r.optBoolean("noA") && !r.optBoolean("started")) {
-                val st = n.call("phStart", JSONObject().put("ov", r.optBoolean("ov")).apply { if (r.optDouble("ydur", 0.0) > 0) put("dur", r.optDouble("ydur")) })
+                val st = n.call("phStart", JSONObject().put("ov", r.optBoolean("ov")).apply { if (r.optDouble("ydur", 0.0) > 0) put("dur", r.optDouble("ydur")); if (gr) put("nm", title) })
                 if (st.optBoolean("ok")) {
                     PhStore.update(ctx, pid) { it.put("started", true) }
                     nm(ctx).notify(N_DONE, simple(ctx, s(ctx, R.string.phSent), s(ctx, R.string.phPuSentS), webIntent(ctx, r, "")))

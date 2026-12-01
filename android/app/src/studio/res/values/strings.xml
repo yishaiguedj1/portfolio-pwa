@@ -82,6 +82,11 @@
     <string name="phUpVB">%1$s מתוך %2$s · %3$s לשנייה</string>
     <string name="phPuSent">הקול עלה — התרגום רץ בשרת</string>
     <string name="phPuSentS">הסרטון ממשיך לעלות ברקע, גם כשהמסך כבוי. הצריבה בשרת, כמו תמיד</string>
+    <!-- 1/12/2026: "עובר דרך הטלפון" (PhGr) — האתר חוסם את השרת, הטלפון מעביר את הסרטון ל־R2 בלי לשמור אותו -->
+    <string name="phGrT">עובר דרך הטלפון</string>
+    <string name="phGrFind">מוצא את הסרטון באתר…</string>
+    <string name="phGrSent">הקול עבר — התרגום רץ בשרת</string>
+    <string name="phGrSentS">הסרטון ממשיך לעבור ברקע, ישר מהאתר לשרת — הוא לא נשמר בטלפון</string>
     <string name="phPuProbe">קורא את הסרטון…</string>
     <string name="phPickN">%1$d מתוך %2$d</string>
     <string name="phYtT">מוריד מהקישור</string>
