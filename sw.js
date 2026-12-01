@@ -4,7 +4,7 @@
  * הגרסה הקודמת נשארת, והדפדפן מנסה שוב בבדיקת העדכון הבאה. לכן תוכן ו־sw.js עולים יחד, ב־PR אחד.
  */
 /* <swgen> נוצר ב־node tools/swgen.js — לא לערוך ביד. הבדיקות ושומר הפריסה משווים לקבצים */
-const CACHE_NAME = 'portfolio-pwa-v898';
+const CACHE_NAME = 'portfolio-pwa-v899';
 const HASHES = {
   "./": "d64a9edc8b9c5bcbd6592f84f79125b9",
   "./index.html": "d64a9edc8b9c5bcbd6592f84f79125b9",
@@ -14,7 +14,7 @@ const HASHES = {
   "./academy-glass.css": "689d316e8872779cdf9808f3cf285272",
   "./studio-glass.css": "268118e4d863f7b1b5441278b20cd48b",
   "./desktop.css": "22dcb3bea6e645027d3146b31d66712a",
-  "./app.js": "8bc002defcc6171a8b2bdb0ff52fb2bf",
+  "./app.js": "a755d4aa47787a01c44eecc216a3eb6b",
   "./returns.js": "afe0d262348852fd10982ef2d0239545",
   "./cloud.js": "d403f6c76884375dc9999b80660f1ddf",
   "./firebase-config.js": "a4adfadcd5fe3b79a29e9fa0eeb94df0",
@@ -80,7 +80,7 @@ const HASHES = {
   "./academy.html": "9c6de2f5fd2634d07d9c0e0a6dc9ebe7",
   "./academy-app.js": "8f943cfa4b1bbb60bc8d83d4304d9978",
   "./strings-academy.js": "1cdbed900d4bb2a00ce4b794499a80ac",
-  "./core.js": "4f111fad9bb800c48031ef6ec0687c09",
+  "./core.js": "dd95d37439a1c2becf1a061380a5bc00",
   "./auth.js": "465d3bc983806d8a2f462e567725df21",
   "./shell.js": "568d54e3e8ef15bf5ebba098dabcab24",
   "./logo-academy.webp": "1861cb325f7ac8b9a82f90ef41e2b940",
@@ -467,8 +467,10 @@ self.addEventListener('push', (event) => {
   // 27/10/2026: התראת מחיר מגרף הנרות (k:'px') — נפתחת בגרף של המניה (#chart=SYM), תג לכל התראה
   const cm = m.k === 'px' ? /^#chart=([A-Za-z0-9.^=%-]{1,40})$/.exec(String(m.u || '')) : null;
   // 29/10/2026: ניטור משתמשים (למנהל) — עבודה של משתמש אחר בתג משלה (watch-<עבודה>), נפתחת במרכז הניהול על העבודה החיה
-  const wk = /^(watch|watch_end|watch_clear|cap80|daily|spend)$/.test(String(m.k || ''));
-  const wm = wk ? /^https:\/\/admin(-staging)?\.thesnowball\.app\/#(live=j[A-Za-z0-9_-]{20}|people|use|act|ov)$/.exec(String(m.u || '')) : null;
+  // 1/12/2026 (המשתמש: "נתוני החברות — משהו זז" פתחה את Studio): גם התראות המנהל מהשרתון (גיבוי, מוכנות, מעבדה, נתוני החברות,
+  // מכסות, קריאות חריגות) — נפתחות במסך שלהן במרכז הניהול (webpush.js: adm / fs_hot), בתג משלהן ולא בתג הכללי של Studio
+  const wk = /^(watch|watch_end|watch_clear|cap80|daily|spend|bk_fail|ready_fail|lab_week|fund_audit|svc_quota|fs_hot)$/.test(String(m.k || ''));
+  const wm = wk ? /^https:\/\/admin(-staging)?\.thesnowball\.app\/#(live=j[A-Za-z0-9_-]{20}|people|use|act|ov|ready|labWk|labFund|svc|mon)$/.exec(String(m.u || '')) : null;
   const url = wm ? wm[0] : './' + (hm ? hm[1] : cm ? cm[0] : '');
   const tag = wk ? (m.j ? 'watch-' + m.j : 'adm-' + m.k) : cm ? 'px-' + String(m.i || cm[1]).slice(0, 40) : m.j ? 'studio-' + m.j : 'studio', at = Number(m.at) || 0;
   // 27/10/2026 (בקשת המשתמש): כל שלב בעבודה = אותה התראה (תג לעבודה) שמתחלפת — שקטה, עם פס של השלב.
