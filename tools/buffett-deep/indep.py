@@ -375,7 +375,7 @@ def nep(snap, out, annual, L):
     ms = [m for _, m in yrs]
     m7 = med(ms)
     if not m7 > 0:
-        return {'why': 'neg'}
+        return {'why': 'neg', 'm': m7}  # החציון השלילי — לתצוגה בגיליון (§2ה)
     cyc = False
     for k, m in enumerate(ms):
         pk = max(ms[:k]) if k else None

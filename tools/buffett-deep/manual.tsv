@@ -397,3 +397,27 @@ XYZ	2026-03-31	pol	DIFF	B-053	כמו ‏9/2026: fully burdened
 XYZ	2026-06-30	sbc	DIFF	B-053	הסכום בהודעה (restructuring SBC) מול SEC — במסגרת B-053
 XYZ	2026-06-30	pol	DIFF	B-053	כמו ‏9/2026: fully burdened
 XYZ	2026-09-30	sbc	DIFF	B-053	הסכום בהודעה (restructuring SBC) מול SEC — במסגרת B-053
+AMT		t.src	DEF	reit:τ0	ריט — המס 0 לפי ההגדרה (§2ב); אין מה להשוות לדוחות
+CPT		t.src	DEF	reit:τ0	ריט — המס 0 לפי ההגדרה (§2ב); אין מה להשוות לדוחות
+DLR		t.src	DEF	reit:τ0	ריט — המס 0 לפי ההגדרה (§2ב); אין מה להשוות לדוחות
+EQIX		t.src	DEF	reit:τ0	ריט — המס 0 לפי ההגדרה (§2ב); אין מה להשוות לדוחות
+INVH		t.src	DEF	reit:τ0	ריט — המס 0 לפי ההגדרה (§2ב); אין מה להשוות לדוחות
+IRM		t.src	DEF	reit:τ0	ריט — המס 0 לפי ההגדרה (§2ב); אין מה להשוות לדוחות
+MAA		t.src	DEF	reit:τ0	ריט — המס 0 לפי ההגדרה (§2ב); אין מה להשוות לדוחות
+O		t.src	DEF	reit:τ0	ריט — המס 0 לפי ההגדרה (§2ב); אין מה להשוות לדוחות
+SBAC		t.src	DEF	reit:τ0	ריט — המס 0 לפי ההגדרה (§2ב); אין מה להשוות לדוחות
+VICI		t.src	DEF	reit:τ0	ריט — המס 0 לפי ההגדרה (§2ב); אין מה להשוות לדוחות
+LH		t.src	DIFF	B-065;moot:pol0	ל־Q.pretax אין ערכים ברבעונים (תג שאינו ברשימה / רווח נקי + מס), ולכן השיעור מהשנה האחרונה 0.2075 מול 12 החודשים 0.1795 (xbrl.py); המדיניות "כולל" — אין ניכוי
+NI		t.src	DIFF	B-065;moot:pol0	ל־Q.pretax אין ערכים ברבעונים (תג שאינו ברשימה / רווח נקי + מס), ולכן השיעור מהשנה האחרונה 0.1675 מול 12 החודשים 0.1388 (xbrl.py); המדיניות "כולל" — אין ניכוי
+PFG		t.src	DIFF	B-065;moot:pol0	ל־Q.pretax אין ערכים ברבעונים (תג שאינו ברשימה / רווח נקי + מס), ולכן השיעור מהשנה האחרונה 0.1133 מול 12 החודשים 0.1977 (xbrl.py); המדיניות "כולל" — אין ניכוי
+SHOP		t.src	DIFF	B-065;moot:pol0	ל־Q.pretax אין ערכים ברבעונים (תג שאינו ברשימה / רווח נקי + מס), ולכן השיעור מהשנה האחרונה 0.1842 מול 12 החודשים 0.1603 (xbrl.py); המדיניות "כולל" — אין ניכוי
+VST	2025-12-31	pol	NOSRC	no-eps-in-pr	ההודעה (גל 6, קוראים A/B) בלי רווח למניה — רק רווח נקי ו־Adjusted EBITDA; er=false נכון; המדיניות 0
+VST	2025-12-31	street	NOSRC	no-eps-in-pr;moot:pol0	אין מספר מותאם בהודעה להשוות אליו; הניכוי 0 ממילא
+VST	2026-03-31	pol	NOSRC	no-eps-in-pr	ההודעה (גל 6, קוראים A/B) בלי רווח למניה — רק רווח נקי ו־Adjusted EBITDA; er=false נכון; המדיניות 0
+VST	2026-03-31	street	NOSRC	no-eps-in-pr;moot:pol0	אין מספר מותאם בהודעה להשוות אליו; הניכוי 0 ממילא
+VST	2026-06-30	pol	NOSRC	no-eps-in-pr	ההודעה (גל 6, קוראים A/B) בלי רווח למניה — רק רווח נקי ו־Adjusted EBITDA; er=false נכון; המדיניות 0
+VST	2026-06-30	street	NOSRC	no-eps-in-pr;moot:pol0	אין מספר מותאם בהודעה להשוות אליו; הניכוי 0 ממילא
+VST	2026-09-30	pol	NOSRC	no-eps-in-pr	ההודעה (גל 6, קוראים A/B) בלי רווח למניה — רק רווח נקי ו־Adjusted EBITDA; er=false נכון; המדיניות 0
+VST	2026-09-30	street	NOSRC	no-eps-in-pr;moot:pol0	אין מספר מותאם בהודעה להשוות אליו; הניכוי 0 ממילא
+SHOP	2025-12-31	pol	NOSRC	no-eps-in-pr	ההודעה 0001594805-26-000006 (גל 6, קוראים A/B) בלי רווח למניה — רק רווח נקי ו"Net income excluding the impact of equity investments"; er=false נכון
+SHOP	2025-12-31	street	NOSRC	no-eps-in-pr	אין מספר למניה בהודעה להשוות אליו
