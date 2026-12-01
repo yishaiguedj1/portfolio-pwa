@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import random
 import shutil
@@ -547,14 +548,24 @@ def cmd_tr_prep(a):
             shutil.copy(C.TEMPLATES_DIR / tpl, td / dest)
     # 26/10/2026: טבלת הדוברים מהתדריך (S1 = שם, מגדר) → project.json, כך שהמתרגם רואה מי מדבר ובאיזה מגדר בכל החלפת
     # דובר (ולא רק בטבלה שבתדריך). דובר שכבר נקבע ביד (vt speakers) — לא נדרס
+    # 01/12/2026 (בדיקת העומק, המלצה 15): נבנה מחדש מהתדריך בכל הכנה — עד היום רק תווית בלי שם התעדכנה, ותדריך חדש,
+    # הערות המשתמש ושמות SDH במצב כתוביות לא הגיעו לתוויות ולבדיקת [gen]. רק עריכה ידנית (src=user, ‏vt speakers) נשמרת;
+    # תווית שהתדריך הקודם קבע והחדש כבר לא מזכיר — יוצאת
     if (td / "brief.md").exists():
         from .translate import speakers_from_brief
         sp = meta.setdefault("speakers", {})
-        add = {k: v for k, v in speakers_from_brief((td / "brief.md").read_text(encoding="utf-8")).items()
-               if not (sp.get(k) or {}).get("name")}
-        if add:
-            for k, v in add.items():
-                sp.setdefault(k, {}).update(v)
+        new = speakers_from_brief((td / "brief.md").read_text(encoding="utf-8"))
+        before = json.dumps(sp, sort_keys=True, ensure_ascii=False)
+        for k in [k for k, v in sp.items() if isinstance(v, dict) and v.get("src") in ("brief", "note") and k not in new]:
+            sp.pop(k)
+        add = {}
+        for k, v in new.items():
+            cur = sp.get(k) if isinstance(sp.get(k), dict) else {}
+            if cur.get("src") == "user":
+                continue
+            sp[k] = dict(v, src=v.get("src") or "brief")
+            add[k] = v
+        if json.dumps(sp, sort_keys=True, ensure_ascii=False) != before:
             pr.save(meta)
             log("דוברים מהתדריך: " + ", ".join(f"{k} = {v['name']}" for k, v in add.items()))
     src, nb = render_source(cues, meta.get("speakers", {}), a.size)
@@ -1008,7 +1019,7 @@ def cmd_speakers(a):
         k, _, v = item.partition("=")
         parts = (v.split("|") + ["", "", ""])[:3]
         meta.setdefault("speakers", {})[k.strip()] = {"name": parts[0].strip(), "role": parts[1].strip(),
-                                                      "gender": parts[2].strip()}
+                                                      "gender": parts[2].strip(), "src": "user"}   # tr-prep לא דורס
     pr.save(meta)
     for k, v in meta["speakers"].items():
         print(f"{k}: {v}")
