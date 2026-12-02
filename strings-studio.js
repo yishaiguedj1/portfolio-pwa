@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2691 מפתחות מתוך 7422) */
+/* המחרוזות של studio (2692 מפתחות מתוך 7423) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -890,6 +890,7 @@ he: {
   "studioGrBig": "מחכה לטלפון",
   "studioGrBtn": "להמשיך דרך הטלפון שלי",
   "studioGrCardT": "עובר דרך הטלפון",
+  "studioGrChk": "בודק שהשרת שלנו יכול להוריד את הסרטון…",
   "studioGrEFmt": "באתר הזה יש רק זרם בחלקים — אי אפשר להעביר אותו דרך הטלפון",
   "studioGrENet": "הטלפון לא הצליח לקרוא את הסרטון מהאתר — כדאי לבדוק את החיבור ולנסות שוב",
   "studioGrNoAnd": "האתר חוסם את השרת שלנו, לא אותך. אפשר להמשיך דרך טלפון אנדרואיד עם Studio: לפתוח שם את הקישור ולגעת ב\"להמשיך דרך הטלפון שלי\". או להוריד את הסרטון ולהעלות אותו כאן.",
@@ -3583,6 +3584,7 @@ en: {
   "studioGrBig": "Waiting for your phone",
   "studioGrBtn": "Continue through my phone",
   "studioGrCardT": "Through your phone",
+  "studioGrChk": "Checking that our server can download the video…",
   "studioGrEFmt": "This site only offers a segmented stream — it cannot pass through the phone",
   "studioGrENet": "The phone could not read the video from the site — check the connection and try again",
   "studioGrNoAnd": "The site blocks our server, not you. You can continue through an Android phone with Studio: open the link there and tap \"Continue through my phone\". Or download the video and upload it here.",
