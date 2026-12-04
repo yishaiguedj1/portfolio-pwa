@@ -500,7 +500,10 @@ const lastCk = (list) => (Array.isArray(list) && list.length ? list[list.length 
 const isStale = (job, now) => !!job && (job.state === 'running' || job.state === 'queued' && job.claimed && !job.vw && !job.bw) && now - (job.updated || 0) > STALE_MS;   // vw: מחכה לסרטון בתור — לא תקועה
 /* אפשר להמשיך? עבודת תרגום עם קבצים, שנכשלה / בוטלה / נתקעה, ולא הופעלה יותר מדי פעמים */
 function canResume(job, now) {
-  if (!job || job.kind !== 'tr' || !(job.fa || job.fv)) return 'state';
+  // 4/12/2026: עבודה מקישור שנכשלה לפני שהקול ירד (yt-dlp ישן מול יוטיוב — 403) — אין קבצים, והעובד מוריד שוב מהקישור.
+  // עד עכשיו "נסה שוב" נדחה מיד ב־state, וגם ההמשך האוטומטי אחרי חסימה (url_blocked) לא קרה. gr — הקבצים מהטלפון (phStart)
+  const urlRe = !!(job && job.spec && job.spec.src === 'url' && job.spec.gr !== 1);
+  if (!job || job.kind !== 'tr' || !(job.fa || job.fv || urlRe)) return 'state';
   if (job.sx > 0) return 'src_gone';   // 26/10/2026: סרטון המקור כבר נמחק (יום מפתיחת הפרויקט)
   const st = effState(job, now).state;
   if (!(st === 'failed' || st === 'cancelled' || isStale(job, now))) return 'state';

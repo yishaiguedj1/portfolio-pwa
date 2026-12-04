@@ -70,6 +70,10 @@ class YtCookiesTest(unittest.TestCase):
         y = F.YtCookies('https://youtu.be/abc')
         y.done(False, 'ERROR: Video unavailable')            # לא קשור לחשבון — לא מדווחים
         self.assertFalse((self.d / 'ck.rep').exists())
+        # 4/12/2026: האתגר של יוטיוב לא נפתר (yt-dlp ישן) → 403 — זה לא החשבון שנחסם
+        y = F.YtCookies('https://youtu.be/abc')
+        y.done(False, 'WARNING: [youtube] abc: n challenge solving failed\nERROR: unable to download video data: HTTP Error 403: Forbidden')
+        self.assertFalse((self.d / 'ck.rep').exists())
 
     def test_probe_uses_cookies_only_for_youtube(self):
         seen = []

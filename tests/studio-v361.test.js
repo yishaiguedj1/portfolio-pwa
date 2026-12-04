@@ -25,6 +25,11 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
     && S.canResume(Object.assign({}, base, { state: 'done' }), 10) === 'state' && S.canResume(Object.assign({}, base, { kind: 'ping' }), 10) === 'state'
     && S.canResume(Object.assign({}, base, { fa: null }), 10) === 'state' && S.canResume(Object.assign({}, base, { fires: 10 }), 10) === 'resume_limit',
   'השרתון: canResume — רק עבודת תרגום עם קבצים, שנכשלה/בוטלה, עד 10 הפעלות');
+  // 4/12/2026: עבודה מקישור שנכשלה לפני שהקול ירד — העובד מוריד שוב (היה "state"); gr — הקבצים מהטלפון, עדיין לא
+  const ub = Object.assign({}, base, { fa: null, spec: { src: 'url', url: 'https://youtu.be/x' } });
+  ok(S.canResume(ub, 10) === '' && S.canResume(Object.assign({}, ub, { spec: Object.assign({}, ub.spec, { gr: 1 }) }), 10) === 'state'
+    && S.canResume(Object.assign({}, ub, { spec: { src: 'up' } }), 10) === 'state',
+  'השרתון: canResume — עבודה מקישור בלי קבצים אפשר להמשיך (לא gr)');
   const run = Object.assign({}, base, { state: 'running', updated: 1000 });
   ok(S.canResume(run, 1000 + S.STALE_MS - 1) === 'state' && S.canResume(run, 1000 + S.STALE_MS + 1) === '' && S.isStale(run, 1000 + S.STALE_MS + 1),
     'השרתון: עבודה "רצה" בלי דיווח שעתיים = נתקעה — אפשר להמשיך');

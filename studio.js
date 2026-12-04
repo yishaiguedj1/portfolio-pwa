@@ -5629,7 +5629,11 @@ function linkErrText(e) {
   }
 }
 /* קודי url_* של עבודה שנכשלה (העובד) → אותם טקסטים */
-function urlErrText(code) { return linkErrText(String(code || '').replace(/^url_/, '')); }
+function urlErrText(code) {
+  const c = String(code || '').replace(/^url_/, '');
+  // 4/12/2026: כשל לא מזוהה בעבודה = ההורדה מהקישור נכשלה (לא "בדיקת הקישור" — הבדיקה כבר עברה)
+  return c === 'fail' ? T('studioUrlEFail') : linkErrText(c);
+}
 let linkSeq = 0;
 /* 22/10/2026 (בקשת המשתמש: "כל ההורדות של מנהל ההורדות תמיד מקומית למכשיר, לא לשרת"): הבדיקה וההורדה רצות בטלפון —
    Studio לאנדרואיד (DlActivity: yt-dlp בתוך האפליקציה). יוטיוב חוסם את השרת (כתובת של חוות שרתים), לא את הטלפון.

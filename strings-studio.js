@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2692 מפתחות מתוך 7423) */
+/* המחרוזות של studio (2693 מפתחות מתוך 7424) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -2464,6 +2464,7 @@ he: {
   "studioUpWaitBig": "ההעלאה ממתינה",
   "studioUrgent1": "התראה דחופה: {a}",
   "studioUrgentN": "{n} התראות דחופות",
+  "studioUrlEFail": "ההורדה מהקישור נכשלה. נסו שוב.",
   "studioUsage": "שימוש במנוי",
   "studioUtAnswer": "לענות",
   "studioUtApprove": "לאשר",
@@ -5158,6 +5159,7 @@ en: {
   "studioUpWaitBig": "Upload waiting",
   "studioUrgent1": "Urgent: {a}",
   "studioUrgentN": "{n} urgent alerts",
+  "studioUrlEFail": "The download from the link failed. Try again.",
   "studioUsage": "Plan usage",
   "studioUtAnswer": "Answer",
   "studioUtApprove": "Approve",

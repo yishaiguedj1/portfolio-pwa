@@ -358,7 +358,9 @@ def audio_selector(pick):
 # שגיאה של yt-dlp → קוד קבוע. הסדר חשוב (הראשון שמתאים)
 ERR_RULES = (
     ('drm', re.compile(r'\bDRM\b|drm protected|widevine', re.I)),
-    ('blocked', re.compile(r"confirm you.?re not a bot|sign in to confirm|HTTP Error 429|too many requests|po.?token|blocked", re.I)),
+    # 4/12/2026: ‏403 בהורדה = האתר דחה את השרת (ביוטיוב — גם כשיוטיוב החליף נגן ו־yt-dlp לא פתר את האתגר). היה "fail"
+    # ("משהו השתבש") — עכשיו חסימה: ממשיכים לבד אחרי 15 דק׳+ ויש "להמשיך דרך הטלפון שלי" (GR_ERRS)
+    ('blocked', re.compile(r"confirm you.?re not a bot|sign in to confirm|HTTP Error 429|HTTP Error 403|too many requests|po.?token|blocked", re.I)),
     ('login', re.compile(r'only works when logged.in|private video|members.only|join this channel|login required|log in|sign in to view|age.restricted|confirm your age|requires authentication', re.I)),
     ('geo', re.compile(r'available in your country|geo.?restrict|geoblock', re.I)),
     ('live', re.compile(r'live event will begin|is live|premieres in|this live', re.I)),
@@ -375,6 +377,28 @@ def err_code(text):
         if rx.search(t):
             return code
     return 'fail'
+
+
+# 4/12/2026 (עבודה מיוטיוב שנעצרה ב־4% עם "משהו השתבש", ו"נסה שוב" נפל): יוטיוב החליף נגן, ו־yt-dlp 2026.10.21 לא פתר את
+# אתגר ה־n — ההורדה נדחתה ב־403. ביומן נשמר רק הקוד ("fail"), בלי השגיאה עצמה. עכשיו: שורת ה־ERROR האחרונה (כתובות — רק
+# המארח) + אזהרה מפורשת כשהאתגר לא נפתר = צריך לעדכן את yt-dlp בתמונה של העובד (infra/worker/requirements*.lock)
+JS_FAIL_RE = re.compile(r'challenge solving failed', re.I)
+
+
+def err_brief(err):
+    """השגיאה של yt-dlp בשורה אחת ליומן העבודה: שורת ה־ERROR האחרונה, כתובות — רק המארח, עד 240 תווים."""
+    lines = [x.strip() for x in str(err or '').splitlines() if x.strip().startswith('ERROR:')]
+    return re.sub(r'https?://([^/\s]+)\S*', r'\1', lines[-1])[:240] if lines else ''
+
+
+def err_log(err):
+    """מדפיס ליומן העבודה מה yt-dlp אמר (stdout של העובד — נכנס לסוף הלוג שבאיסוף המלא)."""
+    b = err_brief(err)
+    if b:
+        print('· yt-dlp: ' + b, flush=True)
+    if JS_FAIL_RE.search(str(err or '')):
+        print('⚠ yt-dlp לא פתר את האתגר של יוטיוב — כנראה צריך לעדכן את yt-dlp בתמונה של העובד (infra/worker/requirements*.lock).',
+              flush=True)
 
 
 def ytdlp_base():
@@ -468,7 +492,7 @@ class YtCookies:
                     os.replace(self.tmp, self.path)
                     self.tmp = None
                     open(os.path.join(d, 'ck.dirty'), 'w').close()
-            else:
+            elif not JS_FAIL_RE.search(err or ''):          # 4/12/2026: אתגר שלא נפתר = yt-dlp ישן, לא החשבון שנחסם
                 code = 'ck' if CK_BAD_RE.search(err or '') else err_code(err)
                 if code in ('blocked', 'login', 'ck'):
                     self._rep(False, code)
@@ -722,6 +746,7 @@ def _download(cmd, on_progress, popen, timeout, yc, info=None):
     err = p.stderr.read() if p.stderr else ''
     if p.wait() != 0 or not path or not os.path.isfile(path):
         yc.done(False, err)
+        err_log(err)
         raise ValueError(err_code(err))
     yc.done(True)
     return path
