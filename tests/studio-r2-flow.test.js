@@ -230,6 +230,24 @@ const { fakeR2, ENV } = require('./_r2fake');
     ok(g.ok && g.s.length === 0 && (await api('smGet', {})).s.length === 0, 'סדרה: מחיקת הסדרה');
   }
 
+  /* ---------- 7ג. 4/12/2026 (בדיקת העומק, המלצה 2): smClean — הניקוי החד־פעמי, מנהל בלבד; ניסיון כברירת מחדל, מספרים בלבד ---------- */
+  {
+    const sk = 'sm/ownerUid0001.json', dirty = { v: 1, s: { show: { n: 'Show', at: 1, ep: 2, done: [], x: [], gl: [],
+      ch: [['ג׳ון', 'm', '', 2, 2, 0], ["ג'ון", 'f', '', 1, 1, 0], ['נעמה או דנה', 'f', '', 1, 1, 0]] } } };
+    R.objs.set(sk, Buffer.from(JSON.stringify(dirty)));
+    R.meta.set(sk, { type: 'application/json', am: {} });
+    const before = Buffer.from(R.objs.get(sk));
+    ok((await other('smClean', {})).error === 'not_admin', 'ניקוי הזיכרון: לא מנהל — not_admin');
+    let c = await api('smClean', {});
+    ok(c.ok && !c.w && c.files >= 1 && c.changed === 1 && c.written === 0 && c.tot.drop === 1 && c.tot.merge === 1 && R.objs.get(sk).equals(before)
+      && ![...R.objs.keys()].some((k) => k.startsWith('smbak/')), 'ניקוי הזיכרון: ברירת המחדל = ניסיון — מונה, לא כותב ולא מגבה');
+    ok(!/ג׳ון|נעמה|דנה|ownerUid0001/.test(JSON.stringify(c)), 'ניקוי הזיכרון: התשובה — מספרים בלבד, מזהה מוסווה');
+    c = await api('smClean', { w: true });
+    ok(c.ok && c.w && c.written === 1 && c.bak && R.objs.get(c.bak + 'ownerUid0001.json').equals(before), 'ניקוי הזיכרון: w — גיבוי בדלי ואז כתיבה');
+    ok(S.smParse(R.objs.get(sk).toString('utf8')).s.show.ch.length === 1, 'ניקוי הזיכרון: הקובץ נוקה');
+    R.objs.delete(sk);
+  }
+
   /* ---------- 8. תיקיות יתומות ב־R2 — סריקה וניקוי (11/10) ---------- */
   studio._reset();
   j = await api('create', { spec });
