@@ -1400,8 +1400,22 @@ async function drDue(deps, now) {
   return (Array.isArray(r.j) ? r.j : []).filter((x) => x && x.document && x.document.name)
     .map((x) => Object.assign(S.fromFields(x.document.fields), { id: String(x.document.name).split('/').pop() }));
 }
+/* כלל המחיקה של R2 על sq/ — השרתון מוודא אותו בעצמו (פעם ביום למופע; הצליח — לא שוב עד שהמופע עולה מחדש). התוצאה ב־sysWatch/r2lc
+   (ok, err, at) — 'no_perm' = המפתח של R2 בלי הרשאה להגדרות הדלי: הצעד הידני ב־Cloudflare (docs/studio-server.md) */
+const LC_EVERY = 24 * 3600e3;
+let lcAt = 0, lcOk = false;
+async function lcCheck(deps, now) {
+  if (lcOk || Math.abs(now - lcAt) < LC_EVERY) return;
+  lcAt = now;
+  const c = R2.config();
+  if (!c.ok) return;
+  const r = await R2.lcEnsure(c, r2deps(deps), { id: 'snb-studio-drafts', prefix: 'sq/', days: DR.SQ_RULE_DAYS }).catch((e) => ({ ok: false, error: String((e && e.message) || 'lc').slice(0, 40) }));
+  lcOk = !!r.ok;
+  await patchDoc(deps, 'sysWatch', 'r2lc', { ok: r.ok ? 1 : 0, err: r.error || '', add: r.added ? 1 : 0, at: now }).catch(() => {});
+}
 async function drGc(deps, now) {
   if (process.env.SNB_DRGC === 'off') return 0;
+  await lcCheck(deps, now).catch(() => {});
   const until = Date.now() + DRGC_BUDGET;
   let n = 0;
   for (const j of await drDue(deps, now)) {
@@ -4982,7 +4996,7 @@ async function handler(req, res, deps = {}) {
 
 module.exports = (req, res) => handler(req, res);
 module.exports._handler = handler;
-module.exports._reset = () => { hits.clear(); shMem.clear(); shBad.clear(); shHits.clear(); shReads = []; shKeyC = null; jobMem = { users: new Map(), sync: 0, dirty: false }; cfgC = { at: 0, v: null }; lastLw = 0; lastGc = 0; srcSoon = new Map(); _upd = { at: 0, sha: '', t: 0 }; updWaitAt = 0; srvAuthMem.clear(); orphanAt.clear(); monCfgC = { at: 0, v: null };
+module.exports._reset = () => { hits.clear(); shMem.clear(); shBad.clear(); shHits.clear(); shReads = []; shKeyC = null; jobMem = { users: new Map(), sync: 0, dirty: false }; cfgC = { at: 0, v: null }; lastLw = 0; lastGc = 0; lcAt = 0; lcOk = false; srcSoon = new Map(); _upd = { at: 0, sha: '', t: 0 }; updWaitAt = 0; srvAuthMem.clear(); orphanAt.clear(); monCfgC = { at: 0, v: null };
   incSeen.clear(); learnMem = null; provC = { at: 0, v: null }; aoCache.clear(); };   // 26/10/2026: המטמונים של מכסת Firestore
 module.exports._hitsClear = () => hits.clear();   // לבדיקות בלבד: מאפס רק את מגביל הקצב
 module.exports._shBadClear = () => { shBad.clear(); shHits.clear(); };   // לבדיקות בלבד: מאפס את החסימה ואת מגביל הקצב של השיתוף

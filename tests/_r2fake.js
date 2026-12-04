@@ -48,6 +48,13 @@ function fakeR2(o = {}) {
     if (parts[0] !== BUCKET) return xmlErr(404, 'NoSuchBucket');
     const key = parts.slice(1).join('/');
     const q = u.searchParams;
+    if (!key && q.has('lifecycle')) {   // 4/12/2026: כללי מחזור החיים של הדלי (lcEnsure)
+      if (S.lcDeny) return xmlErr(403, 'AccessDenied');
+      if (method === 'GET') return S.lc ? resp(200, S.lc) : xmlErr(404, 'NoSuchLifecycleConfiguration');
+      if (method === 'PUT') { const b = String(init.body || ''); const h = Object.fromEntries(Object.entries(init.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
+        if (h['content-md5'] !== crypto.createHash('md5').update(b).digest('base64')) return xmlErr(400, 'InvalidDigest');
+        S.lc = b; S.lcPuts = (S.lcPuts || 0) + 1; return resp(200, ''); }
+    }
     if (!key && method === 'GET') {
       const pre = q.get('prefix') || '';
       const ks = [...S.objs.keys()].filter((k) => k.startsWith(pre)).sort();

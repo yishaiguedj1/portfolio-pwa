@@ -229,6 +229,21 @@ const { fakeR2, ENV } = require('./_r2fake');
   await studio._drGc(dd(), R.now);
   ok(R.objs.has('st/' + U + '/' + uf.id) && upRec(uf.id).k === 'st/' + U + '/' + uf.id, 'והועתקה');
 
+  /* ---------- 12א. כלל המחיקה ב־R2 — השרתון מגדיר בעצמו ---------- */
+  const lcDoc = db.get('sysWatch/r2lc');
+  ok(lcDoc && S.fromFields(lcDoc.fields).ok === 1 && S.fromFields(lcDoc.fields).add === 1, 'הבדיקה המתוזמנת הוסיפה את כלל המחיקה לדלי (sysWatch/r2lc)');
+  ok(/<Prefix>sq\/<\/Prefix>/.test(R.lc) && /<Expiration><Days>3<\/Days>/.test(R.lc) && /<DaysAfterInitiation>3</.test(R.lc), 'הכלל: sq/, מחיקה אחרי 3 ימים, ביטול העלאות חלקיות אחרי 3 ימים');
+  const puts0 = R.lcPuts;
+  ok((await R2.lcEnsure(R2.config(), R.deps, { id: 'snb-studio-drafts', prefix: 'sq/', days: 3 })).had && R.lcPuts === puts0, 'כלל שכבר קיים — לא נוגעים');
+  R.lc = '<LifecycleConfiguration><Rule><ID>old-rule</ID><Filter><Prefix>tmp/</Prefix></Filter><Status>Enabled</Status><Expiration><Days>1</Days></Expiration></Rule></LifecycleConfiguration>';
+  const la = await R2.lcEnsure(R2.config(), R.deps, { id: 'snb-studio-drafts', prefix: 'sq/', days: 3 });
+  ok(la.added && /<ID>old-rule<\/ID>/.test(R.lc) && /<Prefix>tmp\/<\/Prefix>/.test(R.lc) && /<ID>snb-studio-drafts<\/ID>/.test(R.lc), 'כללים קיימים בדלי נשמרים — רק מוסיפים');
+  R.lc = '<LifecycleConfiguration><Rule><ID>THE SNOWBALL Studio drafts</ID><Filter><Prefix>sq/</Prefix></Filter></Rule></LifecycleConfiguration>';
+  ok((await R2.lcEnsure(R2.config(), R.deps, { id: 'snb-studio-drafts', prefix: 'sq/', days: 3 })).had, 'כלל ידני על sq/ (מהממשק של Cloudflare) — נחשב קיים');
+  R.lcDeny = true; R.lc = '';
+  ok((await R2.lcEnsure(R2.config(), R.deps, { id: 'snb-studio-drafts', prefix: 'sq/', days: 3 })).error === 'no_perm', 'מפתח בלי הרשאה להגדרות הדלי — no_perm (הצעד הידני)');
+  R.lcDeny = false;
+
   /* ---------- 12. הקוד ---------- */
   const gc = apiSrc.slice(apiSrc.indexOf('async function drDue('), apiSrc.indexOf('async function drGc('));
   ok(/LESS_THAN_OR_EQUAL/.test(gc) && /limit: DRGC_MAX/.test(gc) && !/state/.test(gc), 'הניקוי — שאילתה אחת מצומצמת (dre <= עכשיו, עד DRGC_MAX), בלי סריקת עבודות');
