@@ -414,7 +414,67 @@ def nep(snap, out, annual, L):
     return {'eps': m * rev12 * (1 - out['tl']) / sh, 'm': m, 'm7': m7, 'tr': tr}
 
 
+def k6_snap(snap):
+    """B-014 (§2ו.2) — מגישת 20-F/40-F: אין 4 רבעונים ב־XBRL, ולכן הרבעונים מההודעות ב־6-K (r[20] = [GAAP מדולל למניה, מניות
+    מדוללות, תגמול בדולרים]). מימוש עצמאי מההגדרה: 4 הרבעונים האחרונים של Yahoo; לכל אחד — ההודעה של הרבעון עצמו (rel_of בחלון)
+    עם r[20] ורווח GAAP; המניות מההודעה, ואם אין או שהיחס למדוללות של השנה האחרונה מחוץ ל־0.5–2 — השנתיות; "מוציא" בלי סכום —
+    אין; ההודעה האחרונה עם r[20] לא יותר מ־10 ימים אחרי הרבעון האחרון של Yahoo. τ — מההודעה, אחרת 21% (בלי הדוחות). None — אין."""
+    sbcx = snap.get('sbcX') or []
+    if not any(isinstance(f_(r, 20), list) for r in sbcx):
+        return None
+    hs = sorted((h for h in (snap.get('hist') or []) if h and h.get('q') and fin(h.get('a'))), key=lambda h: h['q'])[-4:]
+    if len(hs) < 4:
+        return None
+    qs = [h['q'] for h in hs]
+    qe = sorted(f_(r, 7) for r in sbcx if isinstance(f_(r, 20), list) and f_(r, 7))
+    if not qe or days(qs[3], qe[-1]) > 10:
+        return None
+    sha = [v for v in ((snap.get('A') or {}).get('sh') or []) if fin(v) and v > 0]
+    sha = sha[-1] if sha else None
+    eps, sh, sbc = [], [], []
+    for e in qs:
+        r = own_rel(sbcx, e)
+        g6 = f_(r, 20)
+        if not isinstance(g6, list) or not fin(g6[0]):
+            return None
+        s1 = g6[1] if fin(g6[1]) and g6[1] > 0 and not (sha and not 0.5 <= g6[1] / sha <= 2) else sha
+        if not (fin(s1) and s1 > 0) or (r[1] and not (fin(g6[2]) and g6[2] > 0)):
+            return None
+        eps.append(g6[0])
+        sh.append(s1)
+        sbc.append(g6[2] if fin(g6[2]) and g6[2] > 0 else None)
+    if not consecutive(qs):
+        return None
+    fy = snap.get('fy') or []
+    if not fy or not qs[3] > fy[-1]:
+        return None
+    v = dict(snap)
+    v.update({'q': qs, 'Q': {'eps': eps, 'sh': sh, 'sbc': sbc}, 'bx': None, 'T': None, '_k6': True})
+    return v
+
+
 def compute(snap, pxk=None):
+    if not snap.get('_k6'):
+        out = compute0(snap, pxk)
+        if out.get('why') in ('q<4', 'no-period', 'last-q-not-now', 'q-gap'):
+            v = k6_snap(snap)
+            if v is not None:
+                o6 = compute0(v, pxk)
+                o6['k6'] = True
+                # האריח "מכפיל" (רגיל) — מהחברה עצמה (השנה האחרונה), לא מהרבעונים שנבנו
+                if 'tiles' in o6:
+                    o6['tiles']['pe'] = out.get('tiles', {}).get('pe') if 'tiles' in out else pe_annual(snap, o6.get('px'))
+                return o6
+        return out
+    return compute0(snap, pxk)
+
+
+def pe_annual(snap, px):
+    e = ((snap.get('A') or {}).get('eps') or [None])[-1]
+    return px / e if fin(px) and fin(e) and e > 0 else None
+
+
+def compute0(snap, pxk=None):
     sym = snap.get('sym')
     out = {'sym': sym}
     # ריט: SIC 6798 או שם הענף (R.E.I.T / REIT)
@@ -445,7 +505,7 @@ def compute(snap, pxk=None):
     if not consecutive(qs[L - 3:]):
         out['why'] = 'q-gap'
         return out
-    xt = x_tau(snap, annual, L, fy)
+    xt = None if snap.get('_k6') else x_tau(snap, annual, L, fy)
     hist = [h for h in (snap.get('hist') or []) if h and h.get('q') and fin(h.get('a'))]
     sbcx = snap.get('sbcX') or []
     # ריט על AFFO — רק כשההודעות נקראו בגרסה 6 של המסווג (יש בהן שדות גל 2)

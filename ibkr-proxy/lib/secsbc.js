@@ -4,7 +4,7 @@
    הודיעה שתעבור) — לכן לא מניחים לפי ענף, אלא קוראים את ההודעה לעיתונות של כל רבעון (8-K ‏Item 2.02 ← EX-99). מידע ציבורי של SEC בלבד.
    · classify(text) — {ex, fut, er, h}: ex — הרווח המותאם למניה בהודעה הזו מוציא את התגמול; fut — גם מעכשיו והלאה ("will no longer
      exclude" = לא); er — זו הודעת תוצאות (רווח מדולל + רבעון); h — סימני ההחלטה (לבדיקה)
-   · pick(sub, now) — ה־8-K עם 2.02 מ־15 החודשים האחרונים, החדש קודם (עד MAX)
+   · pick(sub, now) — ה־8-K עם 2.02 מ־15 החודשים האחרונים, החדש קודם (עד MAX); מגישה 20-F/40-F — כל ה־6-K (עד MAX6, ‏B-014)
    · readOne(cik, k, getText) — index.json ← עד 2 נספחים (EX-99 קודם; בלי נספח — המסמך הראשי) ← classify. null = תקלת רשת (ינוסה שוב) */
 'use strict';
 const SECPR = require('./secpr');
@@ -137,6 +137,7 @@ function impliedRate(t) {
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
 // התאריך המאוחר ביותר שעדיין לפני ההגשה (עד 150 יום): לא "השנה שהסתיימה" הקודמת (APA), לא רבעון התחזית (Salesforce)
 const QE = /(?:(?:three|thirteen|twelve|fourteen|sixteen|six|nine) (?:months|weeks)|quarter|(?:fiscal )?year|period) ended,?\s+(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(20\d\d)/g;
+const QE6 = /(?:three|thirteen|fourteen|sixteen) (?:months|weeks) ended(?: (?:six|nine|twelve|twenty-six|thirty-nine|fifty-two) (?:months|weeks) ended)?,?\s+(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?(?:\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?)?\s+(20\d\d)/g;
 function qEnd(t, filed) {
   let m, best = null;
   const hi = filed || '9999', lo = filed ? new Date(Date.parse(filed) - 150 * 864e5).toISOString().slice(0, 10) : '0000';
@@ -314,7 +315,82 @@ function invGain(t) {
   if (!m || NOGUIDE.test(t.slice(Math.max(0, m.index - 60), m.index))) return null;
   return (m[2] === 'increased' ? 1 : -1) * +m[3];
 }
-function classify(raw, filed) {
+/* ---------- B-014 (בדיקת העומק r9, ‏§2ו.2): מגישות 20-F/40-F (ARM, ‏CHKP) — אין 10-Q ואין XBRL רבעוני; הרבעון נבנה מההודעה ב־6-K ----------
+   g6 = [רווח GAAP מדולל למניה, המניות המדוללות של הרבעון, התגמול של הרבעון בדולרים] (כל אחד null כשלא נמצא). רק בהודעה מ־6-K */
+// רווח GAAP מדולל למניה: "gaap fully diluted earnings per share ( eps ) was $0.12" (ARM), ‏"diluted gaap earnings per share $ 1.82" (CHKP),
+// ובדוח הרווח: "net income (loss) per share attributable to ordinary shareholders basic $ 0.12 … diluted $ 0.12" / ‏"diluted earnings per share $ 1.82"
+const GE = [
+  /(?:diluted gaap (?:net )?(?:earnings|income)(?: \(loss\))? per (?:ordinary |common )?share|gaap (?:fully )?diluted (?:net )?(?:(?:earnings|income)(?: \(loss\))? )?(?:per (?:ordinary |common )?share|eps)(?: \(\s*eps\s*\))?)(?: (?:was|were|of))?\s*\$\s?(\(?)\s?(\d{1,3}\.\d{2})\)?/g,
+  /(?:net (?:income|earnings)(?: \(loss\))? per (?:ordinary |common )?share(?: attributable to [a-z ]{1,40}?)?(?:\s+basic(?:\s+\$?\s?\(?\d{1,3}\.\d{2}\s?\)?){1,6})?\s+(?:-\s*)?diluted|diluted (?:net )?(?:earnings|income)(?: \(loss\))? per (?:ordinary |common )?share)\s*:?\s*\$\s?(\(?)\s?(\d{1,3}\.\d{2})\)?/g];
+// המניות המדוללות: "number of shares used in computing diluted earnings per share 101.9" (CHKP), ‏"weighted average ordinary shares outstanding basic 1,069 … diluted 1,079" (ARM)
+const GS = /(?:shares used in (?:computing|calculating|the calculation of) (?:gaap )?diluted (?:gaap )?(?:net )?(?:earnings|income)(?: \(loss\))? per (?:ordinary |common )?share|weighted[- ]average (?:number of )?(?:ordinary |common )?shares(?: outstanding)?(?:\s+(?:-\s*)?basic(?:\s+\(?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\)?){1,6})?\s+(?:-\s*)?diluted)\s*:?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)/g;
+const NOTGAAP = /non-gaap|non gaap|adjusted|core/;
+// הערך השכיח של הרבעון: הכותרת, דוח הרווח והגישור חוזרים על הרבעון הנוכחי; תחזית ושנה קודמת — לא נספרות. שוויון — הראשון
+function mode6(t, res, conv) {
+  const cnt = new Map();
+  for (const re of res) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(t))) {
+      const bk = t.slice(Math.max(0, m.index - 70), m.index), sen = bk.slice(bk.lastIndexOf('. ') + 1);
+      if (NOGUIDE.test(sen + m[0]) || PRIOR_B.test(bk) || NOTGAAP.test(bk.slice(-25) + m[0])) continue;
+      const v = conv(m, t);
+      if (v == null) continue;
+      const c = cnt.get(v);
+      cnt.set(v, c ? { n: c.n + 1, i: c.i } : { n: 1, i: m.index });
+    }
+  }
+  let best = null, b = null;
+  for (const [v, c] of cnt) if (!b || c.n > b.n || (c.n === b.n && c.i < b.i)) { best = v; b = c; }
+  return best;
+}
+// יחידות המניות: "(in millions, except per share amounts)" — במיליונים; ‏"(in thousands, except share and per share data)" — כמו שהן
+function shUnits(t, i) {
+  const u = [...t.slice(Math.max(0, i - 6000), i).matchAll(/\bin (millions|thousands|billions)\b([^)]{0,60})/g)].pop();
+  if (!u) return 0;
+  if (/except (?:for )?(?:number of |the )?shares?\b/.test(u[2])) return 1;
+  return u[1] === 'millions' ? 1e6 : u[1] === 'thousands' ? 1e3 : 1e9;
+}
+/* התגמול בגישור בעמודות (ARM): "gaap results | acquisition-related expenses | share-based compensation cost (equity settled) | … | non-gaap
+   results", ושורת הרווח הנקי "$130 $12 $377 $48 $20 $(21) $566". העמודה של התגמול — זו שקרובה (עד 10%) לתגמול של הרבעון בדוח התזרים
+   (ref, הערך הראשון בשורה). רק בטבלה של שלושה חודשים, ורק כשהשורה מתאזנת (GAAP + ההתאמות = המותאם) */
+const NIROW = /net (?:income|earnings)(?: \(loss\))?(?: attributable to [a-z ]{1,40}?)?(?=\s+\$)/g;
+function colSbc(t, ref) {
+  if (!(ref > 0)) return null;
+  NIROW.lastIndex = 0;
+  let m;
+  while ((m = NIROW.exec(t))) {
+    const bk = t.slice(Math.max(0, m.index - 3000), m.index), mo = [...bk.matchAll(/\b(three|six|nine|twelve|thirteen|fourteen|sixteen) (?:months|weeks) ended/g)].pop();
+    if (!mo || !/three|thirteen|fourteen|sixteen/.test(mo[1]) || !/non-gaap results|non-gaap/.test(bk.slice(mo.index))) continue;
+    SBC.lastIndex = 0;
+    if (!SBC.test(bk.slice(mo.index))) continue;
+    const v = cells(t.slice(m.index + m[0].length, m.index + m[0].length + 200), 12);
+    if (v.length < 4) continue;
+    const adj = v.slice(1, -1), sum = v[0] + adj.reduce((a, b) => a + b, 0);
+    if (Math.abs(sum - v[v.length - 1]) > 0.01 * Math.abs(v[v.length - 1]) + 1.5) continue;
+    let best = null;
+    for (const x of adj) if (x > 0 && Math.abs(x / ref - 1) <= 0.1 && (best == null || Math.abs(x - ref) < Math.abs(best - ref))) best = x;
+    return best != null ? { v: best, i: m.index } : null;
+  }
+  return null;
+}
+function g6Of(t, c, sbcCf) {
+  const eps = mode6(t, GE, (m) => (m[1] ? -1 : 1) * +m[2]);
+  const sh = mode6(t, [GS], (m, s) => { const u = shUnits(s, m.index), v = +m[1].replace(/,/g, '') * u; return u && v >= 1e6 ? v : null; });
+  let sbc = null, sa = c.sa, col = null;
+  if (c.ex && !c.pp) {
+    if (Array.isArray(sa) && sa.length && !c.nt) {
+      const u = unitsAt(t, c.saAt), yo = yearOrder(t, c.saAt), v0 = yo === -1 && sa.length % 2 === 0 ? sa[1] : sa[0];
+      if (u && v0 > 0) sbc = v0 * u;
+    } else if (!Array.isArray(sa) && (col = colSbc(t, sbcCf))) {
+      const u = unitsAt(t, col.i);
+      if (u) { sbc = col.v * u; sa = [col.v]; }
+    }
+  }
+  return { g6: eps == null && sh == null && sbc == null ? null : [eps, sh, sbc], sa };
+}
+
+function classify(raw, filed, f6) {
   const t = raw && raw.length && /</.test(raw.slice(0, 2000)) ? text(raw) : String(raw || '').toLowerCase().replace(/\s+/g, ' ');
   // הודעת תוצאות: רבעון + רווח למניה (MRK ו־XOM לא כותבות "diluted")
   const er = ER_Q.test(t) && /diluted|earnings per (?:common )?share|\beps\b/.test(t) && /net (?:income|earnings|loss)|earnings per share|per share/.test(t);
@@ -322,7 +398,7 @@ function classify(raw, filed) {
   NEG.lastIndex = 0;
   while ((m = NEG.exec(t))) { if (/will\s+$/.test(t.slice(Math.max(0, m.index - 8), m.index))) futNeg = true; else nowNeg = true; }
   const hits = [];
-  let sa = null, nt = 0, saAt = -1;
+  let sa = null, nt = 0, saAt = -1, sbcCf = null;
   SBC.lastIndex = 0;
   while ((m = SBC.exec(t)) && hits.length < 200) {
     const i = m.index, pre = t.slice(Math.max(0, i - 40), i), post = t.slice(i, i + 60);
@@ -331,6 +407,8 @@ function classify(raw, filed) {
     { const bk = t.slice(Math.max(0, i - 700), i), d0 = bk.lastIndexOf('. '), fw = t.slice(i, i + 300), d1 = fw.indexOf('. ');
       if (d0 >= 0 && FUTP.test(bk.slice(d0 + 1) + (d1 >= 0 ? fw.slice(0, d1) : fw))) { hits.push('f'); futPos = true; continue; } }
     const back = t.slice(Math.max(0, i - 1500), i), inCf = lastOf(back, CF) > lastOf(back, REC);
+    // B-014: התגמול של הרבעון בדוח התזרים (הערך הראשון) — הבקרה לעמודה בגישור בעמודות (colSbc), רק ב־6-K
+    if (f6 && inCf && sbcCf == null) { const v = rowVals(t.slice(i + m[0].length, i + m[0].length + 200)); if (v.length) sbcCf = v[0]; }
     const after = t.slice(i + m[0].length, i + m[0].length + 1500), a = after.search(TGT), b = after.search(OTHER), prose = PROSE.test(after.slice(0, 60)), row = NUMROW.test(after.slice(0, 40));
     if (!prose && !inCf && a >= 0 && (b < 0 || a < b)) {
       hits.push('E');
@@ -356,16 +434,34 @@ function classify(raw, filed) {
   if (p1) { sa = [+p1[1].replace(/,/g, '') * (p1[2] === 'billion' ? 1e9 : 1e6)]; nt = 0; } else if (pt) { sa = pt; nt = 0; }
   const ex = !nowNeg && (full || !!pm);
   const ra = raRows(t), so = ex && saAt >= 0 && !pm ? soRows(t, saAt) : null;
-  return { rx: ra ? ra.rx : null, u: ra ? ra.u : 0, yo: ra ? ra.yo : 0, so, ae: modeOf(t, [AE, AE2]), af: modeOf(t, AF, true), ig: invGain(t), na: NA.test(t) ? 1 : 0,
+  const out = { rx: ra ? ra.rx : null, u: ra ? ra.u : 0, yo: ra ? ra.yo : 0, so, ae: modeOf(t, [AE, AE2]), af: modeOf(t, AF, true), ig: invGain(t), na: NA.test(t) ? 1 : 0,
     ex, fut: ex ? !futNeg : futPos, er, n: t.length, h: (nowNeg ? 'N' : futNeg ? 'F' : '') + hits.join('').slice(0, 40), tr: taxRate(t), pp: pm ? 1 : 0, tb: ex && TB.test(t) ? 1 : 0, ns: ex ? nShares(t) : null, sa: ex ? sa : null, nt: ex && sa != null ? nt : 0, qe: qEnd(t, filed), k: hits.length };
+  if (f6) {
+    /* 6-K: הודעת תוצאות רק עם סוף רבעון, רווח מותאם כלשהו (na) ורווח GAAP למניה — ARM מגישה ב־6-K גם את דוח הביניים (בלי non-GAAP,
+       ומזכיר את התגמול פי 5 מההודעה) ואת הדוח השנתי; בלי הכלל הזה sbcRel היה בוחר בהם */
+    const g = g6Of(t, { ex, pp: pm ? 1 : 0, sa: out.sa, nt: out.nt, saAt }, sbcCf);
+    out.g6 = g.g6;
+    if (ex && g.sa) out.sa = g.sa;
+    // סוף הרבעון בכותרת של שתי תקופות: "three months ended nine months ended september 30, september 30, 2025 2024" (CHKP)
+    if (!out.qe) { QE6.lastIndex = 0; const q = QE6.exec(t); if (q) { const d = q[3] + '-' + String(MON[q[1]]).padStart(2, '0') + '-' + q[2].padStart(2, '0'); if (!filed || (d < filed && Date.parse(filed) - Date.parse(d) <= 150 * 864e5)) out.qe = d; } }
+    // דוחות כספיים מתויגים (התצוגה של ה־XBRL: "http://fasb.org/us-gaap/…" — CHKP ‏2/12/2025, תשעה חודשים) — לא הודעה לעיתונות
+    out.er = er && !!out.qe && out.na === 1 && !!g.g6 && g.g6[0] != null && !/fasb\.org\/us-gaap/.test(t);
+  }
+  return out;
 }
 
+/* B-014: מגישה 20-F/40-F (הדוח השנתי האחרון) — ההודעות ב־6-K, בלי סימון Item. ‏6-K מכיל גם דוחות ביניים, הודעות על אסיפות ורכישות —
+   כולם נקראים (המסווג מסמן רק הודעת תוצאות), ולכן עד MAX6 (ARM ‏18 ו־CHKP ‏17 ב־15 חודשים — 4 עד 6 רבעונים) */
+const MAX6 = 30;
+const fpi = (r) => { for (let i = 0; i < r.form.length; i++) { if (/^(?:20-F|40-F)$/.test(r.form[i])) return true; if (/^10-K$/.test(r.form[i])) return false; } return false; };
 function pick(sub, now) {
   const r = sub && sub.filings && sub.filings.recent;
   if (!r || !r.form) return [];
-  const lim = new Date((now || Date.now()) - DAYS * 864e5).toISOString().slice(0, 10), out = [];
-  for (let i = 0; i < r.form.length && out.length < MAX; i++) {
-    if (!/^8-K/.test(r.form[i]) || !/2\.02/.test(r.items[i] || '') || r.filingDate[i] < lim) continue;
+  const lim = new Date((now || Date.now()) - DAYS * 864e5).toISOString().slice(0, 10), out = [], f6 = fpi(r), mx = f6 ? MAX6 : MAX;
+  for (let i = 0; i < r.form.length && out.length < mx; i++) {
+    if (r.filingDate[i] < lim) continue;
+    if (f6 && r.form[i] === '6-K') { out.push({ acc: r.accessionNumber[i], filed: r.filingDate[i], doc: r.primaryDocument[i], f6: 1 }); continue; }
+    if (!/^8-K/.test(r.form[i]) || !/2\.02/.test(r.items[i] || '')) continue;
     out.push({ acc: r.accessionNumber[i], filed: r.filingDate[i], doc: r.primaryDocument[i] });
   }
   return out;
@@ -381,15 +477,18 @@ async function readOne(cik, k, getText) {
   for (const nm of names) {
     try { t += ' ' + text(await getText(base + nm)); } catch (e) { if (!/http_404/.test(String(e && e.message))) return null; }
   }
-  const c = classify(t, k.filed);
-  return { filed: k.filed, er: c.er, ex: c.ex, fut: c.fut, n: c.n, h: c.h, tr: c.tr, pp: c.pp, tb: c.tb, ns: c.ns, sa: c.sa, nt: c.nt, qe: c.qe, k: c.k, rx: c.rx, u: c.u, yo: c.yo, so: c.so, ae: c.ae, af: c.af, ig: c.ig, na: c.na, sv: SV };
+  const c = classify(t, k.filed, k.f6);
+  return { filed: k.filed, er: c.er, ex: c.ex, fut: c.fut, n: c.n, h: c.h, tr: c.tr, pp: c.pp, tb: c.tb, ns: c.ns, sa: c.sa, nt: c.nt, qe: c.qe, k: c.k, rx: c.rx, u: c.u, yo: c.yo, so: c.so, ae: c.ae, af: c.af, ig: c.ig, na: c.na,
+    g6: k.f6 ? c.g6 || null : undefined, sv: SV };
 }
 
-/* לתשובה: [[תאריך הגשה, ex, fut, אורך, tr, sa, nt, qe, k — כמה אזכורים של התגמול, tb, ns, pp, rx, u, yo, so, ae, af, ig (גל 2, r[12..20])], …] — רק הודעות תוצאות, מהישנה לחדשה. כמה הודעות לאותו רבעון (הודעה מקדימה,
+/* לתשובה: [[תאריך הגשה, ex, fut, אורך, tr, sa, nt, qe, k — כמה אזכורים של התגמול, tb, ns, pp, rx, u, yo, so, ae, af, ig (גל 2, r[12..18]), na (r[19]),
+   g6 (B-014, r[20] — רק בהודעה מ־6-K)], …] — רק הודעות תוצאות, מהישנה לחדשה. כמה הודעות לאותו רבעון (הודעה מקדימה,
    עדכון תחזית) — הלקוח בוחר את הארוכה, ההודעה המלאה. רשומה מגרסת מסווג קודמת — נשלחת עד שעבודת הרקע קוראת אותה מחדש (fillSx),
    כדי שהחלפת גרסה לא תשאיר את כל החברות בלי מדיניות לכמה שעות (בלי tr ו־sa — null) */
 const forClient = (sx) => Object.values(sx || {}).filter((r) => r && r.er && r.sv > 0).sort((a, b) => (a.filed < b.filed ? -1 : 1))
   .map((r) => [r.filed, r.ex ? 1 : 0, r.fut ? 1 : 0, r.n || 0, r.tr > 0 ? r.tr : null, Array.isArray(r.sa) && r.sa.length ? r.sa : null, r.nt ? 1 : 0, r.qe || null, r.k || 0, r.tb ? 1 : 0, r.ns > 0 ? r.ns : null, r.pp ? 1 : 0,
-    r.rx || null, r.u || 0, r.yo || 0, r.so || null, r.ae != null ? r.ae : null, r.af != null ? r.af : null, r.ig != null ? r.ig : null, r.na != null ? r.na : null]);
+    r.rx || null, r.u || 0, r.yo || 0, r.so || null, r.ae != null ? r.ae : null, r.af != null ? r.af : null, r.ig != null ? r.ig : null, r.na != null ? r.na : null,
+    ...(Array.isArray(r.g6) ? [r.g6] : [])]);
 
-module.exports = { classify, pick, readOne, forClient, text, SV, MAX };
+module.exports = { classify, pick, readOne, forClient, text, SV, MAX, MAX6 };
