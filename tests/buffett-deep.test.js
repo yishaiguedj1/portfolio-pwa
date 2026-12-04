@@ -98,7 +98,8 @@ ok(M.MIX.buf.pol === 'mix' && M.MIX.rows[2].ded === 0 && M.MIX.rows[0].ded > 0, 
   const u = M.UNK.rows, gap = u.reduce((t, r) => t + r.hq.a - r.g - r.amz, 0), cap = u.reduce((t, r) => t + r.sbAt, 0);
   ok(M.UNK.buf.pol === '?' && Math.abs(M.UNK.buf.ded - Math.min(Math.max(gap, 0), cap)) < 1e-9 && M.UNK.buf.ded <= cap + 1e-12, 'לא ידוע: עד גובה הפער, ולא יותר מהתגמול');
 }
-ok(M.YGA.buf.yGaap && M.YGA.buf.ded === 0, 'רחוב = GAAP ב־3 מ־4: אין ניכוי גם כשמוציא');
+// §2ו.3 (1/12/2026): yGaap רק לסימון — הניכוי רבעון־רבעון, רק ברבעון שבו הרחוב שונה מ־GAAP
+ok(M.YGA.buf.yGaap && M.YGA.rows.every((x) => x.ded === (x.adj && x.pol === 1 ? x.sbAt : 0)) && Math.abs(M.YGA.buf.ded - M.YGA.rows.reduce((t, x) => t + x.ded, 0)) < 1e-12, 'רחוב = GAAP ב־3 מ־4: ניכוי רק ברבעון שבו הרחוב מוציא');
 ok(M.NOH.buf === null && /^no-hist:/.test(M.NOH.why), 'אין רחוב → null עם סיבה');
 ok(M.ANN.now.kind === 'fy' && M.ANN.buf, '"עכשיו" = השנה האחרונה — מחושב');
 ok(M.EXA.inv.bpe && Math.abs(M.EXA.inv.bpe.back - M.EXA.inv.bpe.m11) < 1e-9, 'עריכת מחיר: מכפיל → מחיר → אותו מכפיל');

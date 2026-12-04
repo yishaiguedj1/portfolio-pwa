@@ -22,6 +22,10 @@ r = C('gaap net income 100 stock-based compensation 50 non-gaap net income 150. 
 ok(r.ex && !r.fut, '"will no longer exclude" — ההודעה הזו מוציאה, מכאן והלאה לא (INTU)');
 r = C("beginning in the first quarter of fiscal 2027, the company's non-gaap financial measures no longer exclude stock-based compensation expense. gaap net income 100 stock-based compensation 50 non-gaap net income 150");
 ok(!r.ex && !r.fut, '"no longer exclude" — לא מוציא, גם אם יש שורה בטבלה ישנה (NVDA)');
+r = C('revenue was $14.6 billion. effective starting the first quarter of fiscal year 2027, hp will exclude stock-based compensation expense from its non-gaap financial measures. non-gaap diluted net earnings per share of $0.93.');
+ok(!r.ex && r.fut && /f/.test(r.h), 'B-066 — משפט עתידי ("will exclude", ‏HPQ): הרבעון הזה לא מוציא, רק מכאן והלאה');
+r = C('effective starting fiscal 2027, we will exclude stock-based compensation from non-gaap results. gaap net income 100 stock-based compensation 50 non-gaap net income 150');
+ok(r.ex, 'B-066 — משפט עתידי ושורה בטבלת ההתאמה של הרבעון: מוציא');
 r = C('(1) the three months ended june 30, 2026 include $19 million of stock-based compensation expense associated with restructuring activities. reconciliation of gaap net income to non-gaap net income');
 ok(!r.ex, 'הערת שוליים ("associated with restructuring") לפני טבלת ההתאמה — לא נספרת (PYPL)');
 r = C('operating income $ 7,286 incremental non-cash share-based compensation expense1 - - 722 adjusted eps $0.62');
@@ -489,14 +493,67 @@ ok(!X.classify(EMR.replace('(dollars in millions, unaudited)', '')).ex, 'בלי 
   co = mk({ hist: hist(1), bx: bxOf((i) => [null, Q.sbc[i], null, 2e9]) });
   ok(A.bufCalc(co).ded === 0, 'בלי הודעות — ההפחתה מכסה את כל הפער: לא יורד כלום');
 
+  /* ---------- ההחלטות של בדיקת העומק (1/12/2026, docs/buffett-pe.md §2ו) ---------- */
+  // §2ו.3 (EBAY): שלושה רבעונים = GAAP ואחד מוציא — הניכוי רק ברבעון הזה (בלי שער של כל השנה; yGaap נשאר לסימון)
+  co = mk({ hist: last4.map((i, j) => ({ q: q[i], a: Q.eps[i] + (j === 3 ? 1 : 0), e: Q.eps[i] })), sbcX: last4.map((i) => relX(q[i], 1, 0.21, null)) });
+  b = A.bufCalc(co);
+  ok(b.yGaap && near(b.ded, sumAt((i) => (i === L ? Q.sbc[i] : 0), 0.21)), '§2ו.3 — 3 מתוך 4 = GAAP: ניכוי רק ברבעון שבו הרחוב מוציא (EBAY)');
+  co = mk({ hist: last4.map((i) => ({ q: q[i], a: Q.eps[i], e: Q.eps[i] })), sbcX: last4.map((i) => relX(q[i], 1, 0.21, null)) });
+  ok(A.bufCalc(co).ded === 0, '§2ו.3 — 4 מתוך 4 = GAAP: אין ניכוי (PLTR)');
+  // §2ו.4 (B-064, ‏WELL): מענק חריג — 4 הרבעונים פי 20 מהרגיל → הניכוי = ממוצע 12 הרבעונים (סכום ÷ 3), עם הסכום המלא לגיליון
+  const Qm = Q.sbc.map((v, i) => (i > L - 4 ? v * 20 : v)), s4m = last4.reduce((t, i) => t + Qm[i], 0);
+  const km = Qm.slice(L - 11, L + 1).reduce((t, x) => t + x, 0) / 3 / s4m;
+  co = mk({ hist: hist(1), sbcX: last4.map((i) => relX(q[i], 1, 0.21, null)), Q: { ...Q, sbc: Qm } });
+  b = A.bufCalc(co);
+  ok(b.mega && near(b.mega.k, km) && near(b.mega.full, s4m, 1) && near(b.ded, sumAt((i) => Qm[i] * km, 0.21)) && near(b.sbcAt, sumAt((i) => Qm[i], 0.21)), '§2ו.4 — מענק חריג: הניכוי נפרס על 3 שנים, הסכום המלא נשמר');
+  co = mk({ hist: hist(1), sbcX: last4.map((i) => relX(q[i], 1, 0.21, null)), Q: { ...Q, sbc: Q.sbc.map((v, i) => (i > L - 4 ? v * 4 : v)) } });
+  ok(!A.bufCalc(co).mega, '§2ו.4 — פי 4 מהרגיל: לא מענק חריג (הסף פי 5)');
+  // B-065 (PFG): אין רווח לפני מס בשום רבעון — רווח נקי + מס (0.2+0.05 → ‏20%), לא 21%
+  co = mk({ hist: hist(1), sbcX: last4.map((i) => relX(q[i], 1, null, null)), A: { ...A0, pretax: A0.pretax.map(() => null) }, Q: { ...Q, pretax: Q.pretax.map(() => null) } });
+  ok(near(A.bufCalc(co).t, 0.2) && A.bufCalc(co).ts === 'x', 'B-065 — בלי רווח לפני מס: רווח נקי + מס');
+  // §2ו.1: ריט בלי AFFO בהודעה — אין אריח, והסיבה נשמרת להסבר בממשק
+  co = mk({ hist: hist(1), sic: 6798, sbcX: last4.map((i) => w2x(relX(q[i], 1, 0.21, null), {})) });
+  ok(A.bufCalc(co) === null && co._bwhy === 'reit-affo', '§2ו.1 — ריט בלי AFFO: null עם סיבה (לא מסלול FFO)');
+  ok(/co\._bwhy === 'reit-affo' \? T\('anBReitNoAffo'\)/.test(src) && /co\._bwhy === 'reit-affo' \? T\('anHBReit'\)/.test(src), '§2ו.1 — ההסבר בגיליון ובאריח');
+
+  /* ---------- השרתון — תיקוני הנתונים של המכפיל הנורמלי (B-061, ‏B-062, ‏B-067; 1/12/2026) ---------- */
+  {
+    const FN = require(path.join(root, 'ibkr-proxy/lib/fundamentals.js'));
+    const yrRow = (y, v, filed, form = '10-K') => ({ start: y + '-01-01', end: y + '-12-31', val: v * 1e6, form, filed: filed || (y + 1) + '-02-10', accn: 'a' + (filed || (y + 1) + '-02-10') });
+    const tag = (rows) => ({ units: { USD: rows } });
+    const pad = {}; for (let i = 0; i < 22; i++) pad['Pad' + i] = tag([yrRow(2024, 1)]);
+    const yrs = [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025];
+    const ni = tag(yrs.map((y) => yrRow(y, 100))), at = (d, k, y) => d.A[k] && d.A[k][d.fy.indexOf(y + '-12-31')];
+    // B-062 (MercadoLibre): ‏Revenues רק מ־2021 (ועוד 2017–2018), והתגית של החוזים — כל השנים; ב־2017–2018 זהות
+    let d = FN.normalizeSec({ facts: { 'us-gaap': { ...pad, NetIncomeLoss: ni,
+      Revenues: tag([2017, 2018, 2021, 2022, 2023, 2024, 2025].map((y) => yrRow(y, y < 2021 ? 1000 + y : 1.25 * (1000 + y)))),
+      RevenueFromContractWithCustomerExcludingAssessedTax: tag(yrs.map((y) => yrRow(y, 1000 + y))) } } });
+    ok(at(d, 'rev', 2019) === 3019e6 && at(d, 'rev', 2020) === 3020e6 && near(at(d, 'rev', 2021), 1.25 * 3021e6, 1), 'B-062 — שנה חסרה בתגית של הסדרה: מהתגית הבאה, כשבשנה משותפת הן מסכימות');
+    d = FN.normalizeSec({ facts: { 'us-gaap': { ...pad, NetIncomeLoss: ni,
+      Revenues: tag([2017, 2018, 2021, 2022, 2023, 2024, 2025].map((y) => yrRow(y, 1.25 * (1000 + y)))),
+      RevenueFromContractWithCustomerExcludingAssessedTax: tag(yrs.map((y) => yrRow(y, 1000 + y))) } } });
+    ok(at(d, 'rev', 2019) == null, 'B-062 — בלי שנה משותפת שמסכימה: לא משלימים (מדד אחר)');
+    // B-061 (3M ‏2022): הערך מההגשה האחרונה (4,204) נראה כקפיצה, ובתגית אחרת יש הצגה ישנה (6,392) — לא מחליפים
+    const PT = 'IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest';
+    d = FN.normalizeSec({ facts: { 'us-gaap': { ...pad, NetIncomeLoss: ni, Revenues: tag(yrs.map((y) => yrRow(y, 30000))),
+      [PT]: tag([...yrs.filter((y) => y !== 2022).map((y) => yrRow(y, 7200)), yrRow(2022, 4204, '2025-02-05')]),
+      IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments: tag([2021, 2022, 2023].map((y) => yrRow(y, y === 2022 ? 6392 : 7200, '2024-02-07'))) } } });
+    ok(at(d, 'pretax', 2022) === 4204e6, 'B-061 — הצגה ישנה בתגית אחרת לא מחליפה את ההצגה האחרונה מדוח שנתי');
+    // B-067: שורת "Total revenues" בדוח המודפס כשאין לשנה ערך בתגית (התגית של הסך פרטית — APA ‏2021)
+    const face = { is: { scale: { cur: 1, sh: 1 }, cols: [{ end: '2021-12-31', months: 12 }], rows: [{ ns: 'apa', tag: 'RevenuesAndOther', label: 'Total revenues and other', v: [8200e6] }, { ns: 'us-gaap', tag: 'X', label: 'Total revenues', v: [7985e6] }] } };
+    d = FN.normalizeSec({ facts: { 'us-gaap': { ...pad, NetIncomeLoss: ni, Revenues: tag(yrs.filter((y) => y !== 2021).map((y) => yrRow(y, 9000))) } } }, [], face);
+    ok(at(d, 'rev', 2021) === 7985e6, 'B-067 — "Total revenues" מהדוח לפי התווית (לא "and other")');
+    ok(FN.CIK_PREV['0001841666'] === '0000006769' && FN.CIK_PREV['0002012383'] === '0001364742', 'B-062 — הישות הקודמת של APA ושל BlackRock');
+  }
+
   /* ---------- שילוב: אריחים, גיליון, השוואה, מחרוזות ---------- */
-  ok(/fact\(T\('anFBpe'\), fmt\(bpeOf\(co\)[\s\S]{0,80}'bpe'\), fact\(T\('anFBfpe'\), fmt\(bfpeOf\(co\)/.test(src), 'שני האריחים אחרי "מכפיל צפוי"');
+  ok(/fact\(T\('anFBpe'\), fmt\(bpeOf\(co\)[\s\S]{0,160}'bpe'\), fact\(T\('anFBfpe'\), fmt\(bfpeOf\(co\)/.test(src), 'שני האריחים אחרי "מכפיל צפוי"');
   ok(/\['bpe', 'anFBpe', 'anLoCheap', 'x', -1\], \['bfpe', 'anFBfpe', 'anLoCheap', 'x', -1\]/.test(src) && /bpe: bpeOf\(c\), bfpe: bfpeOf\(c\)/.test(src), 'טבלת ההשוואה מול חברות אחרות');
   ok(/if \(key === 'bpe' \|\| key === 'bfpe'\) \{ bufSheet\(key\); return; \}/.test(src), 'לחיצה על האריח — גיליון החישוב');
   ok(/w === 'young' \? T\('anNepYoung'/.test(src) && /T\('anNepNote'\)/.test(src), 'הגיליון הנורמלי — הסיבה כשאין מכפיל, וההערה על הנוסחה');
   const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
   const keys = ['anFBpe', 'anFBfpe', 'anCmpFwd', 'anHFpeAdj', 'anHBpe', 'anHBfpe', 'anXFpeAdj', 'anXBpe', 'anXBfpe', 'anXBufNone', 'anBStreet', 'anBStreetS', 'anBSbc', 'anBSbcS',
-    'anBEps', 'anBMultS', 'anNepM', 'anNepNow', 'anNepRev', 'anNepTax', 'anNepEps', 'anNepMultS', 'anNepNote', 'anNepTr', 'anNepYoung', 'anNepNeg', 'anNepReit', 'anBNoAdj', 'anBNeg', 'anBGaap', 'anBGaapS', 'anBPolEx', 'anBPolIn', 'anBPolMix', 'anBPolUnk', 'anBPolGaap', 'anBSbcSP', 'anBSbcSD', 'anBSbcSR', 'anBSbcSB', 'anBOth', 'anBPart', 'anFPebt', 'anHPebt', 'anHPebt0', 'anXPebt', 'anPtG', 'anPtGS', 'anPtIg', 'anPtIgS', 'anPtAm', 'anPtAmS',
+    'anBEps', 'anBReitNoAffo', 'anHBReit', 'anBMega', 'anBMultS', 'anNepM', 'anNepNow', 'anNepRev', 'anNepTax', 'anNepEps', 'anNepMultS', 'anNepNote', 'anNepTr', 'anNepYoung', 'anNepNeg', 'anNepReit', 'anBNoAdj', 'anBNeg', 'anBGaap', 'anBGaapS', 'anBPolEx', 'anBPolIn', 'anBPolMix', 'anBPolUnk', 'anBPolGaap', 'anBSbcSP', 'anBSbcSD', 'anBSbcSR', 'anBSbcSB', 'anBOth', 'anBPart', 'anFPebt', 'anHPebt', 'anHPebt0', 'anXPebt', 'anPtG', 'anPtGS', 'anPtIg', 'anPtIgS', 'anPtAm', 'anPtAmS',
     'anPtRo', 'anPtRoS', 'anPtB', 'anPtES', 'anPtTx', 'anPtTxS', 'anPtBu', 'anBuHead', 'anYPre', 'anYAft', 'anYAftS', 'anYBond', 'anYBondIL', 'anYOver', 'anYUnder', 'anY10', 'anBuOk', 'anBuFlag', 'anBuNeg', 'anBuTax'];
   ok(keys.every((k) => (app.match(new RegExp('\\n  ' + k + ': ', 'g')) || []).length === 2), 'כל המחרוזות בעברית ובאנגלית');
   /* ---------- גל 3: דרך ב (מלמטה), ‏P/EBT, תשואת רווח מול האג"ח (docs/buffett-pe.md §2ג) ---------- */

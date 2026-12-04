@@ -9,7 +9,7 @@
 'use strict';
 const SECPR = require('./secpr');
 
-const SV = 7;          // גרסת המסווג — שינוי בכללים = מספר חדש, וההודעות נקראות מחדש (2: המשפט כולו בעדות במילים, 19/11/2026;
+const SV = 8;          // גרסת המסווג — שינוי בכללים = מספר חדש, וההודעות נקראות מחדש (2: המשפט כולו בעדות במילים, 19/11/2026;
                        // 3: שיעור המס ה־non-GAAP שהחברה מצהירה ‏(tr), הסכום בשורת התגמול בגישור ‏(sa) וסוף הרבעון ‏(qe), גל 1 של שיטת באפט;
                        //    וגם B-025 ו־B-026 ‏(SKIP_PRE), ‏B-027 (מדדי מנהלות השקעות ב־TGT) ו־tb — המס המותאם כולל את הטבת המס;
                        // 4: ‏B-034 עד B-036 — הטבת מס עודפת, "certain"/"portion of"/רכישה ‏(SKIP_PRE, ‏SKIP_REL), סכום חלקי ‏(pp), ‏"net loss" ב־TGT;
@@ -18,7 +18,8 @@ const SV = 7;          // גרסת המסווג — שינוי בכללים = מ
                        //    השפעת רווחי ההשקעות למניה ‏(ig), היחידות ‏(u) וסדר השנים ‏(yo); ‏AFFO ב־TGT;
                        // 7: בדיקת העומק r8 — ‏B-055 (ae: "gaap and non-gaap … $x and $y, respectively", "over adjusted eps of" אשתקד,
                        //    "excluding these items" — HSIC), ‏B-056 (af: שנתי/מתחילת השנה, basic), ‏B-057 ("non-cash compensation" בגישור),
-                       //    ‏B-059 (na — האם יש בהודעה רווח מותאם בכלל))
+                       //    ‏B-059 (na — האם יש בהודעה רווח מותאם בכלל);
+                       // 8: בדיקת העומק r9 — ‏B-066: משפט עתידי ("will exclude", ‏HPQ) לא נספר כעדות לרבעון הנוכחי — fut בלבד)
 const MAX = 12;        // הודעות אחרונות — 12 רבעונים: "חוזר" = 3 מתוך 8, והממוצע על 12 (גל 2, ‏§13.6 במחקר; עד גל 1 — 6)
 const DAYS = 1100;
 
@@ -61,6 +62,10 @@ const OTHER = /(?:non-gaap|adjusted)\s+(?:\((?:non-gaap|adjusted)\)\s+)?(?:opera
 const CF = /operating activities|cash provided by|cash flows? (?:from|provided)|net cash/g;
 const REC = /reconcil|non-gaap|adjusted|as reported|\bgaap\b/g;
 // "no longer exclude" / "does not exclude" (NVDA); עם "will" לפני — רק מכאן והלאה (INTU)
+/* B-066 (HPQ, ‏24/11/2026): ‏"Effective starting the first quarter of fiscal year 2027, HP will exclude stock-based compensation expense…" —
+   מדיניות עתידית. אזכור במשפט כזה לא מעיד על הרבעון הנוכחי (ex ‏0), רק fut ‏1 — אלא אם יש גם שורה בטבלת ההתאמה של הרבעון (E).
+   ‏"will no longer exclude" (INTU) — לא כאן (NEG) */
+const FUTP = /\bwill (?:begin (?:to )?|start (?:to )?|also )?exclud/;
 const NEG = /(?:no longer|not|n't)\s+(?:\w+\s+){0,3}exclud\w*\s+(?:\w+\s+){0,6}?(?:stock|share|equity)[- ]?based/g;
 const ER_Q = /(?:three|thirteen|twelve|fourteen|sixteen|six|nine) (?:months|weeks) ended|quarter ended|(?:first|second|third|fourth)[- ]quarter|\bq[1-4]\b/;
 
@@ -313,7 +318,7 @@ function classify(raw, filed) {
   const t = raw && raw.length && /</.test(raw.slice(0, 2000)) ? text(raw) : String(raw || '').toLowerCase().replace(/\s+/g, ' ');
   // הודעת תוצאות: רבעון + רווח למניה (MRK ו־XOM לא כותבות "diluted")
   const er = ER_Q.test(t) && /diluted|earnings per (?:common )?share|\beps\b/.test(t) && /net (?:income|earnings|loss)|earnings per share|per share/.test(t);
-  let nowNeg = false, futNeg = false, m;
+  let nowNeg = false, futNeg = false, futPos = false, m;
   NEG.lastIndex = 0;
   while ((m = NEG.exec(t))) { if (/will\s+$/.test(t.slice(Math.max(0, m.index - 8), m.index))) futNeg = true; else nowNeg = true; }
   const hits = [];
@@ -322,6 +327,9 @@ function classify(raw, filed) {
   while ((m = SBC.exec(t)) && hits.length < 200) {
     const i = m.index, pre = t.slice(Math.max(0, i - 40), i), post = t.slice(i, i + 60);
     if (SKIP_PRE.test(pre) || SKIP_POST.test(post) || SKIP_REL.test(t.slice(i, i + 110))) { hits.push('x'); continue; }
+    // B-066: המשפט של האזכור (מנקודה לנקודה) מתאר מדיניות עתידית
+    { const bk = t.slice(Math.max(0, i - 700), i), d0 = bk.lastIndexOf('. '), fw = t.slice(i, i + 300), d1 = fw.indexOf('. ');
+      if (d0 >= 0 && FUTP.test(bk.slice(d0 + 1) + (d1 >= 0 ? fw.slice(0, d1) : fw))) { hits.push('f'); futPos = true; continue; } }
     const back = t.slice(Math.max(0, i - 1500), i), inCf = lastOf(back, CF) > lastOf(back, REC);
     const after = t.slice(i + m[0].length, i + m[0].length + 1500), a = after.search(TGT), b = after.search(OTHER), prose = PROSE.test(after.slice(0, 60)), row = NUMROW.test(after.slice(0, 40));
     if (!prose && !inCf && a >= 0 && (b < 0 || a < b)) {
@@ -349,7 +357,7 @@ function classify(raw, filed) {
   const ex = !nowNeg && (full || !!pm);
   const ra = raRows(t), so = ex && saAt >= 0 && !pm ? soRows(t, saAt) : null;
   return { rx: ra ? ra.rx : null, u: ra ? ra.u : 0, yo: ra ? ra.yo : 0, so, ae: modeOf(t, [AE, AE2]), af: modeOf(t, AF, true), ig: invGain(t), na: NA.test(t) ? 1 : 0,
-    ex, fut: ex && !futNeg, er, n: t.length, h: (nowNeg ? 'N' : futNeg ? 'F' : '') + hits.join('').slice(0, 40), tr: taxRate(t), pp: pm ? 1 : 0, tb: ex && TB.test(t) ? 1 : 0, ns: ex ? nShares(t) : null, sa: ex ? sa : null, nt: ex && sa != null ? nt : 0, qe: qEnd(t, filed), k: hits.length };
+    ex, fut: ex ? !futNeg : futPos, er, n: t.length, h: (nowNeg ? 'N' : futNeg ? 'F' : '') + hits.join('').slice(0, 40), tr: taxRate(t), pp: pm ? 1 : 0, tb: ex && TB.test(t) ? 1 : 0, ns: ex ? nShares(t) : null, sa: ex ? sa : null, nt: ex && sa != null ? nt : 0, qe: qEnd(t, filed), k: hits.length };
 }
 
 function pick(sub, now) {

@@ -167,6 +167,24 @@ function faceYearVals(face, sts, cur) {
   }
   return out;
 }
+/* B-067 (בדיקת העומק של מכפיל באפט, 1/12/2026): שורה בדוח רווח והפסד לפי התווית — כשהתגית פרטית של החברה (extension) ולכן לא
+   מגיעה ל־companyfacts. ‏APA: ‏"Total revenues and other" ב־apa:RevenuesAndOther (2021 — ‏"Total revenues" ‏7,985 רק בדוח המודפס);
+   ‏BlackRock: ההפחתה ב־blk:AmortizationAndImpairmentOfIntangibleAssets (775 ב־2025). מהדוח השנתי האחרון (face) ואז מהישנים (bsf —
+   הדוח של כל הגשה), כל שנה מההגשה האחרונה שמדפיסה אותה. → Map(סוף → ערך מוחלט), עמודות של 12 חודשים */
+function labYears(face, bsf, cur, re) {
+  const out = new Map();
+  const ann = [face, ...Object.values(bsf || {}).filter((x) => x && /^10-K/.test(x.form || '')).sort((a, b) => (a.filed < b.filed ? 1 : -1))];
+  for (const x of ann) {
+    const S = x && x.is; if (!S || !S.rows || !S.cols) continue;
+    for (const r of S.rows) {
+      if (!re.test(String(r.label || '').trim())) continue;
+      const v = SECFACE.rowVals(S, r);
+      S.cols.forEach((c, i) => { if (v[i] != null && c && c.months === 12 && SECFACE.colOk(c, cur) && !out.has(c.end)) out.set(c.end, Math.abs(v[i])); });
+    }
+  }
+  return out;
+}
+const LAB_REV = /^total revenues?$/i, LAB_AMZ = /amortization.*intangible/i;
 /* חוב כפי שהוא מודפס במאזן (16/11/2026, בדיקת העומק — F7). עד היום: LongTermDebt, או LongTermDebtNoncurrent + LongTermDebtCurrent,
    ועוד ShortTermBorrowings / CommercialPaper. במאזנים של 519 החברות (FSDS, הדוח השנתי האחרון) 128 מדפיסות את החוב לזמן ארוך
    בתגית LongTermDebtAndCapitalLeaseObligations, ‏81 את החלויות השוטפות ב־…Current ו־90 את החוב השוטף ב־DebtCurrent — אצלן החוב יצא
@@ -743,6 +761,29 @@ function tagGap(a, b) {
   diffs.sort((x, y) => x - y);
   return diffs[(diffs.length - 1) >> 1]; // מסכימה לפחות בחצי מהתקופות המשותפות = אותו מדד (עם תיקונים לאחור)
 }
+/* B-062 (בדיקת העומק של מכפיל באפט, גל 4, 1/12/2026): שנה שאין לה ערך בתגית של הסדרה — מהתגית הבאה ברשימה, כשבשנה משותפת אחת
+   לפחות שתיהן מסכימות עד 1%. ‏mergeTags דוחה תגית שלא מסכימה ברוב התקופות המשותפות (MercadoLibre: ‏Revenues מ־2021 כוללת הכנסות
+   מימון, ו־RevenueFromContract… נמוכה ממנה; ב־2017–2018 הן זהות) — ואז 2019–2020 חסרות, והחברה "צעירה" או שהחציון זז. רק שנים
+   שלמות, ורק שנה שאין לסדרה בה מצטבר או 3 רבעונים — אחרת רבעון 4 (שנה פחות 9 חודשים) היה מערבב שתי תגיות */
+function yrFill(m, fs) {
+  const yr = (kk) => { const [a, b] = kk.split('|'), L = day(b) - day(a); return L >= 350 && L <= 380; };
+  for (let j = 0; j < fs.length; j++) {
+    const f = fs[j];
+    if (j === m.spine || !f || !f.dur.size) continue;
+    const agree = [...f.dur].some(([kk, h]) => { const x = m.dur.get(kk); return yr(kk) && x && x.v && h.v != null && Math.abs(h.v - x.v) <= 0.01 * Math.abs(x.v); });
+    if (!agree) continue;
+    // לכל סוף שנה — המפתח מההגשה האחרונה (Symantec ‏2009: שתי תקופות לאותה שנה, בהתחלות שונות — ‏10-K של 2011 על פני זה של 2010)
+    for (const [kk, h] of [...f.dur].sort((x, y) => (x[1].filed < y[1].filed ? 1 : x[1].filed > y[1].filed ? -1 : 0))) {
+      if (!yr(kk) || h.v == null || m.dur.has(kk)) continue;
+      const e = day(kk.split('|')[1]);
+      // תקופות של הסדרה בתוך השנה: מצטבר (חצי שנה ומעלה) או 3 רבעונים — רבעון 4 נגזר מהן; רבעון בודד (MercadoLibre: ‏Revenues רק ברבעון 1/2019) — לא
+      const ins = [...m.dur.keys()].map((k2) => k2.split('|').map(day)).filter(([a2, e2]) => e2 > e - 340 && e2 <= e + 20 && a2 > e - 380);
+      if (ins.some(([a2, e2]) => e2 - a2 >= 170) || ins.length >= 3) continue;
+      m.dur.set(kk, { ...h, fill: 1 });
+    }
+  }
+  return m;
+}
 /* תגית משלימה שאין לה אף תקופה משותפת עם הסדרה: לכל תקופה שלה — התקופה הקרובה בסדרה באותו אורך (עד שנה וחצי לפני/אחרי), באותו
    סימן (רק במדדים של NB_KEYS). החציון של היחסים רחוק פי NB_FAR ויותר = מדד אחר (רכיב, ביאור) — לא משלימים. בלי שכן להשוואה — כמו היום (משלימים) */
 const NB_FAR = 4;
@@ -905,6 +946,10 @@ function fixRuns(m, fs, locked) {
       if (!alt(ends[i])) continue;
       let j = i; while (j + 1 < ends.length && alt(ends[j + 1])) j++;
       if (locked) { let ok = false; for (let x = i; x <= j; x++) if (locked(ends[x], m.dur.get(ends[x]).v)) ok = true; if (ok) { i = j; continue; } }
+      // B-061 (בדיקת העומק של מכפיל באפט, 1/12/2026): החלופה היא הצגה ישנה — כל הערכים שלה הוגשו לפני הערך שבסדרה, והערך שבסדרה
+      // מדוח שנתי. ‏3M ‏2022: הרווח לפני מס ‏4,204 (ה־10-K של 2024, אחרי Solventum) נראה כקפיצה מול 2021, והוחלף ב־6,392 מההצגה של
+      // ה־10-K של 2023 — לצד הכנסות מוצגות מחדש (‏26,161): השוליים 24.4% במקום 16.1%. הצגה מחדש היא לא שגיאה
+      { let old = true; for (let x = i; x <= j && old; x++) { const c0 = m.dur.get(ends[x]), h0 = f.dur.get(ends[x]); old = !!(c0.ann && h0.filed < c0.filed); } if (old) { i = j; continue; } }
       // הסדרה היא סכום של שורות (השקעות הוניות: רכוש קבוע + תוכנה), והחלופה = אחד החלקים באותן שנים — היא חלק, לא תיקון
       // (Robinhood 2021–2022: ‏PaymentsToAcquireProductiveAssets ‏$63M/$28M = רק "Purchases of property, software, and equipment";
       // הסכום עם התוכנה שפותחה ‏$83M/$57M, כמו בדוח של 2022 ובשנים שאחריו)
@@ -1097,6 +1142,7 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
     const rsub = k === 'cash' && face && face.bs && face.bs.rows && !onFace.includes(list[list.length - 1]);
     merged[k] = k === 'cash' ? cashMerge(fs, rsub ? RCASH.map((g) => g.map((t) => tagFacts(tax[t], unitOf(k)))) : null) : mergeTags(fs, lock, k === 'capex', k === 'ni', NB_KEYS.has(k), INST[k] && !/^(debt|stb)/.test(k) && face && face.bs && face.bs.rows && !list.some((t) => onFace.includes(t)) ? 200 : 0); // רק בהשקעות הוניות: בהכנסות/תזרים התגית המשלימה היא לפעמים הרבעון היחיד (Dollar Tree)
     if (merged[k].spine != null) tags[k] = names[merged[k].spine];
+    if (k === 'rev' && !isIfrs && merged[k].spine != null) yrFill(merged[k], fs);
   }
   // השקעות הוניות שבתזרים רק בתגית של החברה (Kimco: ‏"Improvements to operating real estate" ‏$347.6M; ‏Weyerhaeuser, Zimmer,
   // ‏United Rentals; ‏EQR/VMRK: ‏"Non-real estate capital additions" לצד "Capital expenditures to real estate" — לא "Interest capitalized") והתגית שלנו אינה שורה בתזרים (ביאור, ‏$18.4M) — עדיף ריק (ומושלם מ־Yahoo) מחלק קטן. לא ב־companyfacts.
@@ -1876,6 +1922,8 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
   const KEEP = ['rev', 'cogs', 'gp', 'op', 'ni', 'nic', 'eqt', 'tmp', 'tle', 'pretax', 'tax', 'rnd', 'int', 'eps', 'sh', 'ocf', 'capex', 'sbc', 'dep', 'buy', 'divp', 'dps',
     'cash', 'msec', 'debt', 'eq', 'ta', 'tl', 'ca', 'cl', 're', 'ppe'];
   const pack = (D, ends) => { const o = {}; for (const k of KEEP) { if (!D[k]) continue; const a = ends.map((e) => (D[k][e] != null ? D[k][e] : null)); if (a.some((v) => v != null)) o[k] = a; } return o; };
+  // B-067: שנה בלי הכנסות בתגית שלנו — שורת "Total revenues" בדוח לפי התווית (APA ‏2021)
+  if (!isIfrs && A.rev) { const lr = labYears(face, bsf, rc || cur || 'USD', LAB_REV); for (const e of fyEnds) if (A.rev[e] == null && lr.has(e)) A.rev[e] = lr.get(e); }
   const fy = fyEnds.filter((e) => A.rev[e] != null || A.ni[e] != null).slice(-20);
   const C = { A: pack(GA, fy), Q: pack(GQ, qEnds) };
   // שנים בלי דילול (גל 6 — F30): המניות הבסיסיות בדוח השנתי (או "בסיסי ומדולל") = המדוללות עד 0.1%, והרווח הבסיסי = המדולל עד
@@ -1895,6 +1943,9 @@ function normalizeSec(facts, splits = [], face = null, bsf = null) {
     // שלא מומשו]. Amazon מתייגת את Rivian ב־2021–2022 רק בתגית האחרונה. כל שנה נפרדת (לא סכום של רבעונים), ולכן הלקוח בוחר תגית לכל שנה
     const fx = [...BX_TAGS.slice(3), 'EquitySecuritiesFvNiUnrealizedGainLoss'].map((tg) => tagFacts(tax[tg], unitOf('sbc')));
     const yr = fy.slice(-8).map((e) => [e, ...fx.map((f) => tagTTM(f, e))]);
+    // B-067: ההפחתה 0 או חסרה בתגית שלנו — שורת ההפחתה בדוח לפי התווית (BlackRock)
+    const lz = labYears(face, bsf, rc || cur || 'USD', LAB_AMZ);
+    for (const r of yr) if (!(r[1] > 0) && lz.get(r[0]) > 0) r[1] = lz.get(r[0]);
     if (yr.some((r) => r.slice(1).some((x) => x != null))) (bx = bx || {}).fy = yr;
   }
   return { fy, q: qEnds, shEst: shEst.filter((e) => Q.sh[e] != null), epsNum, noDil, A: pack(A, fy), Q: pack(Q, qEnds), C: Object.keys(C.A).length || Object.keys(C.Q).length ? C : null, cur: cur || 'USD', ifrs: isIfrs, derived, tags, fixes, qmix, cx0, gpx, gpd, opx, splitsUsed, capFace, bsfN, cfy, bx };
@@ -2513,6 +2564,9 @@ async function macro() {
    הבדיקה הלילית (tools/fund-audit.js) מסמנת חברה עם פחות משנתיים היסטוריה — משם מוסיפים לכאן. */
 const CIK_PREV = {
   '0002115436': '0000034088', // ExxonMobil Holdings Corp (2026) ← Exxon Mobil Corp
+  // B-062 (בדיקת העומק של מכפיל באפט, 1/12/2026): כוח הרווח נמדד על ההיסטוריה של העסק, לא של הישות המשפטית
+  '0001841666': '0000006769', // APA Corp (2021) ← Apache Corp
+  '0002012383': '0001364742', // BlackRock, Inc. (2024, אחרי GIP) ← BlackRock Finance (BlackRock הקודמת)
 };
 /* companyfacts + הדוחות שחסרים בו (lib/secxbrl.js) — לכלי הבקרה (tools/fund-audit.js, tools/fund-xcheck.js), כדי ש"SEC גולמי" יכלול אותם */
 async function secFacts(cik) {
@@ -2523,14 +2577,18 @@ async function secFacts(cik) {
   return (await require('./secxbrl').patchFacts(facts, sub, ck, { merge: mergeFacts,
     getText: (u) => getText(u, SH, 12000), getJson: (u) => getJson(u, SH, 8000) }).catch(() => ({ facts }))).facts;
 }
-/* איחוד companyfacts של שתי ישויות: אותה תגית — כל הדיווחים יחד (האחרון שהוגש גובר בכל תקופה, כמו תמיד) */
+/* איחוד companyfacts של שתי ישויות: אותה תגית — כל הדיווחים יחד (האחרון שהוגש גובר בכל תקופה, כמו תמיד). מהישות הקודמת (a) —
+   רק מה שהוגש לפני ההגשה הראשונה של החדשה (b): Apache ממשיכה להגיש כחברה בת אחרי 2021 (רווח לפני מס 2021: ‏1,980 מול 1,891 של APA),
+   ובלי החיתוך הדוחות שלה היו גוברים על של APA בשנים שבהן שתיהן מדווחות (B-062, בדיקת העומק של מכפיל באפט) */
 function mergeFacts(a, b) {
   const out = { facts: {} };
+  let cut = null;
+  for (const n of Object.values((b && b.facts) || {})) for (const t of Object.values(n)) for (const rows of Object.values((t && t.units) || {})) for (const x of rows) if (x.filed && (!cut || x.filed < cut)) cut = x.filed;
   for (const ns of new Set([...Object.keys((a && a.facts) || {}), ...Object.keys((b && b.facts) || {})])) {
     const A = (a.facts && a.facts[ns]) || {}, B = (b.facts && b.facts[ns]) || {}, o = out.facts[ns] = {};
     for (const t of new Set([...Object.keys(A), ...Object.keys(B)])) {
       const units = {};
-      for (const src of [A[t], B[t]]) for (const [u, rows] of Object.entries((src && src.units) || {})) units[u] = (units[u] || []).concat(rows);
+      for (const src of [A[t], B[t]]) for (const [u, rows] of Object.entries((src && src.units) || {})) units[u] = (units[u] || []).concat(src === A[t] && cut ? rows.filter((x) => !x.filed || x.filed < cut) : rows);
       o[t] = { units };
     }
   }

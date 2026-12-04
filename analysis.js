@@ -433,16 +433,34 @@ function nepCalc(co, b, c) {
   const mNow = b.eps > 0 ? b.eps / (1 - b.tl) * D / c.rev : null;
   return { eps: m * c.rev * (1 - b.tl) / D, m, m7, tr, mNow, yrs, rev: c.rev, t: b.tl, ig: ic };
 }
+/* מענק חריג (B-064, ‏WELL; ‏docs/buffett-pe.md §2ו.4 — באפט: חיוב חריג "should properly be attributed to a number of years", 1998).
+   התגמול ב־4 הרבעונים האחרונים גדול פי 5 ויותר מהממוצע השנתי של 3 השנים שקדמו להם → הניכוי של 12 החודשים = ממוצע 12 הרבעונים
+   האחרונים (סכום ÷ 3), לא סכום ה־4. הסכום של כל רבעון מ־XBRL (הגדול מבין ההוצאה והתזרים, כמו refOf; בלי רשומה — Q.sbc). נדרשים
+   16 רבעונים רצופים עם ערך; אחרת — בלי פריסה. null — אין מענק חריג; אחרת { k — היחס לניכוי, full — 4 הרבעונים, avg — הממוצע השנתי } */
+function megaSbc(co, L) {
+  if (L < 15 || !qRun(co, L - 15, L)) return null;
+  const a = [];
+  for (let j = L - 15; j <= L; j++) {
+    const y = (co.bx && co.bx[co.q[j]]) || [], x = Math.max(y[0] > 0 ? y[0] : 0, y[1] > 0 ? y[1] : 0) || (co.Q.sbc && co.Q.sbc[j] > 0 ? co.Q.sbc[j] : 0);
+    if (!(x > 0)) return null;
+    a.push(x);
+  }
+  const sum = (v) => v.reduce((t, x) => t + x, 0), s4 = sum(a.slice(12)), p3 = sum(a.slice(0, 12)) / 3, avg = sum(a.slice(4)) / 3;
+  return p3 > 0 && s4 >= 5 * p3 ? { k: avg / s4, full: s4, avg } : null;
+}
 function bufCalc(co) {
   if (!co || co.fxMix || co.fxNote || !co.q || !co.Q) return null;
+  co._bwhy = null;
   const n = co.q.length, L = n - 1, p = nowP(co);
   if (n < 4 || !p || Math.abs(Date.parse(co.q[L]) - Date.parse(p.end)) > 5 * D864 || !qRun(co, L - 3, L)) return null;
   const hist = (co.hist || []).filter((x) => x && x.q && x.a != null && isFinite(x.a));
   const c = ctx(co, p), Q = co.Q;
   // שיעור המס בדוחות: 12 החודשים, ואם חסר רבעון — השנה האחרונה (§13.13), בתחום 10%–30%
   const fy = fyList(co).slice(-1)[0];
-  let pt = raw(co, 'pretax', p), tx = raw(co, 'tax', p);
-  if (!(pt > 0 && tx != null) && fy) { pt = raw(co, 'pretax', fy); tx = raw(co, 'tax', fy); }
+  // B-065 (LH, ‏NI, ‏PFG, ‏SHOP): אין שורת רווח לפני מס ברבעונים — רווח נקי + מס, כמו בשנים של המכפיל הנורמלי
+  const ptOf = (q) => { const v = raw(co, 'pretax', q); if (v != null && isFinite(v)) return v; const ni = raw(co, 'ni', q), t = raw(co, 'tax', q); return ni != null && t != null && isFinite(ni + t) ? ni + t : null; };
+  let pt = ptOf(p), tx = raw(co, 'tax', p);
+  if (!(pt > 0 && tx != null) && fy) { pt = ptOf(fy); tx = raw(co, 'tax', fy); }
   const xt = pt > 0 && tx != null && TAU_OK(tx / pt) ? tx / pt : null;
   // ריט על AFFO — רק כשההודעות כבר נקראו בגרסה 6 (יש בהן שדות גל 2); עד הקריאה מחדש בעבודת הרקע — החישוב של גל 1
   const reit = !!co.reit && (Array.isArray(co.sbcX) ? co.sbcX : []).some((r) => r.length > 12);
@@ -452,7 +470,7 @@ function bufCalc(co) {
     const gi = Q.eps ? Q.eps[i] : null, sh = Q.sh ? Q.sh[i] : null;
     const rel = sbcRel(co, e), own = inWin(rel, e);
     // ריט (החלטת המשתמש ל־B-028): הבסיס הוא ה־AFFO מההודעה, לא הרחוב של Yahoo. אין AFFO לרבעון — אין אריח
-    if (reit && !(own && rel[17] != null)) return null;
+    if (reit && !(own && rel[17] != null)) { co._bwhy = 'reit-affo'; return null; }
     if ((!hq && !reit) || gi == null || !isFinite(gi) || !(sh > 0)) return null;
     const tau = bufTau(co, rel, e, xt), am = sbcAmt(co, i, rel, tau.t), amz = (co.bx && co.bx[e] && co.bx[e][3]) || 0;
     // שורות תגמול נוספות שחוזרות (KKR — market condition; ‏Blue Owl — acquisition-related, business combination grants): כל תגמול במניות הוא שכר
@@ -484,12 +502,13 @@ function bufCalc(co) {
   const eqG = (r) => !reit && Math.abs(r.s - r.g) <= Math.max(0.005, 0.005 * Math.abs(r.s));
   if (!yGaap && rows.filter(eqG).length === 2 && rows.some((r) => r.pol === 1 && !eqG(r))) return null;
   // ארגון מחדש ועלויות רכישה (§6.5, ‏§13.6): מורידים את הממוצע אחרי מס כשהם חוזרים, ורק כשהרחוב מוציא אותם (השורות בגישור לרווח המותאם)
-  const raOn = w2.raRec && rows.some((r) => r.rx);
+  const raOn = w2.raRec && rows.some((r) => r.rx), mg = megaSbc(co, L), mk = mg ? mg.k : 1;
   let st = 0, g = 0, ded = 0, sbcAt = 0, pre = 0, exAt = 0, exDed = 0, p1 = 0, p0 = 0, amz = 0, ra = 0, so = 0;
   for (const r of rows) {
     if (r.pol === 1) p1++; else if (r.pol === 0) p0++;
-    // הרחוב של הרבעון = GAAP (סדרה מעורבת של Yahoo — TPG, ‏ARE, ‏B-028): התגמול כבר ירד בו
-    const adj = !yGaap && !eqG(r), d = r.pol === 1 && adj ? r.sb : 0;
+    // הרחוב של הרבעון = GAAP (סדרה מעורבת של Yahoo — TPG, ‏ARE, ‏B-028): התגמול כבר ירד בו. רבעון־רבעון (§2ו.3, ‏EBAY): בלי שער של
+    // כל השנה (yGaap — רק לסימון) — כל הוצאה מנוכה פעם אחת, רק ברבעון שבו הרחוב מוציא אותה. מענק חריג — × mk (נפרס על 3 שנים)
+    const adj = !eqG(r), d = r.pol === 1 && adj ? r.sb * mk : 0;
     st += r.s; g += r.g; ded += d; sbcAt += r.sb; pre += r.pre; amz += r.amz;
     if (d > 0) so += r.so;
     if (raOn && adj) ra += r.ra;
@@ -498,7 +517,7 @@ function bufCalc(co) {
   // אין הודעות (חברה זרה): קודם מייחסים את הפער מול הרווח המדווח להפחתה מרכישות (שבאפט לא מוריד), ורק את היתר לתגמול — עד התגמול
   // אחרי מס (§6.9, §13.5)
   const unk = !p1 && !p0;
-  if (unk && !yGaap) { ded = clamp(st - g - amz, 0, sbcAt); exDed = ded; }
+  if (unk && rows.some((r) => !eqG(r))) { ded = clamp(st - g - amz, 0, sbcAt * mk); exDed = ded; }
   // יחידות שונות (אגורות מול שקלים, מניה מול ADR) — לא מחשבים. בסימנים הפוכים (רווח מותאם מול הפסד מדווח — SNOW) היחס לא אומר כלום
   if (!reit && st * g > 0 && Math.abs(st) > 0.05 && Math.abs(g) > 0.05 && (Math.abs(st / g) > 8 || Math.abs(st / g) < 0.125)) return null;
   const last = rows[rows.length - 1];
@@ -509,7 +528,7 @@ function bufCalc(co) {
   const out = { st, g, gap: st - g, ded, eps: st - ded - ra, sbcAt, ra, raOne, so, nAe: rows.filter((r) => r.rep === 'ae').length,
     nG: rows.filter((r) => r.rep === 'g').length, gY: rows.filter((r) => r.rep === 'g').reduce((t, r) => t + r.s0, 0), ig: rows.filter((r) => r.rep === 'ig').reduce((t, r) => t + (r.s0 - r.s), 0),
     reit: !!reit, t: pre > 0 ? 1 - sbcAt / pre : last.t, ts: last.ts, asrc: last.as, oth: rows.some((r) => r.oth && r.pol === 1), pp: rows.some((r) => r.as === 'pp' && r.pol === 1),
-    yGaap, pol: p1 && p0 ? 'mix' : p1 ? 'ex' : p0 ? 'in' : '?', f: null, tl: last.t, raOneP: raOne > 0 ? w2.raLast : 0 };
+    yGaap, pol: p1 && p0 ? 'mix' : p1 ? 'ex' : p0 ? 'in' : '?', f: null, tl: last.t, raOneP: raOne > 0 ? w2.raLast : 0, mega: mg && ded > 0 ? mg : null };
   out.f = nepCalc(co, out, c);
   return out;
 }
@@ -1653,7 +1672,7 @@ function factsEl(co) {
     return h('button', { class: 'an-fact' + (d === 'ed' ? ' ed' : ''), type: 'button', on: { click: () => factSheet(key) } }, h('span', {}, tt, ce ? penI() : null), h('b', { 'data-dep': d }, v), h('small', {}, hint)); };
   return h('div', { class: 'an-facts' }, fact(T('anFMcap'), fmt(mcap, 'money', co), T('anHMcap'), 'mcap'), fact(T('anFPe'), fmt(pe, 'x', co, 1), T('anHPe'), 'pe'),
     fact(T('anFFpe'), fmt(co.fpe, 'x', co, 1), T(isAdj(co) ? 'anHFpeAdj' : 'anHFpe'), 'fpe'),
-    fact(T('anFBpe'), fmt(bpeOf(co), 'x', co, 1), T('anHBpe'), 'bpe'), fact(T('anFBfpe'), fmt(bfpeOf(co), 'x', co, 1), T('anHBfpe'), 'bfpe'),
+    fact(T('anFBpe'), fmt(bpeOf(co), 'x', co, 1), !bufEps(co) && co._bwhy === 'reit-affo' ? T('anHBReit') : T('anHBpe'), 'bpe'), fact(T('anFBfpe'), fmt(bfpeOf(co), 'x', co, 1), T('anHBfpe'), 'bfpe'),
     pebtFact(co, fact),
     fact(T('anFFy'), pct(fy), T('anHFy'), 'fy'),
     fact(c.netcash >= 0 ? T('anNetCash') : T('anNetDebt'), fmt(Math.abs(c.netcash || 0), 'money', co), T('anHNc'), 'nc'));
@@ -2303,7 +2322,7 @@ function bufSheet(key) {
     // גל 4: בלי כוח רווח מוכח — הסיבה (צעירה, שוליים לא חיוביים, ריט)
     if (!b || (fwd && !(b.f && b.f.eps > 0))) {
       const w = fwd && b && b.f ? b.f.why : null;
-      bd.append(h('p', { class: 'an-ex' }, w === 'young' ? T('anNepYoung', { n: b.f.n }) : w === 'neg' ? T('anNepNeg', { m: strip(pct(b.f.m, 1)) }) : w === 'reit' ? T('anNepReit') : T('anXBufNone')));
+      bd.append(h('p', { class: 'an-ex' }, w === 'young' ? T('anNepYoung', { n: b.f.n }) : w === 'neg' ? T('anNepNeg', { m: strip(pct(b.f.m, 1)) }) : w === 'reit' ? T('anNepReit') : co && co._bwhy === 'reit-affo' ? T('anBReitNoAffo') : T('anXBufNone')));
       return;
     }
     const ps = (v) => fmt(v, 'ps', co), tx = pct(b.t, 0), eps = fwd ? b.f.eps : b.eps, ded = b.ded;
@@ -2334,6 +2353,7 @@ function bufSheet(key) {
     if (b.oth && b.ded > 0) bd.append(h('p', { class: 'an-ex' }, T('anBOth')));
     if (b.pp && b.ded > 0) bd.append(h('p', { class: 'an-ex' }, T('anBPart')));
     if (b.so > 0) bd.append(h('p', { class: 'an-ex' }, T('anBSo')));
+    if (b.mega) bd.append(h('p', { class: 'an-ex' }, T('anBMega', { f: strip(fmt(b.mega.full, 'money', co)), a: strip(fmt(b.mega.avg, 'money', co)) })));
     if (b.nAe > 0) bd.append(h('p', { class: 'an-ex' }, T('anBAe')));
     if (b.nG > 0) bd.append(h('p', { class: 'an-ex' }, T('anBNoAdj', { n: b.nG })));
     if (b.ig) bd.append(h('p', { class: 'an-ex' }, T('anBIg', { v: strip(ps(b.ig)) })));
