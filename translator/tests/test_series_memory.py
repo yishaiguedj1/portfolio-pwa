@@ -36,7 +36,7 @@ class TestSeriesMemory(unittest.TestCase):
         v = J.sm_valid({'n': 'Fake Show', 'ep': 3, 'gl': [['Vexley', 'וקסלי'], ['vexley', 'x'], ['bad']],
                         'ch': [['נעמה', 'f', 'כתבת'], ['אורן', '?'], ['<b>', 'm']]})
         self.assertEqual(v['gl'], [['Vexley', 'וקסלי', 1, 0, 0]])           # שורה ישנה — n 1, l 0, f 0
-        self.assertEqual(v['ch'], [['נעמה', 'f', 'כתבת', 1, 0, 0], ['b', 'm', '', 1, 0, 0]])
+        self.assertEqual(v['ch'], [['נעמה', 'f', 'כתבת', 1, 0, 0]])         # 4/12/2026: שם לטיני (מתגית) — בחוץ
         self.assertEqual(v['ep'], 3)
 
     def test_valid_flags_and_junk(self):
@@ -98,9 +98,25 @@ class TestSeriesMemory(unittest.TestCase):
             (pd / 'tr' / 'glossary.tsv').write_text(t.replace('# head\n', '# head\nOren\tאורן\n'), encoding='utf-8')
             (pd / 'tr' / 'brief.md').write_text(BRIEF, encoding='utf-8')
             sm = J.sm_collect(ctx)
-            self.assertEqual([r[0] for r in sm['gl']], ['Oren', 'Pell', 'Brindle', 'Vexley'])
-            self.assertTrue(all(r[2:] == [1, 0, 0] for r in sm['gl']))
+            # 4/12/2026 (המלצה 2): המילון שלך כותב "Quorra News 4" אחרת מהזיכרון — נשלח עם SM_FIX (הזיכרון מתקן), ראשון
+            self.assertEqual([r[0] for r in sm['gl']], ['Quorra News 4', 'Oren', 'Pell', 'Brindle', 'Vexley'])
+            self.assertEqual(sm['gl'][0], ['Quorra News 4', 'קורה ניוז 4', 1, 0, J.SM_FIX])
+            self.assertTrue(all(r[2:] == [1, 0, 0] for r in sm['gl'][1:]))
             self.assertEqual(sm['ch'], [['אורן ברינדל', 'm', 'המספר', 1, 0, 0], ['נעמה וקסלי', 'f', 'כתבת', 1, 0, 0]])
+
+    def test_collect_unsure(self):
+        """4/12/2026 (בדיקת העומק, המלצה 2 — 02-memory-vi §1): שם לא ודאי, ומגדר מניחוש קולי / "כנראה" — לא נכנסים לזיכרון;
+        שני כתיבים של אותה דמות (גרש מול גרש עברי) — שורה אחת"""
+        brief = ("## 2. הדוברים\n| תווית | שם | תפקיד | מגדר | איך מדבר |\n|---|---|---|---|---|\n"
+                 "| S1 | ג׳ון | | זכר | |\n| S2 | ג'ון | | זכר | |\n| S3 | תמר (לא ודאי) | | נקבה | |\n"
+                 "| S4 | דנה | | נקבה — לפי הקול | |\n| S5 | נועה | | כנראה נקבה | |\n| S6 | רות | | נקבה | |\n")
+        with tempfile.TemporaryDirectory() as d:
+            pd = Path(d)
+            (pd / 'tr').mkdir()
+            (pd / 'tr' / 'glossary.tsv').write_text('# head\n', encoding='utf-8')
+            (pd / 'tr' / 'brief.md').write_text(brief, encoding='utf-8')
+            sm = J.sm_collect(Ctx(pd, {}))
+            self.assertEqual([c[0] for c in sm['ch']], ['ג׳ון', 'רות'])
 
     def test_pipeline_part(self):
         class Fake:

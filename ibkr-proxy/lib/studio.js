@@ -1546,9 +1546,39 @@ const glFormat = (rows) => GL_HEAD + rows.map((r) => r[0] + '\t' + r[1] + (r[2] 
    normSm זהה ל־sm_valid בעובד — tests/studio-series משווה */
 const SM_SER = 60, SM_GL = 250, SM_CH = 60, SM_NEW = 60, SM_DONE = 200, SM_BYTES = 1024 * 1024, SM_READ = 2 * 1024 * 1024;   // = job.py
 const SM_LOCK = 1, SM_UNSURE = 2, SM_FIX = 4, SM_FILE = SM_LOCK | SM_UNSURE, SM_WORKER = SM_UNSURE | SM_FIX;
-const GL_UNSURE = /\s*\(\s*לא ודאי[תםן]?\s*\)\s*$/u, CH_UNSURE = /\s*[—–-]\s*לא ודאי[ת]?\s*$/u, CH_JUNK = /ודאי|ידוע|נוספ|דובר/u;
-const CH_TITLES = new Set(['מר', 'גברת', 'ד"ר', 'דוקטור', 'הרב', 'דוד', 'דודה']);
-const chKey = (nm) => { const t = String(nm || '').toLowerCase().split(/\s+/); return CH_TITLES.has(t[0]) && t[1] ? t[0] + ' ' + t[1] : t[0]; };
+const GL_UNSURE = /\s*\(\s*לא ודאי[תםן]?\s*\)\s*$/u, CH_JUNK = /ודאי|ידוע|נוספ|דובר/u;
+/* 4/12/2026 (בדיקת העומק, המלצה 2 — 02-memory-vi §3, §4): מפתח הדמות מנורמל — ׳→' ו־״→", מקף/מקף עברי מחבר ("בן־גוריון" = "בן-גוריון", ולא "בן"), בלי ניקוד
+   ("ג׳ון" ו"ג'ון" = אותה דמות; "ד״ר כהן" ≠ "ד״ר לוי"). תארים מורחבים; "דוד" יצא (שם נפוץ). = sm_norm / sm_ch_key בעובד */
+const CH_TITLES = new Set(['מר', 'גברת', 'גב\'', 'ד"ר', 'דוקטור', 'פרופ\'', 'פרופסור', 'הרב', 'דודה', 'סגן', 'קפטן', 'בלש', 'השוטר', 'סבא', 'סבתא', 'אבא', 'אמא']);
+const smNorm = (s) => String(s || '').toLowerCase().replace(/[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g, '')
+  .replace(/[׳’`]/g, "'").replace(/[״“”]/g, '"').replace(/[־-]/g, '').replace(/\s+/g, ' ').trim();
+const chKey = (nm) => { const t = smNorm(nm).split(' '); return CH_TITLES.has(t[0]) && t[1] ? t[0] + ' ' + t[1] : t[0]; };
+/* מנקה שם של דמות (= sm_name בעובד) → [שם, לא ודאי] או null: הערה אחרי מקף ("— לא ודאי", "— ודאי לפי…") נחתכת, סוגריים
+   יוצאים ("(לא ודאי)"/"(כנראה)"/"(אולי Y)" → לא ודאי), "X או Y" / "/" / "," → בחוץ, מילים באותיות לטיניות נחתכות (בלי עברית →
+   בחוץ), תואר לבד → בחוץ */
+const SM_DOUBT = /לא ודאי|כנראה|אולי|\?/u, SM_NOTE_CUT = /\s*[—–]\s*|\s+-\s*|\s*-\s+/u;
+function smName(nm) {
+  let s = String(nm || ''), un = false;
+  const cut = s.search(SM_NOTE_CUT);
+  if (cut > 0) { if (SM_DOUBT.test(s.slice(cut))) un = true; s = s.slice(0, cut); }
+  s = s.replace(/\(([^)]*)\)?/g, (m, x) => { if (SM_DOUBT.test(x)) un = true; return ' '; });
+  if (s.includes('?')) { un = true; s = s.replace(/\?/g, ' '); }
+  if (/\sאו\s|[/,;]/u.test(' ' + s + ' ')) return null;
+  if (/[A-Za-z]/.test(s)) s = /[א-ת]/u.test(s) ? s.split(/\s+/).filter((w) => !/[A-Za-z]/.test(w)).join(' ') : '';
+  s = s.replace(/\s+/g, ' ').replace(/^[\s\-–—,.:;*]+|[\s\-–—,.:;*]+$/gu, '');
+  const t = smNorm(s).split(' ');
+  return s && !(t.length === 1 && CH_TITLES.has(t[0])) ? [s, un] : null;
+}
+/* העברית של מונח: "(לא ודאי, אולי Y)" / "— לא ודאי" / "X או Y" → לא ודאי, וההערה יוצאת (= sm_gl_he בעובד) */
+function smGlHe(he) {
+  let s = String(he || ''), un = false;
+  if (GL_UNSURE.test(s)) { s = s.replace(GL_UNSURE, ''); un = true; }
+  s = s.replace(/\s*\(([^)]*)\)?\s*$/u, (m, x) => { if (SM_DOUBT.test(x)) { un = true; return ''; } return m; });
+  const cut = s.search(SM_NOTE_CUT);
+  if (cut > 0 && SM_DOUBT.test(s.slice(cut))) { s = s.slice(0, cut); un = true; }
+  if (/\sאו\s|\//u.test(' ' + s + ' ')) un = true;
+  return [s.trim(), un];
+}
 const SM_NAME = /^(?:(?:Mr|Mrs|Ms|Dr|Miss|Aunt|Uncle|Rabbi)\.? )?[A-Z][a-zA-Z'’-]+(?: [A-Z][a-zA-Z'’-]+){0,2}$/;
 const SM_CAL = new Set(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'january', 'february', 'march', 'april',
   'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december', 'christmas', 'thanksgiving', 'halloween', 'easter', 'hanukkah']);
@@ -1577,15 +1607,14 @@ function smRows(v, max, cell, key = (x) => x[0].toLowerCase()) {
 }
 const smGl = (v, mask = SM_FILE) => smRows(v, SM_GL, (r) => {
   const en = glClean(r[0], 60);
-  let he = glClean(r[1], 80), f = smInt(r[4], 15) & mask;
-  if (GL_UNSURE.test(he)) { he = he.replace(GL_UNSURE, '').trim(); f |= SM_UNSURE; }
+  const [he, un] = smGlHe(glClean(r[1], 80));
+  const f = (smInt(r[4], 15) & mask) | (un ? SM_UNSURE : 0);
   return en && he ? [en, he, Math.max(1, smInt(r[2], 999)), smInt(r[3], 1e6), f] : null;
 });
 const smCh = (v, mask = SM_FILE) => smRows(v, SM_CH, (r) => {
-  let nm = glClean(r[0], 40), f = smInt(r[5], 15) & mask;
-  const g = r[1] === 'm' || r[1] === 'f' ? r[1] : '';
-  if (CH_UNSURE.test(nm)) { nm = nm.replace(CH_UNSURE, '').trim(); f |= SM_UNSURE; }
-  return nm && g && !CH_JUNK.test(nm) ? [nm, g, glClean(r[2], 60), Math.max(1, smInt(r[3], 999)), smInt(r[4], 1e6), f] : null;
+  const c = smName(glClean(r[0], 40)), g = r[1] === 'm' || r[1] === 'f' ? r[1] : '';
+  if (!c || !g || CH_JUNK.test(c[0])) return null;
+  return [c[0], g, glClean(r[2], 60), Math.max(1, smInt(r[3], 999)), smInt(r[4], 1e6), (smInt(r[5], 15) & mask) | (c[1] ? SM_UNSURE : 0)];
 }, (x) => chKey(x[0]));
 /* A1 (1/11/2026): מה שמחקת בכרטיס בטלפון — לא חוזר מהפרק הבא (רשימת מפתחות באותיות קטנות) */
 const SM_X = 200;
@@ -1634,9 +1663,10 @@ function smEvict(rows, cap, ni, isName, st) {
    ודאית — מתחלפת; SM_FIX מהעובד — מתחלפת. חדשה — עד SM_NEW בכתיבה */
 function smRowsMerge(cur, add, key, cap, ni, ep, fresh, isName, st, x) {
   const rows = cur.map((r) => r.slice()), at = new Map(rows.map((r, i) => [key(r), i])), F = ni + 2;
+  const xk = new Set(x.map((t) => key([t])));   // 4/12/2026 (§8): מחיקה לפי המפתח — וריאנט של אותה דמות לא עוקף אותה
   let nw = 0;
   for (const r of add) {
-    if (x.includes(r[0].toLowerCase())) continue;   // נמחקה בכרטיס — לא חוזרת
+    if (xk.has(key(r))) continue;   // נמחקה בכרטיס — לא חוזרת
     const i = at.get(key(r));
     if (i === undefined) {
       if (nw++ >= SM_NEW) continue;
@@ -1651,6 +1681,10 @@ function smRowsMerge(cur, add, key, cap, ni, ep, fresh, isName, st, x) {
     if ((y[F] & SM_UNSURE && !(r[F] & SM_UNSURE)) || r[F] & SM_FIX) {
       for (let j = 1; j < ni; j++) y[j] = r[j];
       y[F] = r[F] & SM_UNSURE; st.fix++;
+    } else if (!(y[F] & SM_UNSURE) && !(r[F] & SM_UNSURE) && smNorm(y[1]) !== smNorm(r[1])) {
+      // 4/12/2026 (המלצה 2, §2): סתירה — פרק ודאי אמר מגדר (דמות) או כתיב (מונח) אחר. השורה כבר לא "הראשון גובר לנצח":
+      // נשארת, אבל "לא ודאי" — והפרק הוודאי הבא מכריע (אותו ערך = אישור, ערך אחר = מחליף). st.cx = מונה הסתירות
+      y[F] |= SM_UNSURE; st.cx = (st.cx || 0) + 1;
     }
   }
   return smEvict(rows, cap, ni, isName, st);
@@ -1662,7 +1696,7 @@ function smMerge(doc, ser, add, now, st = {}) {
   const cur = d.s[k] || { n: ser.n, at: 0, ep: 0, done: [], gl: [], ch: [], x: [] };
   const a = normSm(add, SM_WORKER);
   const id = ser.e ? (ser.s || 0) * 1000 + ser.e : 0, fresh = !id || !cur.done.includes(id), ep = cur.ep + (fresh ? 1 : 0);   // הרצה חוזרת של אותו פרק — לא עוד פרק
-  const sg = { add: 0, hit: 0, fix: 0, out: 0 }, sch = { add: 0, hit: 0, fix: 0, out: 0 };
+  const sg = { add: 0, hit: 0, fix: 0, cx: 0, out: 0 }, sch = { add: 0, hit: 0, fix: 0, cx: 0, out: 0 };
   d.s[k] = { n: cur.n || ser.n, at: now, ep, done: (fresh && id ? cur.done.concat(id) : cur.done).slice(-SM_DONE), x: cur.x,
     gl: smRowsMerge(cur.gl, a.gl, (r) => r[0].toLowerCase(), SM_GL, 2, ep, fresh, glIsName, sg, cur.x),
     ch: smRowsMerge(cur.ch, a.ch, (r) => chKey(r[0]), SM_CH, 3, ep, fresh, () => true, sch, cur.x) };
@@ -1754,6 +1788,38 @@ function smAlias(doc, from, to, now) {
   for (const a of Object.keys(d.al)) if (d.al[a] === from) d.al[a] = to;
   d.al[from] = to;
   return d;
+}
+/* 4/12/2026 (בדיקת העומק, המלצה 2): ניקוי חד־פעמי של sm/<uid>.json (tools/sm-clean.js) — כל שורה עוברת את הניקוי החדש
+   (smName / smGlHe / chKey מנורמל), ושורות שהתאחדו לאותו מפתח מתמזגות: n מצטבר, l המאוחר, נעולה גוברת, וערכים סותרים
+   (מגדר / כתיב) → "לא ודאי". st — מספרים בלבד (פרטיות): כמה שורות, כמה בחוץ, כמה מוזגו, כמה סומנו "לא ודאי", כמה שמות קוצרו */
+function smClean(doc) {
+  const st = { ser: 0, gl: 0, ch: 0, drop: 0, merge: 0, unsure: 0, renamed: 0 };
+  const out = JSON.parse(JSON.stringify(doc && typeof doc === 'object' ? doc : {}));
+  for (const x of Object.values(out.s && typeof out.s === 'object' ? out.s : {})) {
+    if (!x || typeof x !== 'object') continue;
+    st.ser++;
+    for (const [fld, ni, key, cell] of [['gl', 2, (r) => r[0].toLowerCase(), smGl], ['ch', 3, (r) => chKey(r[0]), smCh]]) {
+      const rows = [], at = new Map(), F = ni + 2;
+      for (const r of Array.isArray(x[fld]) ? x[fld] : []) {
+        st[fld]++;
+        const c = Array.isArray(r) ? cell([r])[0] : null;
+        if (!c) { st.drop++; continue; }
+        if (fld === 'ch' && c[0] !== glClean(r[0], 40)) st.renamed++;
+        if (c[F] & SM_UNSURE && !(smInt(r[F], 15) & SM_UNSURE)) st.unsure++;
+        const i = at.get(key(c));
+        if (i === undefined) { at.set(key(c), rows.push(c) - 1); continue; }
+        const y = rows[i];
+        st.merge++;
+        y[ni] = Math.min(999, y[ni] + c[ni]);
+        y[ni + 1] = Math.max(y[ni + 1], c[ni + 1]);
+        if (y[F] & SM_LOCK) continue;
+        if (c[F] & SM_LOCK) { for (let j = 1; j < ni; j++) y[j] = c[j]; y[F] = c[F]; continue; }
+        if (smNorm(y[1]) !== smNorm(c[1]) && !(y[F] & SM_UNSURE)) { y[F] |= SM_UNSURE; st.unsure++; }
+      }
+      x[fld] = rows;
+    }
+  }
+  return { doc: smParse(JSON.stringify(out)), st };
 }
 const jobSeries = (job) => seriesOf((job.fv && job.fv.name) || (job.fa && job.fa.name) || (job.fsu && job.fsu.name) || '');
 /* 28/10/2026: ניסוי "טיוטה אחת" (ניתוח 7 פרקים: ההכרעה בין שתי הטיוטות של Haiku לא עדיפה על מקרה מול התרגום האנושי,
@@ -2126,7 +2192,7 @@ function fromFields(f) {
   return o;
 }
 
-module.exports = { GR_ERRS, grOk, smView, smEdit, SM_EDIT_MAX, SM_X, UP_STALL_MS, upStallStep, normVcp, bxOk, RATE_WHY, RATE_FLAG_MAX, normRate, START_RETRY, startDue, useAdd, PH_BURN, PH_META_MAX, PH_WORDS_MAX, PH_UP_MAX, MAX_SIZE, normPbn, normPpr, PPR_S, SUBS_MAX, SUBS_FPS, MAX_ACTIVE_ADMIN, maxActive, UTL_KEYS, normUtl, crashWhere, glKey, glParse, glFormat, GL_MAX, smKey, seriesOf, normSm, smParse, smMerge, smForWorker, smAlias, smResolve, smRowsMerge, smEvict, smIsName, chKey, jobSeries, SM_BYTES, SM_READ, SM_GL, SM_CH, SM_NEW, SM_DONE, SM_LOCK, SM_UNSURE, SM_FIX, SM_WORKER, dualAb, DUAL_AB_UNTIL, rvAb, RV_AB_UNTIL, JSON_FIELDS, normCpq, cpView, cpWorker, CP_ROLES, CP_N_MAX, CP_FILE_MAX,
+module.exports = { GR_ERRS, grOk, smView, smEdit, smClean, smName, smNorm, smGlHe, SM_EDIT_MAX, SM_X, UP_STALL_MS, upStallStep, normVcp, bxOk, RATE_WHY, RATE_FLAG_MAX, normRate, START_RETRY, startDue, useAdd, PH_BURN, PH_META_MAX, PH_WORDS_MAX, PH_UP_MAX, MAX_SIZE, normPbn, normPpr, PPR_S, SUBS_MAX, SUBS_FPS, MAX_ACTIVE_ADMIN, maxActive, UTL_KEYS, normUtl, crashWhere, glKey, glParse, glFormat, GL_MAX, smKey, seriesOf, normSm, smParse, smMerge, smForWorker, smAlias, smResolve, smRowsMerge, smEvict, smIsName, chKey, jobSeries, SM_BYTES, SM_READ, SM_GL, SM_CH, SM_NEW, SM_DONE, SM_LOCK, SM_UNSURE, SM_FIX, SM_WORKER, dualAb, DUAL_AB_UNTIL, rvAb, RV_AB_UNTIL, JSON_FIELDS, normCpq, cpView, cpWorker, CP_ROLES, CP_N_MAX, CP_FILE_MAX,
   MODES, LEGACY_MODES, modeNow, legacyMode, PUBLIC_MODES, DEFAULT_MODE, modeOk, engOk, LANG_READY, langReady,
   SHADOW_N, SH_DIFF, RED_X, thStep, thView, LOOP_N, LOOP_WIN, loopRecent,
   GOLD_MAX, GOLD_MAX_ADMIN, goldMax, GOLD_REF_MAX, normGd, normGq, goldSources, isGold, isViGold, goldClone, normXe, XF_KEYS, XF_MAX, normXf, GOLD_ARMS, normArms, waveOrder, waveClone, XE_KEYS, XE_EFFORTS, smokeJob, SMOKE_S, VH_MAX, CUES_MAX, RR_OUTS, normEdl, edlPre, AI_Q_MAX, aiJob, DX_MAX, normDx, dxJob, dxName, LIB_MAX, libRole, libIds, normLibMeta, normLibDx, normLibDone, libSwap, libView, burnSuspect, lbJob, cuesSwap, rrSpec, rrJob, VV_MAX, viOut, isVv, canViVerify, vvJob, vvAdopt, VT_X, vtJob, vtOn, isVj, VJ_USD, isVp, VP_MODES, VP_USD, vpJob, viWave, vjPairs, normVjp, vjJob, vjRows, vjDecide,
