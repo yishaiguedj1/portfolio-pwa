@@ -30,27 +30,39 @@ function fileOf(url) {
   const u = new URL(url);
   let p = path.join(CACHE, u.host, decodeURIComponent(u.pathname));
   if (p.endsWith('/')) p += '_index';
+  const root = path.resolve(CACHE) + path.sep;
+  if (!path.resolve(p).startsWith(root)) throw new Error('נתיב מחוץ למטמון: ' + url);   // ‎%2e%2e‎ אחרי הפענוח
   return p;
+}
+// קריאה בלי בדיקת קיום מוקדמת (בלי מרוץ בין הבדיקה לשימוש); כתיבה לקובץ זמני והחלפה אטומית
+function readOr(f) {
+  try { return fs.readFileSync(f, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+}
+function put(f, t) {
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const tmp = f + '.' + process.pid + '.tmp';
+  fs.writeFileSync(tmp, t);
+  fs.renameSync(tmp, f);
 }
 
 async function get(url, opt = {}) {
   const f = fileOf(url);
-  if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8');
-  if (fs.existsSync(f + '.404')) { const e = new Error('http_404 ' + url); e.code = 404; throw e; }
+  const hit = readOr(f);
+  if (hit != null) return hit;
+  if (readOr(f + '.404') != null) { const e = new Error('http_404 ' + url); e.code = 404; throw e; }
   let wait = 30000;
   for (let i = 0; i < 8; i++) {
     await pace();
     let r;
     try { r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Encoding': 'gzip, deflate' } }); } catch (e) { await sleep(5000 * (i + 1)); continue; }
-    if (r.status === 404) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.404', ''); const e = new Error('http_404 ' + url); e.code = 404; throw e; }
+    if (r.status === 404) { put(f + '.404', ''); const e = new Error('http_404 ' + url); e.code = 404; throw e; }
     if (r.status === 429 || r.status === 403 || r.status >= 500) {
       if (!opt.quiet) console.error('SEC ' + r.status + ' — ממתין ' + Math.round(wait / 1000) + 's');
       await sleep(wait); wait = Math.min(wait * 2, 600000); continue;
     }
     const t = await r.text();
     if (!r.ok) throw new Error('http_' + r.status + ' ' + url);
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, t);
+    put(f, t);
     return t;
   }
   throw new Error('SEC: נכשל אחרי ניסיונות חוזרים ' + url);
@@ -61,6 +73,6 @@ const submissions = (cik) => json('https://data.sec.gov/submissions/CIK' + pad(c
 const facts = (cik) => json('https://data.sec.gov/api/xbrl/companyfacts/CIK' + pad(cik) + '.json');
 const accBase = (cik, acc) => 'https://www.sec.gov/Archives/edgar/data/' + (+cik) + '/' + acc.replace(/-/g, '') + '/';
 
-module.exports = { get, json, submissions, facts, accBase, pad, CACHE };
+module.exports = { get, json, submissions, facts, accBase, pad, CACHE, readOr, put };
 
 if (require.main === module) get(process.argv[2]).then((t) => console.log(t.slice(0, 300))).catch((e) => { console.error(String(e)); process.exit(1); });

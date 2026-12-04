@@ -70,8 +70,8 @@ async function main() {
   let k = 0;
   for (const [sym, cik] of list) {
     const f = path.join(outD, (+cik) + '.json');
-    if (fs.existsSync(f) && !argv.includes('--refresh')) { k++; continue; }
-    try { const o = await one(sym, cik, now); fs.writeFileSync(f, JSON.stringify(o)); k++; console.log(new Date().toISOString().slice(11, 19), k + '/' + list.length, sym, 'הודעות:', o.n, o.paged ? '(דפים ישנים)' : '', o.foreign ? '(זרה)' : ''); }
+    if (!argv.includes('--refresh') && sec.readOr(f) != null) { k++; continue; }
+    try { const o = await one(sym, cik, now); sec.put(f, JSON.stringify(o)); k++; console.log(new Date().toISOString().slice(11, 19), k + '/' + list.length, sym, 'הודעות:', o.n, o.paged ? '(דפים ישנים)' : '', o.foreign ? '(זרה)' : ''); }
     catch (e) { console.error(sym, 'נכשל:', String(e && e.message).slice(0, 120)); }
   }
 }
