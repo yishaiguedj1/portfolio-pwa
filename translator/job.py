@@ -3885,9 +3885,60 @@ SM_GL, SM_CH = 250, 60                       # = lib/studio.js (tests/studio-ser
 # האחרון, f: SM_LOCK נעול בכרטיס, SM_UNSURE "לא ודאי", SM_FIX "החלף כתיב" (רק מהעובד). שורה ישנה (2–3 שדות) = n 1, l 0, f 0
 SM_LOCK, SM_UNSURE, SM_FIX = 1, 2, 4         # = lib/studio.js
 _SM_GL_UNSURE = re.compile(r'\s*\(\s*לא ודאי[תםן]?\s*\)\s*$')
-_SM_CH_UNSURE = re.compile(r'\s*[—–-]\s*לא ודאי[ת]?\s*$')
 _SM_CH_JUNK = re.compile(r'ודאי|ידוע|נוספ|דובר')
-_SM_TITLES = {'מר', 'גברת', 'ד"ר', 'דוקטור', 'הרב', 'דוד', 'דודה'}
+# 4/12/2026 (בדיקת העומק, המלצה 2): = CH_TITLES / smNorm / smName / smGlHe בשרתון (tests/studio-series משווה)
+_SM_TITLES = {'מר', 'גברת', "גב'", 'ד"ר', 'דוקטור', "פרופ'", 'פרופסור', 'הרב', 'דודה', 'סגן', 'קפטן', 'בלש', 'השוטר', 'סבא',
+              'סבתא', 'אבא', 'אמא'}
+_SM_NIQQUD = re.compile('[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]')
+_SM_NDOUBT = re.compile(r'לא ודאי|כנראה|אולי|\?')
+_SM_NOTE_CUT = re.compile(r'\s*[—–]\s*|\s+-\s*|\s*-\s+')
+
+
+def sm_norm(s):
+    """= smNorm: מפתח השוואה — אותיות קטנות, בלי ניקוד, ׳→' ו־״→", מקף/מקף עברי מחבר ("בן־גוריון" = "בן-גוריון", ולא "בן")"""
+    s = _SM_NIQQUD.sub('', str(s or '').lower())
+    s = re.sub('[׳’`]', "'", s)
+    s = re.sub('[״“”]', '"', s)
+    return re.sub(r'\s+', ' ', re.sub('[־-]', '', s)).strip()
+
+
+def sm_name(nm):
+    """= smName: שם דמות → (שם, לא ודאי) או None. הערה אחרי מקף נחתכת ("— לא ודאי" → לא ודאי; "— ודאי לפי…" → השם),
+    סוגריים יוצאים ("(לא ודאי)"/"(כנראה)"/"(אולי Y)" → לא ודאי), "X או Y" / "/" / "," → בחוץ, מילים לטיניות נחתכות (בלי
+    עברית → בחוץ), תואר לבד → בחוץ"""
+    s, un = str(nm or ''), False
+    m = _SM_NOTE_CUT.search(s)
+    if m and m.start() > 0:
+        un = un or bool(_SM_NDOUBT.search(s[m.start():]))
+        s = s[:m.start()]
+    hit = []
+    s = re.sub(r'\(([^)]*)\)?', lambda x: (hit.append(bool(_SM_NDOUBT.search(x.group(1)))), ' ')[1], s)
+    un = un or any(hit)
+    if '?' in s:
+        un, s = True, s.replace('?', ' ')
+    if re.search(r'\sאו\s|[/,;]', ' ' + s + ' '):
+        return None
+    if re.search('[A-Za-z]', s):
+        s = ' '.join(w for w in re.split(r'\s+', s) if not re.search('[A-Za-z]', w)) if re.search('[א-ת]', s) else ''
+    s = re.sub(r'^[\s\-–—,.:;*]+|[\s\-–—,.:;*]+$', '', re.sub(r'\s+', ' ', s))
+    t = sm_norm(s).split(' ')
+    return (s, un) if s and not (len(t) == 1 and t[0] in _SM_TITLES) else None
+
+
+def sm_gl_he(he):
+    """= smGlHe: העברית של מונח → (עברית, לא ודאי): "(לא ודאי, אולי Y)" / "— לא ודאי" יוצאים, "X או Y" / "/" → לא ודאי"""
+    s, un = str(he or ''), False
+    if _SM_GL_UNSURE.search(s):
+        s, un = _SM_GL_UNSURE.sub('', s), True
+    m = re.search(r'\s*\(([^)]*)\)?\s*$', s)
+    if m and _SM_NDOUBT.search(m.group(1)):
+        s, un = s[:m.start()], True
+    m = _SM_NOTE_CUT.search(s)
+    if m and m.start() > 0 and _SM_NDOUBT.search(s[m.start():]):
+        s, un = s[:m.start()], True
+    if re.search(r'\sאו\s|/', ' ' + s + ' '):
+        un = True
+    return s.strip(), un
 _SM_NAME = re.compile(r"^(?:(?:Mr|Mrs|Ms|Dr|Miss|Aunt|Uncle|Rabbi)\.? )?[A-Z][a-zA-Z'’\-]+(?: [A-Z][a-zA-Z'’\-]+){0,2}$")
 _SM_CAL = {'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'january', 'february', 'march', 'april',
            'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december', 'christmas', 'thanksgiving', 'halloween',
@@ -3897,9 +3948,9 @@ _SM_DOUBT = re.compile(r'[/;?]|לא ודאי|כנראה|ככל הנראה|לא �
 
 
 def sm_ch_key(nm):
-    """= chKey: לפי המילה הראשונה (או תואר + מילה) — "דמות־ב" ו"דמות־ב משפחה" הן אותה דמות"""
-    t = str(nm or '').lower().split()
-    return (t[0] + ' ' + t[1]) if t and t[0] in _SM_TITLES and len(t) > 1 else (t[0] if t else '')
+    """= chKey: לפי המילה הראשונה (או תואר + מילה), מנורמלת — "דמות־ב" ו"דמות־ב משפחה" הן אותה דמות, וגם "ג׳ון" ו"ג'ון\""""
+    t = sm_norm(nm).split(' ')
+    return (t[0] + ' ' + t[1]) if t[0] in _SM_TITLES and len(t) > 1 else t[0]
 
 
 def sm_is_name(en):
@@ -3935,20 +3986,18 @@ def sm_valid(v, mask=SM_LOCK | SM_UNSURE):
     for r in (v.get('gl') if isinstance(v.get('gl'), list) else [])[:SM_GL * 2]:
         if not isinstance(r, list) or len(gl) >= SM_GL:
             continue
-        en, he = gl_clean(r[0] if r else '', 60), gl_clean(r[1] if len(r) > 1 else '', 80)
-        f = _sm_int(r[4] if len(r) > 4 else 0, 15) & mask
-        if _SM_GL_UNSURE.search(he):
-            he, f = _SM_GL_UNSURE.sub('', he).strip(), f | SM_UNSURE
+        en = gl_clean(r[0] if r else '', 60)
+        he, un = sm_gl_he(gl_clean(r[1] if len(r) > 1 else '', 80))
+        f = (_sm_int(r[4] if len(r) > 4 else 0, 15) & mask) | (SM_UNSURE if un else 0)
         if en and he and en.lower() not in seen:
             seen.add(en.lower())
             gl.append([en, he, max(1, _sm_int(r[2] if len(r) > 2 else 0, 999)), _sm_int(r[3] if len(r) > 3 else 0, 1000000), f])
     for r in (v.get('ch') if isinstance(v.get('ch'), list) else [])[:SM_CH * 2]:
         if not isinstance(r, list) or len(ch) >= SM_CH:
             continue
-        nm, g = gl_clean(r[0] if r else '', 40), (r[1] if len(r) > 1 and r[1] in ('m', 'f') else '')
-        f = _sm_int(r[5] if len(r) > 5 else 0, 15) & mask
-        if _SM_CH_UNSURE.search(nm):
-            nm, f = _SM_CH_UNSURE.sub('', nm).strip(), f | SM_UNSURE
+        c, g = sm_name(gl_clean(r[0] if r else '', 40)), (r[1] if len(r) > 1 and r[1] in ('m', 'f') else '')
+        nm = c[0] if c else ''
+        f = (_sm_int(r[5] if len(r) > 5 else 0, 15) & mask) | (SM_UNSURE if c and c[1] else 0)
         if nm and g and not _SM_CH_JUNK.search(nm) and sm_ch_key(nm) not in cseen:
             cseen.add(sm_ch_key(nm))
             ch.append([nm, g, gl_clean(r[2] if len(r) > 2 else '', 60), max(1, _sm_int(r[3] if len(r) > 3 else 0, 999)),
@@ -3976,7 +4025,7 @@ def sm_block(st, text=None, ref=None):
         if not rlow:
             got = {r[0].lower() for r in sel}
             sel += [r for r in gl if r[0].lower() not in got and ' ' not in r[0] and len(r) > 2 and r[2] >= 2 and sm_is_name(r[0])][:SM_COMMON]
-        words = {w for r in sel for w in r[1].split()} - _SM_TITLES
+        words = {w for r in sel for w in sm_norm(r[1]).split(' ')} - _SM_TITLES
         ch = [c for c in ch if sm_ch_key(c[0]).split()[-1:] and (sm_ch_key(c[0]).split()[-1] in words or (len(c) > 3 and c[3] >= 3))]
         gl = sel
     out = []
@@ -4003,18 +4052,28 @@ def sm_collect(ctx):
     for mk in (BIZ_MARK, SM_MARK, GL_MARK):
         own = own.split(mk)[0]
     gl = [[r[0], r[1], 1, 0, 0] for r in gl_parse(own)]
+    # 4/12/2026 (בדיקת העומק, המלצה 2): SM_FIX נשלח באמת — מונח שהמילון שלך (המשתמש קבע) כותב אחרת מהזיכרון: הזיכרון מתקן
+    # את הכתיב (עד היום השרתון כיבד SM_FIX, אבל העובד לא שלח אותו, והכתיב הישן חזר בבלוק ובהגהה של כל פרק). מול הזיכרון
+    # עצמו (ctx.st['sm']) — במילון של העבודה שורת הזיכרון הזו לא נכתבת בכלל, כי המילון שלך גובר
+    smg = ((getattr(ctx, 'st', None) or {}).get('sm') or {}).get('gl') or []
+    user = {r[0].lower(): r[1] for r in gl_parse(gtxt.split(GL_MARK, 1)[1])} if GL_MARK in gtxt else {}
+    fix = [[r[0], user[r[0].lower()], 1, 0, SM_FIX] for r in smg
+           if r[0].lower() in user and not (len(r) > 4 and r[4] & SM_LOCK) and sm_norm(user[r[0].lower()]) != sm_norm(r[1])]
+    if fix:
+        fk = {r[0].lower() for r in fix}
+        gl = fix + [r for r in gl if r[0].lower() not in fk]
     if SM_MARK in gtxt:
         have = {r[0].lower() for r in gl}
         gl += [[r[0], r[1], 1, 0, 0] for r in gl_parse(gtxt.split(SM_MARK, 1)[1].split(GL_MARK)[0]) if r[0].lower() not in have]
     ch = []
     if brief:
-        from vt.translate import speakers_from_brief, gender_of
+        from vt.translate import speakers_from_brief, gender_sure
         for v in speakers_from_brief(brief).values():
-            g = gender_of(v)
+            # 4/12/2026 (המלצה 2): רק מגדר ודאי (gender_sure — לא "כנראה"/"?"/ניחוש מהקול, ולא כשהשם לא ודאי)
+            g = gender_sure(v)
             nm = str(v.get('name') or '')
             if g and nm and v.get('name_sure') is not False and not _SM_DOUBT.search(nm) \
-                    and 'לא ודאי' not in str(v.get('gender') or '') \
-                    and not any(c[0] == nm for c in ch):
+                    and not any(sm_ch_key(c[0]) == sm_ch_key(nm) for c in ch):
                 ch.append([nm, g, v.get('role') or ''])
     v = sm_valid({'gl': gl[:SM_GL], 'ch': ch[:SM_CH]}, mask=SM_UNSURE | SM_FIX)
     return {'gl': v['gl'], 'ch': v['ch']} if v else None
@@ -4031,6 +4090,7 @@ def sm_send(ctx):
                 gs = s.get('gl') if isinstance(s, dict) and isinstance(s.get('gl'), dict) else None
                 print(f"✓ זיכרון הסדרה: {len(sm['gl'])} שמות ומונחים, {len(sm['ch'])} דמויות"
                       + (f" · נוספו {gs.get('add', 0)}, נספרו {gs.get('hit', 0)}, הוחלפו {gs.get('fix', 0)}, יצאו {gs.get('out', 0)}"
+                         f", סתירות {gs.get('cx', 0) + ((s.get('ch') or {}).get('cx', 0) if isinstance(s.get('ch'), dict) else 0)}"
                          f" · בזיכרון {s.get('ng', 0)}/{SM_GL}, {s.get('nc', 0)}/{SM_CH}" + ('' if s.get('fresh', 1) else ' · פרק שכבר נספר')
                          if gs else ''))
     except Stop:
