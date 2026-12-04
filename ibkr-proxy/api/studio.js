@@ -1350,7 +1350,7 @@ async function watch(req, res, deps) {
   const lc = await learnBatch(deps, now).catch(() => -1);   // 15/10/2026 (מ׳2): קורפוס הטקסט — האצווה היומית ומחיקה אחרי 24 חודשים
   const lw = await learnWeekly(deps, now).catch(() => -1);   // 20/10/2026 (מ׳7): הסיכום השבועי של המעבדה — התראה למנהל
   const jg = await jobGc(deps, now).catch(() => -1);   // 21/10/2026: עבודות ב־R2 שהסתיימו לפני יותר מחודש
-  const dg = await drGc(deps, now).catch(() => -1);   // 4/12/2026: טיוטות התור — מחיקה אחרי יומיים, העתקה ל־st/, ניקוי sq/
+  const dg = await drGc(deps, now).catch(() => -1);   // 4/12/2026: טיוטות התור — מחיקה אחרי יום, העתקה ל־st/, ניקוי sq/
   const us = await usageSnap(deps, now).catch(() => -1);   // 23/10/2026: נקודה לשעה לאחוזי השימוש של הספקים (היסטוריה של חודש)
   const fa = await fundWatch(deps, now).catch(() => -1);   // 25/10/2026: בקרת הדיוק של מנתח החברות — התראה כשמשהו נשבר
   const sv = await svcWatch(deps, now).catch(() => -1);   // 26/10/2026: כל השירותים — התראה למנהל מ־70% מהמכסה
@@ -1391,7 +1391,7 @@ async function jobGc(deps, now) {
 }
 /* 4/12/2026 (בקשת המשתמש — תור העבודות בשרת): הבדיקה המתוזמנת של הטיוטות. שאילתה אחת: dre <= עכשיו (טווח על שדה אחד —
    אינדקס אוטומטי), עד DRGC_MAX — רק מה שהגיע זמנו, בלי לסרוק טיוטות (מכסת Firestore). לכל אחת (DR.drPhase):
-   expire — טיוטה שלא התחילה יומיים: נמחקת עם הקבצים; move — עבודה שהתחילה: העתקה מ־sq/ ל־st/ עד שנגמר הזמן (DRGC_BUDGET);
+   expire — טיוטה שלא התחילה תוך יום: נמחקת עם הקבצים; move — עבודה שהתחילה: העתקה מ־sq/ ל־st/ עד שנגמר הזמן (DRGC_BUDGET);
    sweep — 7 שעות אחרי ההעתקה: מוחקים את העותק ב־sq/ (חוץ ממפתח משותף שעוד בשימוש). כלל המחיקה ב־R2 על sq/ — רשת ביטחון */
 const DRGC_MAX = 20, DRGC_BUDGET = 12e3, QG_BUDGET = 15e3, MV_TRIES = 30, MV_WAIT = 15 * 60e3;
 async function drDue(deps, now) {
@@ -1453,7 +1453,7 @@ async function drGc(deps, now) {
   }
   return n;
 }
-/* טיוטה שנמחקת (יומיים / "להסיר"): המסמך, הקבצים ב־sq/ (חוץ ממשותף בשימוש) והרשומות. לא למאגר הלמידה — לא רצה */
+/* טיוטה שנמחקת (יום / "להסיר"): המסמך, הקבצים ב־sq/ (חוץ ממשותף בשימוש) והרשומות. לא למאגר הלמידה — לא רצה */
 async function drDrop(deps, j) {
   await delDoc(deps, 'studioJobs', j.id);
   await r2Purge(deps, j.uid, j);
@@ -4393,7 +4393,7 @@ async function handler(req, res, deps = {}) {
       const job = { id: S.newJobId(), uid, kind: 'tr', state: 'new', created: now, updated: now, spec };
       if (spec.qu && spec.eng === 'api') job.qu = spec.qu;   // 19/11/2026: תור עבודות — שדה עליון, לשאילתה בלקיחה (spec נשמר כ־JSON)
       if (apiJob(job) && R2.config().ok) job.folder = SR.folderFor(job.id);   // ת4: עבודה במצב שרת — הקבצים ב־R2 (Routine נשאר ב־Drive)
-      if (dr) Object.assign(job, { dr: 1, dre: now + DR.DR_TTL }, fu ? { fu } : {});   // נשמרת יומיים מההוספה, ואז נמחקת עם הקבצים (drGc)
+      if (dr) Object.assign(job, { dr: 1, dre: now + DR.DR_TTL }, fu ? { fu } : {});   // נשמרת יום מההוספה, ואז נמחקת עם הקבצים (drGc)
       await patchJob(deps, job.id, job);
       // 25/10/2026: עבודה מקישור מתחילה כבר כאן — בלי לחכות שהטלפון יישאר פתוח עד op:'start' (באייפון Safari מקפיא את הדף
       // כשעוברים לאפליקציה אחרת, ופרק של משתמש חיכה כך שעתיים). סירוב — העבודה נשארת "חדשה", עם הקוד (sw)
