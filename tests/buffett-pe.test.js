@@ -78,6 +78,10 @@ ok(r.ae == null, 'רווח מותאם רק מטקסט רץ — בטבלה העמ
 r = C('adjusted funds from operations ( affo ) increased 3.7% to $1.12 per share. normalized ffo per share $ 1.10 $ 1.09 affo per share $ 1.12 $ 1.08. raising our 2026 affo per share guidance to $4.45-$4.46');
 ok(r.af === 1.12 && r.ae == null, 'AFFO למניה (Realty Income) — לא התחזית');
 /* בדיקת העומק r8 (30/11/2026) — B-055 עד B-057, ‏B-059: הנוסחים מההודעות עצמן */
+r = C('adjusted diluted earnings per share ("adjusted eps") of $1.60 in the current quarter compared to adjusted eps of $0.45 in the prior year quarter. diluted earnings per share of $0.76 in the current year; and adjusted eps of $3.31 in the current year compared to $2.59 in prior year.');
+ok(r.ae == null, 'B-070: "adjusted eps of $x in the current year" (MGM, רבעון 4) — של השנה, לא של הרבעון');
+r = C('adjusted eps of $1.21 for the full year 2025. adjusted eps of $0.40 in the current year quarter. adjusted eps was $0.40 for the quarter.');
+ok(r.ae === 0.4, 'B-070: "for the full year" לא נספר; "in the current year quarter" — כן');
 r = C('gaap and non-gaap diluted earnings per share of $0.80 and $0.87, respectively, compared to gaap and non-gaap diluted earnings per share of $0.64 and $0.66 in the first quarter of 2025.');
 ok(r.ae === 0.87, 'B-055: "gaap and non-gaap … $x and $y, respectively" — המספר השני (ANET), לא של אשתקד');
 r = C('q4 gaap and adjusted diluted eps grew to $1.72 and $3.96, respectively fy25 revenue of $21.8 billion');

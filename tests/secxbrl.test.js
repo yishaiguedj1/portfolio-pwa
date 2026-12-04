@@ -105,5 +105,13 @@ ok(XB.missingFilings(many, facts, NOW).length === XB.MAX_FILINGS, 'לכל היו
   ok(typeof F.secFacts === 'function', 'secFacts מיוצא — לכלי הבקרה');
   ok(/F\.secFacts\(/.test(fs.readFileSync(path.join(root, 'tools/fund-audit.js'), 'utf8')) && /F\.secFacts\(/.test(fs.readFileSync(path.join(root, 'tools/fund-xcheck.js'), 'utf8')),
     'הבקרה הלילית ושכבה 8 משווים מול companyfacts + ההשלמה (לא companyfacts לבד)');
+  // B-069 (בדיקת העומק r10, 4/12/2026): השלמת הגשה של אותה ישות = איחוד בלי חיתוך. ב־2.215.0 ההשלמה עברה דרך mergeFacts
+  // עם החיתוך של ישות קודמת (B-062) — 10-K ישן שחסר מחק את כל מה שהוגש אחריו (SPGI נעצר ב־2024-12-31)
+  const later = { facts: { 'us-gaap': { Revenues: { units: { USD: [{ end: '2026-06-30', start: '2026-04-01', val: 5, accn: 'L', filed: '2026-07-30' }] } } } } };
+  const old = { facts: { 'us-gaap': { Revenues: { units: { USD: [{ end: '2024-12-31', start: '2024-01-01', val: 9, accn: 'O', filed: '2025-02-11' }] } } } } };
+  ok(F.addFacts(later, old).facts['us-gaap'].Revenues.units.USD.length === 2, 'B-069 — addFacts: הגשה ישנה שהושלמה לא מוחקת את מה שהוגש אחריה');
+  ok(F.mergeFacts(later, old).facts['us-gaap'].Revenues.units.USD.length === 1, 'B-062 — mergeFacts (ישות קודמת) עדיין חותך');
+  const fsrc = fs.readFileSync(path.join(root, 'ibkr-proxy/lib/fundamentals.js'), 'utf8');
+  ok((fsrc.match(/patchFacts\([^)]*\{ merge: addFacts,/g) || []).length === 2 && !/patchFacts\([^)]*\{ merge: mergeFacts/.test(fsrc), 'B-069 — שתי הקריאות להשלמה בשרתון דרך addFacts');
   console.log(`\n${n} בדיקות עברו`);
 })().catch((e) => { console.error('FAIL - ' + e.stack); process.exit(1); });

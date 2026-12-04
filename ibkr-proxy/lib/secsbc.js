@@ -9,7 +9,7 @@
 'use strict';
 const SECPR = require('./secpr');
 
-const SV = 8;          // גרסת המסווג — שינוי בכללים = מספר חדש, וההודעות נקראות מחדש (2: המשפט כולו בעדות במילים, 19/11/2026;
+const SV = 9;          // גרסת המסווג — שינוי בכללים = מספר חדש, וההודעות נקראות מחדש (2: המשפט כולו בעדות במילים, 19/11/2026;
                        // 3: שיעור המס ה־non-GAAP שהחברה מצהירה ‏(tr), הסכום בשורת התגמול בגישור ‏(sa) וסוף הרבעון ‏(qe), גל 1 של שיטת באפט;
                        //    וגם B-025 ו־B-026 ‏(SKIP_PRE), ‏B-027 (מדדי מנהלות השקעות ב־TGT) ו־tb — המס המותאם כולל את הטבת המס;
                        // 4: ‏B-034 עד B-036 — הטבת מס עודפת, "certain"/"portion of"/רכישה ‏(SKIP_PRE, ‏SKIP_REL), סכום חלקי ‏(pp), ‏"net loss" ב־TGT;
@@ -19,7 +19,8 @@ const SV = 8;          // גרסת המסווג — שינוי בכללים = מ
                        // 7: בדיקת העומק r8 — ‏B-055 (ae: "gaap and non-gaap … $x and $y, respectively", "over adjusted eps of" אשתקד,
                        //    "excluding these items" — HSIC), ‏B-056 (af: שנתי/מתחילת השנה, basic), ‏B-057 ("non-cash compensation" בגישור),
                        //    ‏B-059 (na — האם יש בהודעה רווח מותאם בכלל);
-                       // 8: בדיקת העומק r9 — ‏B-066: משפט עתידי ("will exclude", ‏HPQ) לא נספר כעדות לרבעון הנוכחי — fut בלבד)
+                       // 8: בדיקת העומק r9 — ‏B-066: משפט עתידי ("will exclude", ‏HPQ) לא נספר כעדות לרבעון הנוכחי — fut בלבד;
+                       // 9: בדיקת העומק r10 — ‏B-070: ‏ae של השנה ("… of $3.31 in the current year", ‏MGM) לא נספר כרבעון)
 const MAX = 12;        // הודעות אחרונות — 12 רבעונים: "חוזר" = 3 מתוך 8, והממוצע על 12 (גל 2, ‏§13.6 במחקר; עד גל 1 — 6)
 const DAYS = 1100;
 
@@ -281,6 +282,10 @@ const PAIR_B = /\bgaap\b[a-z -]{0,45}\band\s+$/, PAIR_A = /^\s*and \$\s?(\(?)\s?
 const EXCL_B = /excluding (?:these|those|the|such|this) (?:items?|gains?|amounts?)[a-z ,]{0,20}$/;
 // ‏AFFO: שנתי, מתחילת השנה או basic — לא הרבעון (INVH ‏"fy 2025 … affo per share increased 1.8% to $1.63", ‏EQIX ‏"basic affo per share")
 const AF_SKIP = /\bfy\b|full[- ]year|year ended|twelve months|for the year|\bytd\b|year[- ]to[- ]date|\bbasic\s+$/;
+/* B-070 (בדיקת העומק r10, 4/12/2026): הערך של השנה, כשהמילים אחריו ("adjusted eps of $3.31 in the current year" — MGM, הודעת רבעון 4
+   2025; הרבעון עצמו, ‏$1.60, כתוב "adjusted diluted earnings per share (“adjusted eps”) of" ולא נתפס) — לא הרבעון. בלי זה 3.31 החליף את
+   הרחוב של הרבעון (1.60) */
+const YR_A = /^\s*(?:\(\d\)\s*)?(?:in|for) (?:the )?(?:current |full |fiscal |prior |trailing )?(?:year|twelve months|fiscal 20\d\d|20\d\d)\b(?! quarter| period)/;
 function modeOf(t, res, af) {
   const cnt = new Map();
   let pri = null;
@@ -292,6 +297,7 @@ function modeOf(t, res, af) {
       const bk = t.slice(Math.max(0, m.index - 70), m.index), dot = bk.lastIndexOf('. '), sen = bk.slice(dot + 1);
       if (NOGUIDE.test(sen + m[0])) continue;
       if (af ? AF_SKIP.test(sen) || /\bbasic\b/.test(m[0]) : PRIOR_B.test(bk)) continue;
+      if (YR_A.test(t.slice(m.index + m[0].length, m.index + m[0].length + 40))) continue;
       let v = (m[1] ? -1 : 1) * +m[2];
       if (!af) {
         const pa = PAIR_A.exec(t.slice(m.index + m[0].length, m.index + m[0].length + 30));
