@@ -93,7 +93,7 @@ function model(sb, d, mac, fx, pxk) {
       polBy: pr ? { how: pr.how, filed: pr.r[0], ex: pr.r[1], fut: pr.r[2], n: pr.r[3], k: pr.r[8] || 0, pp: pr.r[11] ? 1 : 0 } : null });
   }
   // חברה בלי הודעות: הניכוי הוא סכום (הפער פחות ההפחתה, עד התגמול) — מחולק לרבעונים לפי התגמול, רק לתצוגה ביומן
-  if (R.unk && !b.yGaap) { const cap = rows.reduce((t, r) => t + r.sbAt, 0); for (const r of rows) r.ded = cap > 0 ? b.ded * r.sbAt / cap : 0; }
+  if (R.unk && b.ded > 0) { const cap = rows.reduce((t, r) => t + r.sbAt, 0); for (const r of rows) r.ded = cap > 0 ? b.ded * r.sbAt / cap : 0; }
   out.rows = rows;
   const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
   const close = (x, y) => Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x), Math.abs(y));
@@ -115,7 +115,7 @@ function addBufRec(sb) {
     ['    st += r.s; g += r.g;', '    r.adj = adj; r.ded = d; st += r.s; g += r.g;'],
     ['  const out = { st, g, gap: st - g,', '  const __rows = rows, __unk = unk; const out = { st, g, gap: st - g,'],
     // הסיבה ל־null מהקוד עצמו (לא שיקוף): ריט בלי AFFO לרבעון, סדרה מעורבת של Yahoo, יחידות
-    ['    if (reit && !(own && rel[17] != null)) return null;', "    if (reit && !(own && rel[17] != null)) { globalThis.__why = 'reit-affo:' + e; return null; }"],
+    ["    if (reit && !(own && rel[17] != null)) { co._bwhy = 'reit-affo'; return null; }", "    if (reit && !(own && rel[17] != null)) { co._bwhy = 'reit-affo'; globalThis.__why = 'reit-affo:' + e; return null; }"],
     ['rows.some((r) => r.pol === 1 && !eqG(r))) return null;', "rows.some((r) => r.pol === 1 && !eqG(r))) { globalThis.__why = 'mixed-street'; return null; }"],
     ['(Math.abs(st / g) > 8 || Math.abs(st / g) < 0.125)) return null;', "(Math.abs(st / g) > 8 || Math.abs(st / g) < 0.125)) { globalThis.__why = 'units'; return null; }"],
   ];
