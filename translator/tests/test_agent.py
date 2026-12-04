@@ -97,9 +97,9 @@ class AgentTests(unittest.TestCase):
         hb = self.fake.hb[0]
         self.assertEqual(hb['busy'], '')
         self.assertTrue(0 <= hb['disk'] <= 100 and hb['free'] >= 0 and 'mem' in hb, 'דופק: דיסק, זיכרון — מספרים בלבד')
-        self.assertEqual(set(hb) - {'v', 'busy', 'disk', 'free', 'load', 'mem', 'up', 'iso', 'iw', 'al', 'ev', 'cpu', 'nj', 'js', 'mx', 'vi', 'vx', 'lb', 'mm'}, set(), 'בלי שום שדה מעבר למספרים, לגרסה ולקודים הקבועים')
+        self.assertEqual(set(hb) - {'v', 'busy', 'disk', 'free', 'load', 'mem', 'up', 'iso', 'iw', 'al', 'ev', 'cpu', 'nj', 'js', 'mx', 'vi', 'vx', 'lb', 'mm', 'mp'}, set(), 'בלי שום שדה מעבר למספרים, לגרסה ולקודים הקבועים')
         mm = hb.get('mm') or {}                     # 18/11/2026: מודל הזיכרון — מסלולים מקטלוג, מספרים וקודי שלב בלבד
-        self.assertTrue(set(mm) <= {'tr', 'ka', 'vi', 'vh', 'rr', 'pk'} and all(isinstance(v, int) for k, x in mm.items() if k != 'pk' for v in x)
+        self.assertTrue(set(mm) <= {'tr', 'ka', 'vi', 'vh', 'rr', 'tt', 'pk'} and all(isinstance(v, int) for k, x in mm.items() if k != 'pk' for v in x)
                         and all(isinstance(x[1], int) and isinstance(x[2], int) and len(x) == 4 for x in mm.get('pk', [])), 'mm: מספרים וקודים בלבד')
         self.assertEqual(hb.get('vi'), 1, '9/11/2026: יכולת קבועה — העובד מריץ ניתוח סרטונים (שומר הלקיחה בשרתון)')
         self.assertEqual([k for _, k in hb['ev']], ['up'], 'ת7: יומן השרת — "הסוכן עלה" נשלח כבר בפנייה הראשונה')
@@ -629,6 +629,90 @@ class MemUnit(unittest.TestCase):
             self.assertEqual(json.loads(pf.read_text()).get('lt'), 1600, 'עדכון שלב לא מוחק את הזנב')
             job.mem_tail('x')
             self.assertEqual(job._MEM_TAIL['mb'], 1600, 'ערך משובש — בלי שינוי')
+
+    def test_tail_model_and_learning(self):
+        """4/12/2026 (גל 1 של מנהל העבודות): המודל של הזנב — רק לתרגום (מסלול tr), "קבוע,לדקה" עם המרווח; נלמד מ־mem_note('tt')
+        בלי לגעת במודל של העבודה כולה; SNB_TAIL=off מכבה (השריון המלא, כמו עד היום)."""
+        A = self.A
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            A.MEM_DB = Path(d) / 'm.json'
+            self.assertEqual(A.tail_model('tr'), '%d,%s' % (round(3400 * 1.1), round(6 * 1.1, 1)))
+            for mk in ('ka', 'vi', 'vh', 'rr', 'ai', 'lb'):
+                self.assertEqual(A.tail_model(mk), '', mk)
+            with mock.patch.dict(os.environ, {'SNB_TAIL': 'off'}):
+                self.assertEqual(A.tail_model('tr'), '')
+            A.mem_note('tt', 3600, 5000, 'bn')
+            self.assertEqual(A.mem_model('tt')[0], round(5000 - 6 * 60), 'שיא גבוה מה־prior — המודל עולה')
+            self.assertEqual(A.mem_model('tr'), (4600, 22), 'הזנב לא נוגע במודל של העבודה כולה')
+            v = A.mem_view()
+            self.assertEqual(v['tt'][1], 1)
+            self.assertEqual(v['pk'][-1], ['tt', 60, 5000, 'bn'])
+
+    def test_mem_db_keeps_more(self):
+        A = self.A
+        with tempfile.TemporaryDirectory() as d:
+            A.MEM_DB = Path(d) / 'm.json'
+            for i in range(100):
+                A.mem_note('tr', 600, 5000 + i)
+            self.assertEqual(len(A._mem_raw()), A.MEM_DB_N)
+            self.assertEqual(A._mem_raw()[-1][2], 5099)
+
+    def test_tail_peak_and_env(self):
+        """השיא בזנב (tpk) נמדד רק אחרי lt — היישור שלפניו לא נכנס; המודל של הזנב עובר לעבודה ב־SNB_TT, רק לתרגום."""
+        A = self.A
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            A.MEM_DB = Path(d) / 'm.json'
+            sl = A.Slot(1, {'id': 'j' + 'a' * 20, 'kind': 'tr', 'dur': 3600})
+            sl.state = Path(d)
+            sl.p = mock.Mock(pid=1)
+            sl.p.poll.return_value = None
+            for rss, prog in ((9000, {'st': 'al'}), (800, {'st': 'tl', 'lt': 4136}), (3100, {'st': 'bn', 'lt': 4136}),
+                              (900, {'st': 'sv', 'lt': 4136})):
+                (Path(d) / 'prog.json').write_text(json.dumps(prog))
+                with mock.patch.object(A, 'tree_rss_mb', return_value=rss):
+                    sl.sample({})
+            self.assertEqual((sl.peak, sl.tpk, sl.tst), (9000, 3100, 'bn'), 'השיא של היישור לא נכנס לזנב')
+            for jb, want in (({'id': 'j' + 'b' * 20, 'kind': 'tr', 'dur': 60}, True),
+                             ({'id': 'j' + 'c' * 20, 'kind': 'tr', 'mk': 'ka', 'dur': 60}, False),
+                             ({'id': 'j' + 'd' * 20, 'kind': 'rr', 'dur': 60}, False)):
+                s2 = A.Slot(2, jb)
+                s2.state, s2.work = Path(d) / 's', Path(d) / 'w'
+                with mock.patch.object(A.subprocess, 'Popen') as po, mock.patch.dict(os.environ, {'SNB_TT': ''}):
+                    os.environ.pop('SNB_TT')
+                    s2.start('https://x', 't')
+                self.assertEqual('SNB_TT' in po.call_args.kwargs['env'], want, jb.get('mk') or jb['kind'])
+
+    def test_job_tr_tail(self):
+        """4/12/2026 (גל 1): job.tr_tail — הזנב לפי המודל מהסוכן (SNB_TT) והאורך; בלי מודל ומעל 1080p30 — בלי זנב."""
+        sys.path.insert(0, str(HERE))
+        import job
+        from types import SimpleNamespace
+        from unittest import mock
+        self.addCleanup(job._MEM_TAIL.__setitem__, 'mb', 0)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(job, 'STATE', Path(d) / 'job.json'):
+            pd = Path(d) / 'p'
+            pd.mkdir()
+            ctx = SimpleNamespace(pdir=pd, st={'spec': {'dur': 1800}})
+            md = {'duration': 3600, 'video': {'width': 1920, 'height': 1080, 'fps_float': 30}}
+            (pd / 'media.json').write_text(json.dumps(md))
+            with mock.patch.dict(os.environ, {'SNB_TT': ''}):
+                self.assertEqual(job.tr_tail(ctx), 0, 'בלי מודל מהסוכן — בלי זנב')
+            self.assertFalse((Path(d) / 'prog.json').exists())
+            with mock.patch.dict(os.environ, {'SNB_TT': '3740,6.6'}):
+                self.assertEqual(job.tr_tail_mb(ctx), round(3740 + 6.6 * 60))
+                md['video'].update(width=3840, height=2160)
+                (pd / 'media.json').write_text(json.dumps(md))
+                self.assertEqual(job.tr_tail_mb(ctx), 0, 'מעל 1080p30 — עוד לא נמדד: השריון המלא')
+                (pd / 'media.json').write_text(json.dumps({'duration': 'x'}))
+                want = round(3740 + 6.6 * 30)
+                self.assertEqual(job.tr_tail_mb(ctx), want, 'בלי וידאו ואורך — האורך מה־spec')
+                self.assertEqual(job.tr_tail(ctx), want)
+                self.assertEqual(json.loads((Path(d) / 'prog.json').read_text()).get('lt'), want)
+            for bad in ('x', '3740', '3740,6.6,1', '-1,2', '99,1'):
+                with mock.patch.dict(os.environ, {'SNB_TT': bad}):
+                    self.assertEqual(job.tr_tail_mb(ctx), 0, bad)
 
     def test_poll_passes_mk(self):
         A = self.A

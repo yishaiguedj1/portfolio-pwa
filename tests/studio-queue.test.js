@@ -199,4 +199,29 @@ ok(/function quCtrls[\s\S]{0,300}h\('div', 'st-qa st-qa-q'\)/.test(st) && !/stud
 ok(/sid: job\.spec\.bt === 1 \? null : ''/.test(api) && /sid: null \}, 30\)/.test(api) && /\.filter\(\(j\) => j\.bw && !j\.qh\)/.test(api) && /\{ bw: 0, sid: job\.qh \? null : '' \}/.test(api)
   && S.quPatch({ qh: 1, state: 'queued', bw: 5 }, 'run', 10).sid === null && S.quPatch({ qh: 1, state: 'queued' }, 'run', 10).sid === '',
   'חונה בחצי מחיר — sid: null (מחוץ לתקרת שאילתת הלקיחה), נקראת בנפרד רק כשצריך; "עכשיו"/המשך מחזירים אותה');
+// 7. 4/12/2026 (גל 1 של מנהל העבודות, docs/studio-scheduler-research.md): backfill — עבודה קצרה שנכנסת נלקחת מאחורי עבודה
+// שחסומה (זיכרון / קבלה חזויה), כל עוד זו חסומה פחות מ־BF_AGE_MS; אחר כך — לפי הסדר, כמו עד היום
+{
+  const now = 1e12;
+  const loop2 = api.slice(api.indexOf('let hol = null;'), api.indexOf("const mk = S.memClass(job);"));
+  ok(/if \(!hol\) \{\s*hol = job;\s*const qw = S\.qwOf\(job, fit\);/.test(loop2) && /Object\.assign\(\{ qw \}, job\.qt \? \{\} : \{ qt: now \}\)/.test(loop2)
+    && /if \(!S\.bfOpen\(hol, now\)\) break;[^\n]*\n\s*continue;/.test(loop2) && /if \(hol && !S\.bfShort\(job\)\) continue;/.test(loop2)
+    && loop2.indexOf('S.bfShort(job)') > loop2.indexOf('S.bfOpen(hol, now)') && loop2.indexOf('S.bfShort(job)') < loop2.indexOf('await capWarm'),
+    'הלולאה: למה מחכה — רק לראשונה (עם qt), backfill רק כל עוד היא חסומה פחות מ־BF_AGE_MS, ורק לקצרות — לפני הלקיחה');
+  ok(/qw: null, qt: null,/.test(api), 'בלקיחה — הסיבה ומתי נחסמה נמחקות');
+  ok(S.BF_SHORT_S === 1200 && S.BF_AGE_MS === 45 * 60e3, 'קצרה = עד 20 דק׳ סרטון; backfill עד 45 דק׳ של המתנה');
+  ok(S.bfShort({ kind: 'tr', spec: { dur: 600 } }) && S.bfShort({ kind: 'tr', spec: { dur: 1200 } }) && !S.bfShort({ kind: 'tr', spec: { dur: 1201 } })
+    && !S.bfShort({ kind: 'tr', spec: {} }) && S.bfShort({ kind: 'ai' }) && S.bfShort({ kind: 'dx' }) && !S.bfShort({ kind: 'lb', spec: { dur: 60 } })
+    && !S.bfShort({ kind: 'tr', sm: 1, spec: { dur: 60 } }) && !S.bfShort(null), 'bfShort: עד 20 דק׳, גיליון AI והעתקה; לא עבודת הבדיקה ולא עבודת־העזר');
+  ok(S.bfAge({ qt: now - 10 * 60e3, fired: now - 120 * 60e3 }, now) === 10 * 60e3 && S.bfOpen({ qt: now - 10 * 60e3, fired: now - 120 * 60e3 }, now)
+    && !S.bfOpen({ fired: now - 46 * 60e3 }, now) && S.bfOpen({ fired: now - 44 * 60e3 }, now) && !S.bfOpen({ qt: now - 45 * 60e3 }, now)
+    && !S.bfOpen(null, now) && S.bfAge({}, now) === 0, 'bfOpen: לפי qt (מתי נחסמה לראשונה), אחרת fired; מ־45 דק׳ — לפי הסדר');
+  ok(JSON.stringify(S.normMp({ p: 0, s: 1, a: 1, ca: 2048.4, x: 'y' })) === '{"p":0,"s":1,"a":1,"ca":2048}' && S.normMp({ p: 'x', ca: -1 }) === null
+    && S.normMp(null) === null && S.normMp([]) === null && S.normHb({ mp: { a: 1 } }).mp.a === 1 && S.normHb({}).mp === null, 'normMp: דגלים ומספר בלבד');
+  ok(JSON.stringify(S.normMm({ tt: [4400, 2], pk: [['tt', 60, 3100, 'bn']] })) === '{"tt":[4400,2],"pk":[["tt",60,3100,"bn"]]}', 'normMm: גם הזנב של תרגום (tt)');
+  const adm = fs.readFileSync(path.join(root, 'admin-app.js'), 'utf8');
+  const mk = (src) => (src.match(/const MM_K = (\[[^\]]*\])/) || [])[1];
+  ok(mk(adm) && mk(adm) === mk(fs.readFileSync(path.join(root, 'ibkr-proxy/lib/studio.js'), 'utf8')) && /tt: \(\) => t\('admMmTt'\)/.test(adm)
+    && /if \(hb\.mp\) rows\.push/.test(adm), 'מסך השרת: אותם מסלולים כמו בשרתון, תווית לזנב ושורת סביבת הזיכרון');
+}
 console.log('# ' + n + ' בדיקות');

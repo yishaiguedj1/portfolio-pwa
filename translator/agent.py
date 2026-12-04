@@ -121,6 +121,10 @@ def host_info(busy: str = '') -> dict:
     al_dir = os.environ.get('SNB_ALIGN_ONNX') or '/opt/aligner'
     hb['al'] = 't' if os.environ.get('SNB_ALIGN', '').lower() == 'torch' or not os.path.isfile(os.path.join(al_dir, 'manifest.json')) else 'o'
     try:
+        hb['mp'] = mem_probe()            # 4/12/2026 (גל 1): מה הסביבה נותנת למנהל הזיכרון — מסך השרת
+    except Exception:     # noqa: BLE001 — תצוגה בלבד
+        pass
+    try:
         du = shutil.disk_usage(str(J.VT_WORK if J.VT_WORK.exists() else '/'))
         hb['disk'] = round(100 * du.used / du.total, 1)
         hb['free'] = round(du.free / 1e9, 1)
@@ -323,6 +327,46 @@ def mem_stat() -> dict:
             out[dst] = int(kv[src]) // 1048576
         except (KeyError, ValueError):
             pass
+    return out
+
+
+_MP: dict = {}
+_RLIMIT_AS_PROBE = (
+    'import resource, sys\n'
+    'vs = next(int(l.split()[1]) for l in open("/proc/self/status") if l.startswith("VmSize:")) * 1024\n'
+    'resource.setrlimit(resource.RLIMIT_AS, (vs + (128 << 20), resource.getrlimit(resource.RLIMIT_AS)[1]))\n'
+    'try:\n'
+    '    b = bytearray(512 << 20)\n'
+    '    print(0)\n'
+    'except MemoryError:\n'
+    '    print(1)\n')
+
+
+def mem_probe() -> dict:
+    """4/12/2026 (גל 1 של מנהל העבודות — הבדיקה בשרת, docs/research/job-scheduling/04): מה הסביבה באמת נותנת למנהל הזיכרון,
+    למסך השרת. p = יש PSI (הבלם של mem_fit עובד; תחת gVisor — כנראה לא), s = יש memory.stat (anon/file של הקונטיינר),
+    a = RLIMIT_AS נאכף (תקרה לתהליך — שכבה 3 בגל 3; נבדק בתהליך בן קטן: תקרה של 128MB מעל מה שהוא תופס, ובקשה של 512MB),
+    ca = מטמון הקבצים (Cached, ‏MB — האם קבצים שנכתבים יושבים בזיכרון). p/s/a — פעם אחת לתהליך; ca — בכל דופק."""
+    if not _MP:
+        psi = 0
+        for f in ('/sys/fs/cgroup/memory.pressure', '/proc/pressure/memory'):
+            try:
+                if re.search(r'some avg10=[0-9.]+', Path(f).read_text()):
+                    psi = 1
+                    break
+            except OSError:
+                continue
+        _MP['p'] = psi
+        _MP['s'] = 1 if 'ma' in mem_stat() else 0
+        try:
+            r = subprocess.run([sys.executable, '-c', _RLIMIT_AS_PROBE], capture_output=True, text=True, timeout=20)
+            _MP['a'] = 1 if r.stdout.strip() == '1' else 0
+        except (OSError, subprocess.SubprocessError):
+            _MP['a'] = 0
+    out = dict(_MP)
+    ca = _meminfo().get('Cached')
+    if isinstance(ca, int) and ca >= 0:
+        out['ca'] = ca // 1024
     return out
 
 
@@ -859,7 +903,10 @@ MEM_DB = Path(os.environ.get('SNB_MEM_DB', '/cache/snb-mem.json'))
 # ‏CTC לפני השחרור 5.3GB לשעה ועשרים (20/10) — לכן קבוע גבוה ושיפוע מתון. הפקה מחדש = צריבה; גיליון AI = קריאות בלבד.
 # vi (9/11/2026, ניתוח סרטונים — גל 0): כמו tr, כי היישור הוא השיא (התוכנית 3.3); = MEM_VI ב־analyze.py. ה־0.4 מכייל מהמדידה
 MEM_PRIOR = {'tr': (4600, 22), 'rr': (2200, 6), 'ai': (700, 0), 'dx': (400, 0), 'vi': (4600, 22), 'lb': (700, 0),   # dx — רק העתקה · lb — הורדה וקידוד 240p (= fit.ai בשרתון)
-             'ka': (4600, 22), 'vh': (4600, 22)}
+             'ka': (4600, 22), 'vh': (4600, 22), 'tt': (3400, 6)}
+# tt (4/12/2026, גל 1 של מנהל העבודות — docs/studio-scheduler-research.md): הזנב של תרגום (job.tr_tail — אחרי היישור וה־CTC,
+# ואחרי הצירוף המאוחר): Claude, איכויות הצפייה (מושהות בצריבה אבל תופסות זיכרון), הצריבה (קידוד נמדד עד 1.3GB בניתוח) והשמירה.
+# הקבוע שמרני (צריבה ~2.2GB כמו ה־prior של rr + האיכויות ~1GB); נלמד מהשיא שנמדד בזנב של כל תרגום (Slot.tpk), כמו כל מסלול
 # 18/11/2026 (בקשת המשתמש: תרגום של 25 דק׳ מאנגלית "צריך 11GB" ולא נכנס ליד ניתוח בעברית): הזיכרון לפי **מסלול**, לא
 # רק לפי סוג העבודה. המעטפת = השיא הגבוה ביותר שנמדד, ולכן עבודה כבדה אחת קבעה את השריון לכל עבודה מאותו סוג אחריה:
 # קריוקי (הפרדת קול ב־roformer + ivrit + CTC ב־torch) נמדד כ"תרגום" (Parakeet + Qwen ב־ONNX), וניתוח בעברית (ivrit +
@@ -867,7 +914,8 @@ MEM_PRIOR = {'tr': (4600, 22), 'rr': (2200, 6), 'ai': (700, 0), 'dx': (400, 0), 
 # כ־vh). השרתון שולח mk בלקיחה — = memClass ב־ibkr-proxy/lib/studio.js
 MEM_MK = {'tr': ('ka',), 'vi': ('vh', 'vx')}
 MEM_OLD_KA_S = 900                  # מדידה ישנה של "תרגום" (לפני הפיצול) עד 15 דק׳ — כנראה שיר קריוקי
-MEM_VIEW = ('tr', 'ka', 'vi', 'vh', 'rr')   # למסך השרת (hb.mm)
+MEM_VIEW = ('tr', 'ka', 'vi', 'vh', 'rr', 'tt')   # למסך השרת (hb.mm). tt — הזנב של תרגום (4/12/2026)
+MEM_DB_N = 90                       # 4/12/2026: כמה מדידות נשמרות (היו 60) — תרגום רושם עכשיו שתיים: העבודה כולה והזנב
 MEM_ST_RE = re.compile(r'^[a-z0-9_]{1,8}$')
 
 
@@ -949,7 +997,7 @@ def _mem_raw() -> list:
         d = json.loads(MEM_DB.read_text(encoding='utf-8'))
         return [x for x in d if isinstance(x, list) and len(x) in (3, 4) and x[0] in MEM_PRIOR
                 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in x[1:3])
-                and (len(x) == 3 or isinstance(x[3], str))][-60:]
+                and (len(x) == 3 or isinstance(x[3], str))][-MEM_DB_N:]
     except (OSError, ValueError, TypeError):
         return []
 
@@ -979,7 +1027,7 @@ def mem_note(kind: str, dur_s: float, peak_mb: float, st: str = ''):
     st = st if isinstance(st, str) and MEM_ST_RE.match(st) else ''
     try:
         MEM_DB.parent.mkdir(parents=True, exist_ok=True)
-        MEM_DB.write_text(json.dumps((_mem_raw() + [[kind, round(dur_s or 0), round(peak_mb), st]])[-60:]), encoding='utf-8')
+        MEM_DB.write_text(json.dumps((_mem_raw() + [[kind, round(dur_s or 0), round(peak_mb), st]])[-MEM_DB_N:]), encoding='utf-8')
     except OSError:
         pass
 
@@ -1003,6 +1051,15 @@ def mem_need(kind: str, dur_s: float, samples: list | None = None) -> int:
         return max(mem_need('vi', dur_s, samples), mem_need('vh', dur_s, samples))
     a, b = mem_model(kind, samples)
     return int(round((a + b * max(0.0, dur_s or 0) / 60) * MEM_MARGIN))
+
+
+def tail_model(mk: str, samples: list | None = None) -> str:
+    """4/12/2026 (גל 1): המודל של הזנב לעבודה — "קבוע,לדקה" (MB, עם המרווח) ל־SNB_TT. רק לתרגום (מסלול tr): קריוקי, ניתוח
+    והפקה מחדש — בלי (לניתוח זנב משלו, analyze.VI_TAIL_MB). SNB_TAIL=off מכבה (השריון המלא כמו עד היום)."""
+    if mk != 'tr' or os.environ.get('SNB_TAIL', '').lower() == 'off':
+        return ''
+    a, b = mem_model('tt', samples)
+    return '%d,%s' % (int(round(a * MEM_MARGIN)), round(b * MEM_MARGIN, 1))
 
 
 def mem_view() -> dict:
@@ -1061,6 +1118,7 @@ class Slot:
         self.peak = 0.0
         self.rss, self.lt = 0.0, 0.0                     # 18/11/2026: מה שהיא תופסת עכשיו, והזנב שהודיעה עליו (lt)
         self.pst = ''                                    # השלב שבו נמדד השיא (prog.json)
+        self.tpk, self.tst = 0.0, ''                     # 4/12/2026: השיא בזנב (אחרי lt) והשלב שלו — ללמידה של tt
         self.p = None
         self.t0 = time.time()
 
@@ -1070,6 +1128,9 @@ class Slot:
             d.mkdir(parents=True, exist_ok=True)
         env = dict(os.environ, SNB_STATE=str(self.state), VT_WORK=str(self.work), SNB_SLOT=str(self.n), SNB_FLIGHT_DIR=str(FLIGHT_DIR),
                    SNB_BATCH_DIR=str(BT_DIR))   # 01/11/2026 (I3): תור החיסכון — משותף לכל המשבצות
+        tt = tail_model(self.mk)
+        if tt:
+            env['SNB_TT'] = tt                           # 4/12/2026: המודל של הזנב — job.tr_tail מחשב לפי האורך
         self.p = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--slot'], env=env, cwd=str(HERE.parent),
                                   stdin=subprocess.PIPE, start_new_session=True)
         # העבודה (כולל המפתח) — ב־stdin, לא בשורת הפקודה (שגלויה ב־ps)
@@ -1088,6 +1149,10 @@ class Slot:
             lt = pg.get('lt')
             if isinstance(lt, (int, float)) and not isinstance(lt, bool) and 0 < lt < MEM_TAIL_MAX:
                 self.lt = float(lt)
+            if self.lt > 0 and rss > self.tpk:           # 4/12/2026: השיא בזנב — ללמידה (mem_note 'tt' בסיום)
+                self.tpk = rss
+                st = pg.get('st')
+                self.tst = st if isinstance(st, str) and MEM_ST_RE.match(st) else self.tst
             if not self.dur:                             # האורך — מקובץ המצב של job.py (נכתב בלקיחה)
                 try:
                     self.dur = float(((json.loads((self.state / 'job.json').read_text(encoding='utf-8')).get('spec') or {}).get('dur')) or 0)
@@ -1137,7 +1202,9 @@ def mem_fit(slots: dict) -> dict | None:
     psi = mem_pressure() > PSI_MAX
     head = max(1024, lim * 0.1)
     res = sum(s.reserved() for s in slots.values())
-    grow = sum(max(0.0, s.reserved() - s.peak) for s in slots.values())   # מה שהן עוד יגדלו (מעבר למה שהן תופסות עכשיו)
+    # מה שהן עוד יגדלו (מעבר למה שהן תופסות עכשיו). 4/12/2026: עבודה בזנב — מול מה שהיא תופסת עכשיו, לא מול השיא שכבר עבר
+    # (היישור לפני שעה): אחרת הצריבה שעוד לפניה נספרת כזיכרון פנוי, וההגנה נשארת רק על השריונות
+    grow = sum(max(0.0, s.reserved() - (s.rss if s.lt > 0 else s.peak)) for s in slots.values())
     av = _meminfo().get('MemAvailable', 0) / 1024
     free = lim - MEM_BASE_MB - head - res
     if av:
@@ -1236,6 +1303,8 @@ def run_slots(server: str, tok: str, warm, nmax: int, stop_after: int = 0) -> in
             ev(end_code(rc))
             if rc in (0, 1, 2) and sl.peak > 0 and sl.jb.get('vo') != 1:   # PR 1.2ג: "אמת שוב" לא מלמד את הזיכרון
                 mem_note(sl.mk, sl.dur, sl.peak, sl.pst)
+                if sl.tpk > 0 and sl.mk == 'tr':
+                    mem_note('tt', sl.dur, sl.tpk, sl.tst)   # 4/12/2026: השיא בזנב — המודל של tt לומד ממנו
             try:
                 flight_send(server, tok, sl.id)          # תהליך המשבצת מת בלי לסיים (נהרג) — היומן שלו עכשיו, לא בעלייה הבאה
             except Exception:     # noqa: BLE001

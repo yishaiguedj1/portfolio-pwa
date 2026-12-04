@@ -489,8 +489,8 @@ const SV_EV = { up: () => t('studioSrvEvUp'), job: () => t('studioSrvEvJob'), do
   warm: () => t('studioSrvEvWarm'), lost: () => t('studioSrvEvLost'), park: () => t('studioSrvEvPark'), bt: () => t('studioSrvEvBt') };
 const ISO = { mem: () => t('studioIsoMem'), missing: () => t('studioIsoMissing'), selftest: () => t('studioIsoSelftest'), manual: () => t('studioIsoManual') };
 const STG = { up: () => t('studioStgUp'), tr: () => t('studioStgTr'), al: () => t('studioStgAl'), tl: () => t('admRoleTl'), rv: () => t('studioStgRv'), bn: () => t('studioStgBn'), sv: () => t('studioStgSv') };
-const MM_K = ['tr', 'ka', 'vi', 'vh', 'rr'];   // = MM_K ב־ibkr-proxy/lib/studio.js
-const MM_N = { tr: () => t('admMmTr'), ka: () => t('admMmKa'), vi: () => t('admMmVi'), vh: () => t('admMmVh'), rr: () => t('admMmRr'), ai: () => t('admMmAi'), dx: () => t('admMmDx'), lb: () => t('admMmLb') };
+const MM_K = ['tr', 'ka', 'vi', 'vh', 'rr', 'tt'];   // = MM_K ב־ibkr-proxy/lib/studio.js (4/12/2026: tt — הזנב של תרגום)
+const MM_N = { tr: () => t('admMmTr'), ka: () => t('admMmKa'), vi: () => t('admMmVi'), vh: () => t('admMmVh'), rr: () => t('admMmRr'), tt: () => t('admMmTt'), ai: () => t('admMmAi'), dx: () => t('admMmDx'), lb: () => t('admMmLb') };
 const MM_ST = { up: () => t('admMmStUp'), tr: () => t('admMmStTr'), al: () => t('admMmStAl'), tl: () => t('admMmStTl'), rv: () => t('admMmStRv'), bn: () => t('admMmStBn'), sv: () => t('admMmStSv') };
 const mmGb = (mb) => (mb / 1024).toFixed(1);
 const upTxt = (s) => (s == null ? '—' : s < 3600 ? fmt(t('admMinAgo'), { n: Math.round(s / 60) }) : s < 86400 ? fmt(t('admHrAgo'), { n: Math.round(s / 3600) }) : fmt(t('admDayAgo'), { n: Math.round(s / 86400) }));
@@ -513,6 +513,9 @@ page('servers', { tab: 'apps', parent: 'studio', title: () => t('admStudioSrv'),
         { k: (MM_N[x[0]] || (() => x[0]))(), d: x[1], g: mmGb(x[2]), s: MM_ST[x[3]] ? MM_ST[x[3]]() : '' }).trim()).join(' · ') }));
     }
     if (hb.load != null) rows.push(row({ c: 'gray', ic: '∿', t: t('admSvLoad'), s: hb.up != null ? fmt(t('admSvUp'), { a: upTxt(hb.up) }) : '', v: hb.load }));
+    // 4/12/2026 (גל 1 של מנהל העבודות): מה הסביבה נותנת למנהל הזיכרון — PSI, ‏memory.stat, ‏RLIMIT_AS, מטמון הקבצים (agent.py — mem_probe)
+    if (hb.mp) rows.push(row({ c: 'gray', ic: '⚙', t: t('admSvMp'), s: [['PSI', hb.mp.p], ['memory.stat', hb.mp.s], ['RLIMIT_AS', hb.mp.a]]
+      .filter((x) => x[1] != null).map((x) => x[0] + ' ' + (x[1] ? '✓' : '✗')).concat(hb.mp.ca != null ? [fmt(t('admSvMpCa'), { g: mmGb(hb.mp.ca) })] : []).join(' · ') }));
     if (hb.iso) rows.push(row({ c: hb.iso === 'g' ? 'green' : 'orange', ic: '⛨', t: hb.iso === 'g' ? t('studioIsoG') : (ISO[hb.iw] || (() => t('studioIsoR')))(), s: hb.al === 'o' ? t('admSvAlO') : hb.al === 't' ? t('admSvAlT') : '' }));
     // 2/11/2026: תור החיסכון — רק כשיש בו משהו או כשהוא נכשל (בקשות שמחכות לשליחה, batches בדרך ומאז מתי, תקלה)
     if (hb.be || hb.bp || hb.bf) rows.push(row({ c: hb.be ? 'red' : 'gray', ic: '⧗', t: t('admSvBt'),
