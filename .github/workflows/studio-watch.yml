@@ -26,4 +26,6 @@ jobs:
           if [ -n "$SECRET" ]; then args+=(-H "Authorization: Bearer $SECRET"); fi
           code=$(curl "${args[@]}" https://ibkr-proxy-wine.vercel.app/api/studio || echo 000)
           echo "HTTP $code: $(head -c 200 r.json 2>/dev/null)"
+          # 4/12/2026: טיוטות התור — dg = כמה טופלו (-1 = תקלה), dl = כלל המחיקה ב־R2 והבדיקה העצמית ("lc:ok cp:ok")
+          echo "טיוטות: $(jq -c '{dg, dl}' r.json 2>/dev/null || echo '-')"
           if [ "$code" != 200 ]; then echo "::warning::השרתון לא ענה לבדיקה (HTTP $code)"; fi

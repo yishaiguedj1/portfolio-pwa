@@ -1354,7 +1354,7 @@ async function watch(req, res, deps) {
   const us = await usageSnap(deps, now).catch(() => -1);   // 23/10/2026: נקודה לשעה לאחוזי השימוש של הספקים (היסטוריה של חודש)
   const fa = await fundWatch(deps, now).catch(() => -1);   // 25/10/2026: בקרת הדיוק של מנתח החברות — התראה כשמשהו נשבר
   const sv = await svcWatch(deps, now).catch(() => -1);   // 26/10/2026: כל השירותים — התראה למנהל מ־70% מהמכסה
-  return res.status(200).json({ ok: true, down, ar, sa, st, bk, ob, aw, lc, lw, jg, dg, us, fa, sv });
+  return res.status(200).json({ ok: true, down, ar, sa, st, bk, ob, aw, lc, lw, jg, dg, dl: drState(), us, fa, sv });
 }
 /* 21/10/2026 (בקשת המשתמש): עבודה ב־R2 שהסתיימה לפני SC.jobTtl (ייצור 21 יום — 10/11/2026, היה 30; ניסוי 7 — 26/10/2026) נמחקת כמו "מחיקה" בטלפון —
    removeJobRec: קודם הרשומה במאגר הלמידה נשמרת (learnSave), ואז הרשומה, הקבצים ב־R2, ההפקות מחדש וגיליונות ה־AI.
@@ -1402,18 +1402,40 @@ async function drDue(deps, now) {
     .map((x) => Object.assign(S.fromFields(x.document.fields), { id: String(x.document.name).split('/').pop() }));
 }
 /* כלל המחיקה של R2 על sq/ — השרתון מוודא אותו בעצמו (פעם ביום למופע; הצליח — לא שוב עד שהמופע עולה מחדש). התוצאה ב־sysWatch/r2lc
-   (ok, err, at) — 'no_perm' = המפתח של R2 בלי הרשאה להגדרות הדלי: הצעד הידני ב־Cloudflare (docs/studio-server.md) */
+   (ok, err, at) — 'no_perm' = המפתח של R2 בלי הרשאה להגדרות הדלי: הצעד הידני ב־Cloudflare (docs/studio-server.md).
+   באותו מקום — הבדיקה העצמית מול R2 האמיתי (SR.selfTest: העתקה מ־sq/ ל־st/ בבקשה אחת ובחלקים, גודל ותוכן): cp = 'ok' או קוד
+   השגיאה, cpAt. רצה עד שעברה פעם אחת (במופע חדש — קריאה אחת של sysWatch/r2lc כדי לא לחזור עליה). התשובה של watch (dl)
+   ויומן ה־Action מראים את שתיהן: "lc:ok cp:ok" */
 const LC_EVERY = 24 * 3600e3;
-let lcAt = 0, lcOk = false;
+let lcAt = 0, lcOk = false, lcSt = '-', cpSt = '-', cpOk = false, lcRead = false;
 async function lcCheck(deps, now) {
-  if (lcOk || Math.abs(now - lcAt) < LC_EVERY) return;
+  if ((lcOk && cpOk) || Math.abs(now - lcAt) < LC_EVERY) return;
   lcAt = now;
   const c = R2.config();
   if (!c.ok) return;
-  const r = await R2.lcEnsure(c, r2deps(deps), { id: 'snb-studio-drafts', prefix: 'sq/', days: DR.SQ_RULE_DAYS }).catch((e) => ({ ok: false, error: String((e && e.message) || 'lc').slice(0, 40) }));
-  lcOk = !!r.ok;
-  await patchDoc(deps, 'sysWatch', 'r2lc', { ok: r.ok ? 1 : 0, err: r.error || '', add: r.added ? 1 : 0, at: now }).catch(() => {});
+  if (!lcRead) {
+    lcRead = true;
+    const d = (await readDoc(deps, 'sysWatch', 'r2lc').catch(() => null)) || {};
+    if (d.ok === 1) { lcOk = true; lcSt = 'ok'; }
+    if (d.cp === 'ok') { cpOk = true; cpSt = 'ok'; }
+    if (lcOk && cpOk) return;
+  }
+  const o = { at: now };
+  if (!lcOk) {
+    const r = await R2.lcEnsure(c, r2deps(deps), { id: 'snb-studio-drafts', prefix: 'sq/', days: DR.SQ_RULE_DAYS }).catch((e) => ({ ok: false, error: String((e && e.message) || 'lc').slice(0, 40) }));
+    lcOk = !!r.ok;
+    lcSt = r.ok ? 'ok' : (r.error || 'err');
+    Object.assign(o, { ok: r.ok ? 1 : 0, err: r.error || '', add: r.added ? 1 : 0 });
+  }
+  if (!cpOk) {
+    const e = await SR.selfTest(c, r2deps(deps)).catch(() => 'err');
+    cpOk = !e;
+    cpSt = e || 'ok';
+    Object.assign(o, { cp: cpSt, cpAt: now });
+  }
+  await patchDoc(deps, 'sysWatch', 'r2lc', o).catch(() => {});
 }
+const drState = () => 'lc:' + lcSt + ' cp:' + cpSt;
 async function drGc(deps, now) {
   if (process.env.SNB_DRGC === 'off') return 0;
   await lcCheck(deps, now).catch(() => {});
@@ -5010,7 +5032,7 @@ async function handler(req, res, deps = {}) {
 
 module.exports = (req, res) => handler(req, res);
 module.exports._handler = handler;
-module.exports._reset = () => { hits.clear(); shMem.clear(); shBad.clear(); shHits.clear(); shReads = []; shKeyC = null; jobMem = { users: new Map(), sync: 0, dirty: false }; cfgC = { at: 0, v: null }; lastLw = 0; lastGc = 0; lcAt = 0; lcOk = false; srcSoon = new Map(); _upd = { at: 0, sha: '', t: 0 }; updWaitAt = 0; srvAuthMem.clear(); orphanAt.clear(); monCfgC = { at: 0, v: null };
+module.exports._reset = () => { hits.clear(); shMem.clear(); shBad.clear(); shHits.clear(); shReads = []; shKeyC = null; jobMem = { users: new Map(), sync: 0, dirty: false }; cfgC = { at: 0, v: null }; lastLw = 0; lastGc = 0; lcAt = 0; lcOk = false; lcSt = '-'; cpSt = '-'; cpOk = false; lcRead = false; srcSoon = new Map(); _upd = { at: 0, sha: '', t: 0 }; updWaitAt = 0; srvAuthMem.clear(); orphanAt.clear(); monCfgC = { at: 0, v: null };
   incSeen.clear(); learnMem = null; provC = { at: 0, v: null }; aoCache.clear(); };   // 26/10/2026: המטמונים של מכסת Firestore
 module.exports._hitsClear = () => hits.clear();   // לבדיקות בלבד: מאפס רק את מגביל הקצב
 module.exports._shBadClear = () => { shBad.clear(); shHits.clear(); };   // לבדיקות בלבד: מאפס את החסימה ואת מגביל הקצב של השיתוף

@@ -254,7 +254,7 @@ async function purgeFolder(c, deps, { uid, folder, recs, keep }) {
 const COPY_ONE = 256 * 1024 * 1024;
 const MC_PS = 512 * 1024 * 1024;
 const MV = { one: COPY_ONE, ps: MC_PS };   // בבדיקות — קטן (חלקים אמיתיים של 512MiB לא נכנסים לזיכרון של בדיקה)
-async function moveStep(c, deps, { uid, id, rec, until }) {
+async function moveStep(c, deps, { uid, id, rec, until, one, ps }) {
   const r = normRec(rec);
   const dst = keyOf(uid, id);
   if (!r || r.uid !== uid || !dst) return { rec: null, done: false, error: 'bad_rec' };
@@ -265,8 +265,8 @@ async function moveStep(c, deps, { uid, id, rec, until }) {
     if (!h || h.size !== r.s) return { rec: Object.assign({}, r, { mcp: null }), done: false, error: 'r2_size' };
     return { rec: Object.assign({}, r, { k: dst, mcp: null }), done: true, src: r.k };
   };
-  if (r.s <= MV.one) { await R2.copy(c, deps, r.k, dst, r.t); return fin(); }
-  const PS = MV.ps;
+  if (r.s <= (one != null ? one : MV.one)) { await R2.copy(c, deps, r.k, dst, r.t); return fin(); }
+  const PS = ps || MV.ps;
   let mcp = r.mcp && r.mcp.ps === PS ? r.mcp : null;
   if (!mcp) mcp = { up: await R2.mpCreate(c, deps, dst, r.t), ps: PS, e: [] };
   const n = R2.partsOf(r.s, PS);
@@ -279,5 +279,36 @@ async function moveStep(c, deps, { uid, id, rec, until }) {
   return fin();
 }
 
-module.exports = { isFolder, isId, folderOfId, inFolder, folderFor, newId, keyOf, sqKeyOf, keyIn, moveStep, COPY_ONE, MC_PS, MV, normRec, missingOf, upStart, upParts, upDone, upBg, bgDone, fileIn, getUrl, delFile,
+/* 4/12/2026 (בקשת המשתמש — "איך נוכל לוודא בוודאות שזה עובד?"): בדיקה עצמית מול R2 האמיתי — מה שהבדיקות המדומות לא מוכיחות.
+   קובץ בדיקה אקראי ב־sq/ של משתמש בדיקה, ומעתיקים אותו ל־st/ באותו מסלול של עבודה שהתחילה (moveStep): פעם בבקשה אחת (CopyObject)
+   ופעם בחלקים (UploadPartCopy, 5MiB — המינימום של R2 — ועוד חלק אחרון). אחרי כל העתקה: הגודל (בתוך moveStep), והבתים בגבול
+   החלק ובסוף הקובץ זהים למקור. בסוף מוחקים הכל. '' = עבר; אחרת קוד שגיאה קצר (בלי נתוני משתמש) */
+const ST_UID = 'snbselftest';
+const ST_FOLDER = 'R2_jsnbselftest000000000';
+async function selfTest(c, deps) {
+  const PS = 5 * R2.MIB, size = PS + R2.MIB + 7;
+  const buf = crypto.randomBytes(size);
+  const ids = [newId(ST_FOLDER), newId(ST_FOLDER)];
+  const keys = [];
+  const same = async (k, a, b) => { const g = await R2.getRange(c, deps, k, a, b); return !!g && g.equals(buf.subarray(a, b + 1)); };
+  try {
+    for (let i = 0; i < 2; i++) {
+      const id = ids[i], src = sqKeyOf(ST_UID, id), dst = keyOf(ST_UID, id);
+      keys.push(src, dst);
+      await R2.putBuf(c, deps, src, buf);
+      const rec = { uid: ST_UID, k: src, s: size, t: 'application/octet-stream', ok: 1, at: Date.now() };
+      const m = await moveStep(c, deps, { uid: ST_UID, id, rec, until: Date.now() + 20e3, one: i ? 0 : PS * 4, ps: PS });
+      const w = i ? 'mp' : 'one';
+      if (!m.done || !m.rec || m.rec.k !== dst) return w + '_' + (m.error || 'move');
+      if (!(await same(dst, PS - 8, PS + 7)) || !(await same(dst, size - 16, size - 1))) return w + '_bytes';
+    }
+    return '';
+  } catch (e) {
+    return String((e && e.message) || 'err').replace(/[^\w-]/g, '').slice(0, 60);
+  } finally {
+    for (const k of keys) await R2.del(c, deps, k).catch(() => {});
+  }
+}
+
+module.exports = { isFolder, isId, folderOfId, inFolder, folderFor, newId, keyOf, sqKeyOf, keyIn, moveStep, selfTest, ST_UID, COPY_ONE, MC_PS, MV, normRec, missingOf, upStart, upParts, upDone, upBg, bgDone, fileIn, getUrl, delFile,
   purgeFolder, URLS_PER_CALL, MAX, BG_PS, BG_STEPS, bgPartSize, BG_PART_MAX, BG_TTL, BG_MAX_PARTS, phonePartSize, PHONE_PS_MIN };

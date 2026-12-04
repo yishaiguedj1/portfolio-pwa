@@ -244,6 +244,21 @@ const { fakeR2, ENV } = require('./_r2fake');
   ok((await R2.lcEnsure(R2.config(), R.deps, { id: 'snb-studio-drafts', prefix: 'sq/', days: 3 })).error === 'no_perm', 'מפתח בלי הרשאה להגדרות הדלי — no_perm (הצעד הידני)');
   R.lcDeny = false;
 
+  /* ---------- 12ב. הבדיקה העצמית מול R2 (SR.selfTest) ---------- */
+  const lcF = S.fromFields(db.get('sysWatch/r2lc').fields);
+  ok(lcF.cp === 'ok' && lcF.cpAt > 0, 'הבדיקה המתוזמנת הריצה את הבדיקה העצמית — cp: ok ב־sysWatch/r2lc');
+  ok(![...R.objs.keys()].some((k) => k.includes(SR.ST_UID)), 'הבדיקה העצמית מחקה את קובצי הבדיקה (sq/ וגם st/)');
+  const cp0 = R.copies || 0;
+  ok(await SR.selfTest(R2.config(), R.deps) === '' && (R.copies || 0) - cp0 === 2, 'הבדיקה העצמית: העתקה בבקשה אחת ובשני חלקים (UploadPartCopy) — עוברת');
+  const f0 = R.fail;
+  R.fail = (m, u) => (m === 'PUT' && /partNumber=2/.test(String(u)) ? 403 : 0);
+  const stE = await SR.selfTest(R2.config(), R.deps);
+  ok(/^mp_|copypart/.test(stE) && /403/.test(stE) && ![...R.objs.keys()].some((k) => k.includes(SR.ST_UID)), 'העתקה בחלקים שנדחתה — קוד שגיאה קצר (' + stE + '), ובכל זאת מנקה');
+  R.fail = f0;
+  const ws = apiSrc.slice(apiSrc.indexOf('async function lcCheck('), apiSrc.indexOf('async function drGc('));
+  ok(/readDoc\(deps, 'sysWatch', 'r2lc'\)/.test(ws) && /lcRead/.test(ws) && /if \(!cpOk\)/.test(ws), 'הבדיקה העצמית רצה עד שעברה פעם אחת (במופע חדש — קריאה אחת של sysWatch/r2lc)');
+  ok(/dl: drState\(\)/.test(apiSrc) && /jq -c '\{dg, dl\}'/.test(require('fs').readFileSync(path.join(root, '.github/workflows/studio-watch.yml'), 'utf8')), 'התוצאה בתשובת watch (dl) וביומן ה־Action');
+
   /* ---------- 12. הקוד ---------- */
   const gc = apiSrc.slice(apiSrc.indexOf('async function drDue('), apiSrc.indexOf('async function drGc('));
   ok(/LESS_THAN_OR_EQUAL/.test(gc) && /limit: DRGC_MAX/.test(gc) && !/state/.test(gc), 'הניקוי — שאילתה אחת מצומצמת (dre <= עכשיו, עד DRGC_MAX), בלי סריקת עבודות');
