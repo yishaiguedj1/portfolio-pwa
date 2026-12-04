@@ -4,7 +4,7 @@
  * הגרסה הקודמת נשארת, והדפדפן מנסה שוב בבדיקת העדכון הבאה. לכן תוכן ו־sw.js עולים יחד, ב־PR אחד.
  */
 /* <swgen> נוצר ב־node tools/swgen.js — לא לערוך ביד. הבדיקות ושומר הפריסה משווים לקבצים */
-const CACHE_NAME = 'portfolio-pwa-v902';
+const CACHE_NAME = 'portfolio-pwa-v903';
 const HASHES = {
   "./": "d64a9edc8b9c5bcbd6592f84f79125b9",
   "./index.html": "d64a9edc8b9c5bcbd6592f84f79125b9",
@@ -14,7 +14,7 @@ const HASHES = {
   "./academy-glass.css": "689d316e8872779cdf9808f3cf285272",
   "./studio-glass.css": "268118e4d863f7b1b5441278b20cd48b",
   "./desktop.css": "22dcb3bea6e645027d3146b31d66712a",
-  "./app.js": "a5c12ee6d0b0e9de6753b9912ebe24ad",
+  "./app.js": "5cb7933c1229f646045c2dfb4ae747ff",
   "./returns.js": "afe0d262348852fd10982ef2d0239545",
   "./cloud.js": "d403f6c76884375dc9999b80660f1ddf",
   "./firebase-config.js": "a4adfadcd5fe3b79a29e9fa0eeb94df0",
@@ -80,7 +80,7 @@ const HASHES = {
   "./academy.html": "9c6de2f5fd2634d07d9c0e0a6dc9ebe7",
   "./academy-app.js": "8f943cfa4b1bbb60bc8d83d4304d9978",
   "./strings-academy.js": "d86700de3c3d22ad9028d54c43a0f72c",
-  "./core.js": "ad1a3f7b22f98dbdb5ed7c5b5d1bc894",
+  "./core.js": "32d375e98da396cb0e18abf891b25547",
   "./auth.js": "465d3bc983806d8a2f462e567725df21",
   "./shell.js": "568d54e3e8ef15bf5ebba098dabcab24",
   "./logo-academy.webp": "1861cb325f7ac8b9a82f90ef41e2b940",
@@ -89,7 +89,7 @@ const HASHES = {
   "./icon-academy-192.png": "b82b5761fdea121b4c7517b5846c4933",
   "./apple-touch-academy.png": "75c0b94a544390ed9ae20cc3f86f0ead",
   "./favicon-academy-48.png": "f6cbfb6ef0edd6cb50bfd3ab8cb69ce2",
-  "./studio.js": "9d7824d2cf58ccaa4129e7c0357b1808",
+  "./studio.js": "261106db89441ea3fbf4aa0d2605c6d0",
   "./studio.css": "efa605d573ca86c78b57337402986402",
   "./studionet.js": "204b0f8988e2ab721e8c3a4e5eacec13",
   "./studioplay.js": "15609fe2c3eb0a9364ed585642a8bfaa",
