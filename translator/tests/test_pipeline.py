@@ -1174,7 +1174,7 @@ class JobHooks(unittest.TestCase):
 class RunAutoResume(unittest.TestCase):
     """run_auto: המשך מנקודת שמירה מדלג על מה שכבר שולם — בלי Claude אמיתי (Pipeline ו־Engine מדומים)."""
 
-    def flow(self, ck, resumed, proofed=False, src=None, attach=False, tl_fail=False, rc_want=0, park='', late=False, bw=False):
+    def flow(self, ck, resumed, proofed=False, src=None, attach=False, tl_fail=False, rc_want=0, park='', late=False, bw=False, tail=False):
         log = []
         state = {'job': 'j' + 'a' * 20, 'spec': {'mode': 'opus-medium'}, 'ck': ck}
         if bw:
@@ -1233,6 +1233,10 @@ class RunAutoResume(unittest.TestCase):
                 time.sleep(0.05 if tl_fail else 0)       # היישור ארוך מהתרגום שנכשל — חייבים לחכות לו
                 log.append('align_run')
                 log.append('ck:al')
+
+            if tail:
+                def tr_tail(self, ctx):                  # 4/12/2026 (גל 1): "החלק הכבד מאחורינו"
+                    log.append('tail')
 
             def save_ck(self, ctx, s, extra=None):
                 log.append('ck:' + s + ('+pr' if (extra or {}).get('pr') else ''))
@@ -1387,6 +1391,22 @@ class RunAutoResume(unittest.TestCase):
     def test_park_before_anything_paid(self):
         # בלי קול נפרד: מחכים לסרטון עוד בהכנה — אין מה לשמור, פשוט חוזרים לתור
         self.assertEqual(self.flow([], None, park='prepare', rc_want=3), ['prepare', 'park'])
+
+    def test_tail_after_heavy_part(self):
+        """4/12/2026 (גל 1 של מנהל העבודות): הזנב (job.tr_tail) — רק אחרי היישור וה־CTC, ואחרי הצירוף המאוחר (שמיישר שוב);
+        לפני הביקורת, האיכויות והצריבה. סדר החישוב לא משתנה — רק הוספת הקריאה (סעיף 4א)."""
+        log = self.flow([], None, tail=True)                                    # מקבילי: ברקע, מיד אחרי היישור
+        self.assertGreater(log.index('tail'), log.index('align_run'), 'לא לפני היישור')
+        self.assertLess(log.index('tail', log.index('align_run')), log.index('review'))
+        self.assertEqual([x for x in log if x != 'tail'], self.flow([], None), 'אותו סדר בדיוק בלי הזנב')
+        log = self.flow([], None, src='a', tail=True)                           # טורי ("הקול קודם")
+        self.assertEqual(log[log.index('align') + 1], 'tail', 'מיד אחרי היישור, לפני התרגום')
+        log = self.flow([], None, src='a', late=True, tail=True)                # צירוף מאוחר — רק אחריו
+        self.assertGreater(min(i for i, x in enumerate(log) if x == 'tail'), log.index('attach_late'), 'לא לפני הצירוף המאוחר')
+        log = self.flow([{'s': 'al', 'id': 'x'}], 'al', tail=True)               # "המשך" אחרי היישור — מיד
+        self.assertLess(log.index('tail'), log.index('translate'))
+        log = self.flow([{'s': 'tl', 'id': 'x'}], 'tl', src='a', late=True, tail=True)   # "המשך" לפני צירוף מאוחר — אחריו
+        self.assertGreater(min(i for i, x in enumerate(log) if x == 'tail'), log.index('attach_late'))
 
     def test_audio_first_attaches_then_parallel(self):
         # 10/10/2026: הטלפון תמיד מעלה קול קודם — הסרטון מצטרף ברקע בזמן ההגהה (קיצור היישור), לפני נקודת השמירה

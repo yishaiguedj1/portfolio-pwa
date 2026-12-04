@@ -119,6 +119,19 @@ const sa = A.serversAdmin([{ id: 's1', name: 'snb-2', online: true, paused: fals
   { id: 's2', name: 'old', online: false, paused: false, seen: now - 9 * H, ba: now, hb: null }], { s1: { st: 'al', p: 0.4 } }, now);
 ok(sa.servers[0].n === 'snb-2' && sa.servers[0].job.st === 'al' && sa.servers[0].warn.join() === 'disk' && sa.servers[1].warn.join() === 'auth,down' && sa.online === 1 && sa.warn === 2, 'שרתים: מקוון ראשון, דיסק מלא, טוקן שנדחה, לא מדווח, השלב הנוכחי');
 ok(sa.servers[0].id === 's1' && !/"by"|"th"|job":\{"id/.test(JSON.stringify(sa)), 'שרתים: מזהה השרת (להשהיה ולהסרה) — בלי מזהה עבודה, בעלים או hash');
+// 4/12/2026: כל שדה של הדופק שמסך השרתים (admin-app.js — page('servers')) קורא חייב לעבור ב־serversAdmin. mm ו־mp לא עברו,
+// ושתי השורות ("זיכרון שמור לשעת סרטון", "סביבת הזיכרון") לא הופיעו אף פעם, אף שהעובד שלח אותן
+{
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'admin-app.js'), 'utf8');
+  const i = src.indexOf("page('servers'"), j = src.slice(i + 1).search(/\n[a-z]/);
+  const read = [...new Set((src.slice(i, i + 1 + j).match(/\bhb\.[a-z]+/g) || []).map((x) => x.slice(3)))];
+  const full = { mm: { tr: [4600, 3] }, mp: { p: 0, s: 0, a: 1, ca: 900 } };
+  for (const k of read) if (!(k in full)) full[k] = 1;
+  const got = A.serversAdmin([{ id: 's1', name: 'snb', online: true, paused: false, seen: now, hb: full }], {}, now).servers[0].hb;
+  const miss = read.filter((k) => !(k in got));
+  ok(i > 0 && read.length >= 15 && read.includes('mm') && read.includes('mp') && !miss.length, 'שרתים: כל שדה שהמסך קורא עובר (' + read.length + ' שדות' + (miss.length ? '; חסרים: ' + miss.join() : '') + ')');
+  ok(got.mm.tr[0] === 4600 && got.mp.a === 1 && got.mp.ca === 900 && sa.servers[0].hb.mm === null && sa.servers[0].hb.mp === null, 'שרתים: mm ו־mp עוברים כמו שהם; בלי דופק כזה — null');
+}
 // שימוש ומשפכים (15/10/2026)
 const uvw = A.usageView({ now, counts: { users: 10, sessions: 6, ibkrVault: 2, academyUsers: 5, driveVault: 1, studioStats: 4, studioVault: 1, studioDrive: 3 },
   jobs: [{ kind: 'tr', uid: 'a', created: now - H, state: 'done' }, { kind: 'tr', uid: 'a', created: now - 2 * H, state: 'failed' }, { kind: 'tr', uid: 'b', created: now - 8 * 24 * H, state: 'failed' }, { kind: 'rr', uid: 'c', created: now }] });

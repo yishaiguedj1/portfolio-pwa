@@ -385,7 +385,10 @@ function serversAdmin(list, busy, now) {
     const b = B[s.id];
     return { id: s.id, n: s.name, online: s.online, paused: s.paused, seen: s.seen, created: s.created, warn,
       hb: { v: hb.v || '', disk: hb.disk, free: hb.free, dl: hb.dl ? 1 : 0, mem: hb.mem, load: hb.load, up: hb.up, iso: hb.iso || '', iw: hb.iw || '', al: hb.al || '',
-        be: hb.be || '', bn: hb.bn || 0, bp: hb.bp || 0, bf: hb.bf || 0, bo: hb.bo || 0, ev: Array.isArray(hb.ev) ? hb.ev.slice(-8) : [] },
+        be: hb.be || '', bn: hb.bn || 0, bp: hb.bp || 0, bf: hb.bf || 0, bo: hb.bo || 0, ev: Array.isArray(hb.ev) ? hb.ev.slice(-8) : [],
+        // 4/12/2026: mm (מודל הזיכרון, 18/11) ו־mp (סביבת הזיכרון) — כבר מסוננים ב־normHb (serverView); בלעדיהם שתי השורות
+        // לא הופיעו במסך אף פעם. כל שדה שמסך השרתים ב־admin-app.js קורא חייב לעבור כאן (tests/adminov.test.js)
+        mm: hb.mm || null, mp: hb.mp || null },
       job: b ? { st: String(b.st || '').slice(0, 24), p: typeof b.p === 'number' ? b.p : null } : null };
   }).sort((a, b) => (b.online - a.online) || (b.seen - a.seen));
   return { servers: out, online: out.filter((x) => x.online && !x.paused).length, warn: out.filter((x) => x.warn.length).length, at: now };

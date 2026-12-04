@@ -2348,6 +2348,14 @@ def post_incident(J, eng) -> None:
         print('· שליחת הסיכום לדוח התקלה נכשלה (' + str(e)[:60] + ') — ממשיכים.')
 
 
+def heavy_done(J, ctx) -> None:
+    """4/12/2026 (גל 1 של מנהל העבודות — docs/studio-scheduler-research.md): החלק הכבד (יישור, CTC, צירוף מאוחר) מאחורינו —
+    הסוכן שומר לעבודה מכאן רק את השיא הצפוי של הזנב (job.tr_tail), ועבודה אחרת נכנסת לזיכרון שהתפנה. רק כמה זיכרון שמור לה
+    משתנה — לא מה שמחושב (סעיף 4א). אפשר לקרוא כמה פעמים."""
+    if hasattr(J, 'tr_tail'):
+        J.tr_tail(ctx)
+
+
 def run_subs(J, eng, ns) -> int:
     """22/10/2026: קובץ כתוביות קיים (spec.src = 'subs') — בלי תמלול, בלי יישור ובלי סרטון.
     ייבוא (הזמנים נשמרים) → תדריך ומילון → tr-prep → תרגום → ביקורת → שופט → finish (SRT + VTT + ASS).
@@ -2363,6 +2371,7 @@ def run_subs(J, eng, ns) -> int:
     if after < 1 and J.prepare_subs(ns) != 0:
         return 1
     ctx = J.Ctx(J.load_state())
+    heavy_done(J, ctx)                       # 4/12/2026: בקובץ כתוביות אין חלק כבד (בלי תמלול, בלי יישור)
     pl = Pipeline(ctx, J, eng)
     if after < 2:
         if not (done == 'asr' and ctx.st.get('proofed')):
@@ -2498,7 +2507,10 @@ def run_auto(jobmod, args) -> int:
             if J.align(ns) != 0:
                 return 1
             ctx = J.Ctx(J.load_state())
+            heavy_done(J, ctx)               # 4/12/2026: היישור וה־CTC מאחורינו (הצירוף כבר היה — attach_video)
             pl = Pipeline(ctx, J, eng)
+        if after >= 2 and not late:
+            heavy_done(J, ctx)               # 4/12/2026: "המשך" אחרי היישור — אין חלק כבד לפנינו (בלי צירוף מאוחר)
         if after < 3:
             if parallel:
                 # תרגום במקביל ליישור — plan רץ על זמני התמלול, היישור ברקע, retime מעדכן זמנים,
@@ -2509,6 +2521,8 @@ def run_auto(jobmod, args) -> int:
                 def bg():
                     try:
                         J.align_run(ctx)
+                        if not late:
+                            heavy_done(J, ctx)      # 4/12/2026: היישור וה־CTC מאחורינו — התרגום (Claude) ממשיך בזנב
                     except BaseException as e:      # noqa: BLE001 — SystemExit של vt חייב להיתפס
                         err.append(e)
                         pl.halt.set()                # 14/10/2026: "עצור" / כשל ביישור — התרגום במקביל לא ממשיך לשלם
@@ -2554,6 +2568,7 @@ def run_auto(jobmod, args) -> int:
             pl = Pipeline(ctx, J, eng)
             if eng_batch(eng):
                 J.save_ck(ctx, 'tl')         # 01/11/2026: בתור החיסכון כל סבב ביקורת = חידוש — לא לצרף את הסרטון שוב בכל אחד
+        heavy_done(J, J.Ctx(J.load_state()))   # 4/12/2026: אחרי הצירוף המאוחר (שמיישר שוב) — מכאן רק Claude, איכויות, צריבה ושמירה
         if hasattr(J, 'learn_media_early'):
             J.learn_media_early(J.Ctx(J.load_state()))   # העותק למאגר הלמידה בזמן הביקורת (המעבד כמעט פנוי)
         if after < 4 and hasattr(J, 'ladder_go'):

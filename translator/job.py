@@ -1774,6 +1774,44 @@ def mem_tail(mb):
         pass
 
 
+# 4/12/2026 (גל 1 של מנהל העבודות — docs/studio-scheduler-research.md, בקשת המשתמש: כמה עבודות במקביל): הזנב בתרגום. אחרי
+# היישור וה־CTC (ואחרי הצירוף המאוחר, שעלול ליישר שוב) נשארים Claude (קל), איכויות הצפייה, הצריבה והשמירה — והסוכן שמר עד
+# היום את השיא של היישור עד הסוף, ועבודות אחרות חיכו לזיכרון שאף אחד לא משתמש בו. הסוכן שולח את המודל של הזנב (SNB_TT =
+# "קבוע,לדקה" עם המרווח — agent.tail_model, נלמד מהשיא שנמדד בזנב של כל תרגום), והעבודה מחשבת לפי האורך. מעל 1080p30 — עוד
+# לא נמדד: בלי זנב (השריון המלא, כמו עד היום). משנה רק כמה זיכרון הסוכן שומר לה — לא מה שמחושב (סעיף 4א במסמך).
+TAIL_PX_MAX = 1.05
+_TT_RE = re.compile(r'^(\d{3,6}),(\d{1,4}(?:\.\d{1,2})?)$')
+
+
+def tr_tail_mb(ctx) -> int:
+    """השיא הצפוי של הזנב (MB) לעבודה הזו, או 0 = בלי זנב (אין מודל מהסוכן / וידאו מעל 1080p30)."""
+    m = _TT_RE.match(os.environ.get('SNB_TT', ''))
+    if not m:
+        return 0
+    md = _read_json(ctx.pdir / 'media.json')
+    md = md if isinstance(md, dict) else {}
+    px = px_of(md)
+    if px is not None and px > TAIL_PX_MAX:
+        return 0
+    du = md.get('duration')
+    if not (_num_ok(du) and du > 0):
+        du = (ctx.st.get('spec') or {}).get('dur')
+    if not (_num_ok(du) and du > 0):
+        du = 3600
+    return int(round(float(m.group(1)) + float(m.group(2)) * min(float(du), 86400.0) / 60))
+
+
+def tr_tail(ctx) -> int:
+    """"החלק הכבד מאחורינו" — lt ב־prog.json (mem_tail). אפשר לקרוא כמה פעמים; תקלה כאן לא נוגעת בעבודה."""
+    try:
+        mb = tr_tail_mb(ctx)
+        if mb > 0 and mb != _MEM_TAIL['mb']:
+            mem_tail(mb)
+        return mb
+    except Exception:     # noqa: BLE001 — ויסות זיכרון בלבד
+        return 0
+
+
 _EV_SENT = {}
 # v365: פקודת vt → סוג האירוע בקטלוג (תמלול / יישור / בדיקה / צריבה / קליטה)
 VT_KIND = {'asr': 'asr', 'speech': 'asr', 'new': 'ingest', 'ingest': 'ingest', 'shots': 'ingest', 'edit-export': 'align', 'edit-import': 'align',
