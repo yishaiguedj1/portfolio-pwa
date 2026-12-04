@@ -1,6 +1,6 @@
 // 4/12/2026: תור העבודות בשרת — טיוטות (lib/studiodraft.js, api/studio.js, lib/studior2.js). Firestore ו־R2 מדומים:
 // טיוטה לא מתחילה לבד בשום מסלול; הקבצים ב־sq/; אותו קובץ פעם אחת; המגבלה; עריכה מכל מכשיר; רק הבעלים; qgo;
-// העתקה מ־sq/ ל־st/ (גם בחלקים) והניקוי; מחיקה אחרי יומיים עם הקבצים; מפתח משותף נשאר כל עוד צריך אותו.
+// העתקה מ־sq/ ל־st/ (גם בחלקים) והניקוי; מחיקה אחרי יום עם הקבצים; מפתח משותף נשאר כל עוד צריך אותו.
 // הרצה: node tests/studio-drafts.test.js
 const path = require('path');
 const crypto = require('crypto');
@@ -91,7 +91,7 @@ const { fakeR2, ENV } = require('./_r2fake');
   };
 
   /* ---------- 1. טהור ---------- */
-  ok(DR.DR_TTL === 2 * 86400e3 && DR.DR_MAX === 40 && DR.DR_BYTES === 20 * 1024 ** 3, 'יומיים, 40 טיוטות, 20GB (החלטת המשתמש)');
+  ok(DR.DR_TTL === 86400e3 && DR.SQ_RULE_DAYS === 2 && DR.DR_MAX === 40 && DR.DR_BYTES === 20 * 1024 ** 3, 'יום (כלל המחיקה ב־R2 — יומיים), 40 טיוטות, 20GB (החלטת המשתמש)');
   ok(DR.DUP_WIN > 0 && DR.DUP_WIN + DR.DR_TTL < DR.SQ_RULE_DAYS * 86400e3, 'קובץ משותף רק כשיספיק להעתיק לפני כלל המחיקה של R2');
   ok(DR.SQ_KEEP > 6 * 3600e3, 'העותק ב־sq/ נשאר אחרי ההעתקה יותר מתוקף קישור ההורדה של העובד (6 שעות)');
   const d1 = { id: 'a', state: 'new', dr: 1, dsz: 10, dfp: 'f'.repeat(64), dfz: 8 }, d2 = { id: 'b', state: 'new', dr: 1, dsz: 9, dfp: 'f'.repeat(64), dfz: 8 };
@@ -202,7 +202,7 @@ const { fakeR2, ENV } = require('./_r2fake');
   ok(!R.objs.has(kSq) && fsDoc(A).sqo.length === 0 && fsDoc(A).dre == null && R.objs.has(kA) && R.objs.has(kB), 'אחרי SQ_KEEP: העותק ב־sq/ נמחק, ב־st/ נשאר');
   ok(DR.drPhase(fsDoc(A), R.now) === 'none', 'ואין עוד מה לעשות');
 
-  /* ---------- 10. מחיקה אחרי יומיים; מפתח משותף נשמר כל עוד צריך ---------- */
+  /* ---------- 10. מחיקה אחרי יום; מפתח משותף נשמר כל עוד צריך ---------- */
   j = await api('create', { spec, dr: true }); const D = j.job.id, FD = j.job.folder;
   j = await api('create', { spec, dr: true }); const E = j.job.id, FE = j.job.folder;
   const vid2 = crypto.randomBytes(2 * MiB), FP2 = crypto.createHash('sha256').update(vid2).digest('hex');
@@ -216,8 +216,8 @@ const { fakeR2, ENV } = require('./_r2fake');
   ok(fsDoc(E).dr === 1, 'הטיוטה השנייה עדיין קיימת');
   R.now += DR.DR_TTL + 1000;
   nGc = await studio._drGc(dd(), R.now);
-  ok(!db.has('studioJobs/' + E) && !R.objs.has(kS) && !db.has('studioUp/' + ue.id), 'אחרי יומיים: הטיוטה נמחקת עם הקובץ (אין יותר מי שצריך אותו)');
-  ok(!db.has('studioJobs/' + C) || fsDoc(C).dr !== 1, 'כל טיוטה שלא התחילה — נמחקה אחרי יומיים');
+  ok(!db.has('studioJobs/' + E) && !R.objs.has(kS) && !db.has('studioUp/' + ue.id), 'אחרי יום: הטיוטה נמחקת עם הקובץ (אין יותר מי שצריך אותו)');
+  ok(!db.has('studioJobs/' + C) || fsDoc(C).dr !== 1, 'כל טיוטה שלא התחילה — נמחקה אחרי יום');
   ok(db.has('studioJobs/' + A) && R.objs.has(kA), 'עבודה שהתחילה — לא נמחקת עם הטיוטות (3 שבועות כרגיל)');
 
   /* ---------- 11. העלאה שהסתיימה אחרי ההתחלה ---------- */
@@ -232,7 +232,7 @@ const { fakeR2, ENV } = require('./_r2fake');
   /* ---------- 12א. כלל המחיקה ב־R2 — השרתון מגדיר בעצמו ---------- */
   const lcDoc = db.get('sysWatch/r2lc');
   ok(lcDoc && S.fromFields(lcDoc.fields).ok === 1 && S.fromFields(lcDoc.fields).add === 1, 'הבדיקה המתוזמנת הוסיפה את כלל המחיקה לדלי (sysWatch/r2lc)');
-  ok(/<Prefix>sq\/<\/Prefix>/.test(R.lc) && /<Expiration><Days>3<\/Days>/.test(R.lc) && /<DaysAfterInitiation>3</.test(R.lc), 'הכלל: sq/, מחיקה אחרי 3 ימים, ביטול העלאות חלקיות אחרי 3 ימים');
+  ok(/<Prefix>sq\/<\/Prefix>/.test(R.lc) && /<Expiration><Days>2<\/Days>/.test(R.lc) && /<DaysAfterInitiation>2</.test(R.lc), 'הכלל: sq/, מחיקה אחרי 2 ימים, ביטול העלאות חלקיות אחרי 2 ימים');
   const puts0 = R.lcPuts;
   ok((await R2.lcEnsure(R2.config(), R.deps, { id: 'snb-studio-drafts', prefix: 'sq/', days: 3 })).had && R.lcPuts === puts0, 'כלל שכבר קיים — לא נוגעים');
   R.lc = '<LifecycleConfiguration><Rule><ID>old-rule</ID><Filter><Prefix>tmp/</Prefix></Filter><Status>Enabled</Status><Expiration><Days>1</Days></Expiration></Rule></LifecycleConfiguration>';
