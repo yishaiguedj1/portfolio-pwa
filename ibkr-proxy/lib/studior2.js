@@ -49,6 +49,17 @@ function newId(folder) {
   return folder + '_' + s;
 }
 const keyOf = (uid, id) => (UID_RE.test(String(uid || '')) && isId(id) ? 'st/' + uid + '/' + id : '');
+/* 4/12/2026 (טיוטות התור): קובץ של טיוטה נכתב ל־sq/<uid>/<מזהה> — כלל המחיקה של R2 (רשת ביטחון) לפי תחילת הנתיב.
+   הנתיב האמיתי נשמר ברשומת ההעלאה (rec.k): קובץ שעוד לא הועתק ל־st/, או אותו סרטון בשתי טיוטות (מפתח משותף ב־sq/ של
+   אותו משתמש). כל מקום שניגש לקובץ — דרך keyIn: הנתיב מהרשומה רק כשהיא של אותו משתמש ותחת st/ או sq/ שלו */
+const sqKeyOf = (uid, id) => (UID_RE.test(String(uid || '')) && isId(id) ? 'sq/' + uid + '/' + id : '');
+function keyIn(uid, id, rec) {
+  const k = keyOf(uid, id);
+  if (!k) return '';
+  const r = rec && typeof rec === 'object' ? rec : null;
+  const rk = r && r.uid === uid && typeof r.k === 'string' ? r.k : '';
+  return rk && R2.okKey(rk) && (rk === k || (rk.startsWith('sq/' + uid + '/') && ID_RE.test(rk.slice(('sq/' + uid + '/').length)))) ? rk : k;
+}
 
 /* רשומת העלאה: k (מפתח), s (גודל), t (סוג), n (שם לתצוגה), up (מזהה ה־Multipart), ps (גודל חלק), ok (הושלם), at, by, uid */
 function normRec(x) {
@@ -58,6 +69,10 @@ function normRec(x) {
     ps: Math.max(0, Math.floor(Number(x.ps) || 0)), ok: x.ok ? 1 : 0, at: Math.max(0, Number(x.at) || 0),
     by: x.by === 'worker' ? 'worker' : 'phone', uid: String(x.uid || '') };
   if (/^[a-f0-9]{64}$/.test(String(x.bk || ''))) r.bk = String(x.bk);   // Background Fetch: hash של מפתח הסיום
+  const mcp = x.mcp;   // 4/12/2026: העתקה בחלקים מ־sq/ ל־st/ שבאמצע (up = ההעלאה ב־st/, ps = גודל חלק, e = ה־ETag של מה שהועתק)
+  if (mcp && typeof mcp === 'object' && typeof mcp.up === 'string' && mcp.up && Number(mcp.ps) > 0 && Array.isArray(mcp.e)) {
+    r.mcp = { up: mcp.up.slice(0, 400), ps: Math.floor(Number(mcp.ps)), e: mcp.e.filter((t) => typeof t === 'string' && t.length < 100).slice(0, 10000) };
+  }
   return R2.okKey(r.k) && r.s > 0 && UID_RE.test(r.uid) ? r : null;
 }
 
@@ -82,7 +97,7 @@ const okType = (t) => (/^[\w.+-]+\/[\w.+-]+$/.test(t || '') ? t : 'application/o
 /* פתיחה / המשך של העלאה.
    id ריק = קובץ חדש בתיקייה; id קיים = המשך (אותו גודל) או תוכן חדש לאותו קובץ (replace — איכויות הצפייה מחליפות את המקור).
    rec = הרשומה השמורה של ה־id הזה (אם יש). */
-async function upStart(c, deps, { uid, folder, id, size, type, name, rec, by, replace }) {
+async function upStart(c, deps, { uid, folder, id, size, type, name, rec, by, replace, dr }) {
   if (!isFolder(folder) || !UID_RE.test(String(uid || ''))) return { res: { ok: false, error: 'bad_folder' } };
   if (id && !inFolder(id, folder)) return { res: { ok: false, error: 'bad_id' } };
   size = Math.floor(Number(size) || 0);
@@ -100,7 +115,7 @@ async function upStart(c, deps, { uid, folder, id, size, type, name, rec, by, re
   }
   if (r && r.up) await R2.mpAbort(c, deps, r.k, r.up).catch(() => null);
   id = id || newId(folder);
-  const k = keyOf(uid, id);
+  const k = dr && by !== 'worker' ? sqKeyOf(uid, id) : keyOf(uid, id);   // טיוטה — sq/ (העלאה מהטלפון בלבד)
   const t = okType(type);
   r = { k, s: size, t, n: String(name || (r && r.n) || '').slice(0, 200), up: await R2.mpCreate(c, deps, k, t), ps: by === 'worker' ? R2.partSize(size) : phonePartSize(size),
     ok: 0, at: (deps.now || Date.now)(), by: by === 'worker' ? 'worker' : 'phone', uid };
@@ -144,7 +159,7 @@ const sha = (x) => crypto.createHash('sha256').update(String(x)).digest('hex');
 /* Background Fetch: פתיחה / המשך של העלאה עם קישורים לכל החלקים החסרים (3 ימים) + מפתח סיום חדש.
    העלאה קיימת באותו גודל ממשיכה (גם בחלקים של 8MiB מההעלאה הרגילה), כל עוד החלק נכנס בבקשה אחת ויש עד BG_MAX_PARTS חלקים חסרים;
    אחרת — no_bg, והטלפון ממשיך בהעלאה הרגילה */
-async function upBg(c, deps, { uid, folder, id, size, type, name, rec }) {
+async function upBg(c, deps, { uid, folder, id, size, type, name, rec, dr }) {
   if (!isFolder(folder) || !UID_RE.test(String(uid || ''))) return { res: { ok: false, error: 'bad_folder' } };
   if (id && !inFolder(id, folder)) return { res: { ok: false, error: 'bad_id' } };
   size = Math.floor(Number(size) || 0);
@@ -163,7 +178,7 @@ async function upBg(c, deps, { uid, folder, id, size, type, name, rec }) {
   if (!m) {
     if (r && r.up) await R2.mpAbort(c, deps, r.k, r.up).catch(() => null);
     id = id || newId(folder);
-    const k = keyOf(uid, id);
+    const k = dr ? sqKeyOf(uid, id) : keyOf(uid, id);
     r = { k, s: size, t: okType(type), n: String(name || (r && r.n) || '').slice(0, 200), up: await R2.mpCreate(c, deps, k, okType(type)),
       ps: bgPartSize(size), ok: 0, at: (deps.now || Date.now)(), by: 'phone', uid };
     m = missingOf(r, []);
@@ -188,7 +203,7 @@ async function bgDone(c, deps, { id, rec, up, fk }) {
 /* הקובץ קיים ב־R2 ושייך לתיקייה — כמו driveFileInFolder: { id, name, size } או null */
 async function fileIn(c, deps, { uid, folder, id, rec }) {
   if (!inFolder(id, folder)) return null;
-  const k = keyOf(uid, id);
+  const k = keyIn(uid, id, rec);
   if (!k) return null;
   const h = await R2.head(c, deps, k);
   if (!h) return null;
@@ -197,9 +212,9 @@ async function fileIn(c, deps, { uid, folder, id, rec }) {
 }
 
 /* קישור הורדה לקובץ קיים. worker → 6 שעות; phone → שעה, ושם להורדה אם ביקשו */
-async function getUrl(c, deps, { uid, folder, id, by, name }) {
+async function getUrl(c, deps, { uid, folder, id, by, name, rec }) {
   if (!inFolder(id, folder)) return { ok: false, error: 'bad_id' };
-  const k = keyOf(uid, id);
+  const k = keyIn(uid, id, rec);
   const h = k ? await R2.head(c, deps, k) : null;
   if (!h) return { ok: false, error: 'not_found' };
   const q = {};
@@ -208,22 +223,61 @@ async function getUrl(c, deps, { uid, folder, id, by, name }) {
     size: h.size, type: h.type || '', exp: (deps.now || Date.now)() + (by === 'worker' ? GET_TTL : VIEW_TTL) * 1000 };
 }
 
-async function delFile(c, deps, { uid, folder, id, rec }) {
+async function delFile(c, deps, { uid, folder, id, rec, keep }) {
   if (!inFolder(id, folder)) return false;
   const r = normRec(rec);
   if (r && r.up) await R2.mpAbort(c, deps, r.k, r.up).catch(() => null);
-  await R2.del(c, deps, keyOf(uid, id));
+  if (r && r.mcp && r.mcp.up) await R2.mpAbort(c, deps, keyOf(uid, id), r.mcp.up).catch(() => null);
+  const k = keyIn(uid, id, rec);
+  if (k && !(keep && keep.has(k))) await R2.del(c, deps, k);   // keep — מפתח משותף ב־sq/ שטיוטה אחרת עוד משתמשת בו
+  if (k !== keyOf(uid, id)) await R2.del(c, deps, keyOf(uid, id));   // ההעתקה ל־st/ (אם התחילה)
   return true;
 }
 
 /* מחיקת כל הקבצים של תיקייה (מחיקת העבודה שהתיקייה שלה) + ביטול העלאות פתוחות */
-async function purgeFolder(c, deps, { uid, folder, recs }) {
+async function purgeFolder(c, deps, { uid, folder, recs, keep }) {
   if (!isFolder(folder) || !UID_RE.test(String(uid || ''))) return 0;
-  for (const r of (recs || []).map(normRec).filter((x) => x && x.up && x.uid === uid)) await R2.mpAbort(c, deps, r.k, r.up).catch(() => null);
-  const keys = await R2.list(c, deps, 'st/' + uid + '/' + folder + '_');
-  for (const it of keys) await R2.del(c, deps, it.key);
-  return keys.length;
+  const rs = (recs || []).map(normRec).filter((x) => x && x.uid === uid);
+  for (const r of rs.filter((x) => x.up)) await R2.mpAbort(c, deps, r.k, r.up).catch(() => null);
+  for (const x of recs || []) { const r = normRec(x); if (r && r.uid === uid && r.mcp && isId(x.id)) await R2.mpAbort(c, deps, keyOf(uid, x.id), r.mcp.up).catch(() => null); }   // העתקה ל־st/ שבאמצע
+  // 4/12/2026: גם sq/ (טיוטה) — הקבצים בתיקייה, ומפתח משותף שהרשומות שלה מצביעות עליו; keep = מה שטיוטה אחרת עוד צריכה
+  const keys = new Set((await R2.list(c, deps, 'st/' + uid + '/' + folder + '_')).map((it) => it.key));
+  for (const it of await R2.list(c, deps, 'sq/' + uid + '/' + folder + '_')) keys.add(it.key);
+  for (const r of rs) if (r.k.startsWith('sq/' + uid + '/')) keys.add(r.k);
+  let n = 0;
+  for (const k of keys) if (!(keep && keep.has(k))) { await R2.del(c, deps, k); n++; }
+  return n;
+}
+/* 4/12/2026 (טיוטות התור): העתקת קובץ מ־sq/ ל־st/<uid>/<אותו מזהה> — בתוך R2, בלי תעבורה. עד COPY_ONE בבקשה אחת;
+   גדול יותר — בחלקים של MC_PS (UploadPartCopy), עם המשך: המצב ברשומה (mcp), וכל קריאה ממשיכה עד until (שעון אמיתי).
+   מחזיר { rec, done } — rec החדש לשמור (k = st/ כשנגמר), done = הועתק ונבדק (HEAD בגודל) */
+const COPY_ONE = 256 * 1024 * 1024;
+const MC_PS = 512 * 1024 * 1024;
+const MV = { one: COPY_ONE, ps: MC_PS };   // בבדיקות — קטן (חלקים אמיתיים של 512MiB לא נכנסים לזיכרון של בדיקה)
+async function moveStep(c, deps, { uid, id, rec, until }) {
+  const r = normRec(rec);
+  const dst = keyOf(uid, id);
+  if (!r || r.uid !== uid || !dst) return { rec: null, done: false, error: 'bad_rec' };
+  if (!r.k.startsWith('sq/' + uid + '/') || r.k === dst) return { rec: r, done: true };
+  if (!r.ok || r.up) return { rec: r, done: false, error: 'uploading' };   // ההעלאה עוד פתוחה — ממשיכים אחריה
+  const fin = async () => {
+    const h = await R2.head(c, deps, dst);
+    if (!h || h.size !== r.s) return { rec: Object.assign({}, r, { mcp: null }), done: false, error: 'r2_size' };
+    return { rec: Object.assign({}, r, { k: dst, mcp: null }), done: true, src: r.k };
+  };
+  if (r.s <= MV.one) { await R2.copy(c, deps, r.k, dst, r.t); return fin(); }
+  const PS = MV.ps;
+  let mcp = r.mcp && r.mcp.ps === PS ? r.mcp : null;
+  if (!mcp) mcp = { up: await R2.mpCreate(c, deps, dst, r.t), ps: PS, e: [] };
+  const n = R2.partsOf(r.s, PS);
+  while (mcp.e.length < n) {
+    if (Date.now() >= until) return { rec: Object.assign({}, r, { mcp }), done: false, error: 'more' };
+    const i = mcp.e.length + 1, a = (i - 1) * PS, b = Math.min(r.s, i * PS) - 1;
+    mcp = Object.assign({}, mcp, { e: mcp.e.concat(await R2.mpCopyPart(c, deps, dst, mcp.up, i, r.k, a, b)) });
+  }
+  await R2.mpComplete(c, deps, dst, mcp.up, mcp.e.map((etag, i) => ({ n: i + 1, etag })));
+  return fin();
 }
 
-module.exports = { isFolder, isId, folderOfId, inFolder, folderFor, newId, keyOf, normRec, missingOf, upStart, upParts, upDone, upBg, bgDone, fileIn, getUrl, delFile,
+module.exports = { isFolder, isId, folderOfId, inFolder, folderFor, newId, keyOf, sqKeyOf, keyIn, moveStep, COPY_ONE, MC_PS, MV, normRec, missingOf, upStart, upParts, upDone, upBg, bgDone, fileIn, getUrl, delFile,
   purgeFolder, URLS_PER_CALL, MAX, BG_PS, BG_STEPS, bgPartSize, BG_PART_MAX, BG_TTL, BG_MAX_PARTS, phonePartSize, PHONE_PS_MIN };

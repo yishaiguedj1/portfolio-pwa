@@ -264,10 +264,45 @@ async function mpComplete(c, deps, key, up, parts) {
   if (r.status !== 200 || /<Error>/.test(x)) { if (r.status === 200) { const e = new Error('r2_mpcomplete_' + tag(x, 'Code')); e.status = 500; throw e; } await fail(r, 'mpcomplete'); }
   return true;
 }
+/* 4/12/2026 (טיוטות התור): העתקה בתוך הדלי בחלקים (UploadPartCopy) — לקובץ גדול מכדי להעתיק בבקשה אחת בזמן של הפונקציה.
+   חלק n = הבתים start..end (כולל) של src. מחזיר את ה־ETag של החלק */
+async function mpCopyPart(c, deps, key, up, n, src, start, end) {
+  if (!okKey(key) || !okKey(src)) throw new Error('bad_key');
+  const r = await raw(c, deps, { method: 'PUT', key, query: { partNumber: String(n), uploadId: up },
+    headers: { 'x-amz-copy-source': '/' + c.bucket + '/' + enc(src, true), 'x-amz-copy-source-range': 'bytes=' + Math.max(0, start) + '-' + Math.max(0, end) } });
+  const x = r.status === 200 ? await r.text().catch(() => '') : '';
+  if (r.status !== 200 || /<Error>/.test(x)) { if (r.status === 200) { const e = new Error('r2_copypart'); e.status = 500; throw e; } await fail(r, 'copypart'); }
+  const et = unx(tag(x, 'ETag')).replace(/"/g, '');
+  if (!et) throw new Error('r2_copypart_noetag');
+  return '"' + et + '"';
+}
 async function mpAbort(c, deps, key, up) {
   const r = await raw(c, deps, { method: 'DELETE', key, query: { uploadId: up } });
   if (r.status !== 204 && r.status !== 200 && r.status !== 404) await fail(r, 'mpabort');
   return true;
+}
+/* 4/12/2026 (בקשת המשתמש — "אתה לא יכול להוסיף את זה בעצמך?"): כלל מחזור חיים בדלי (רשת הביטחון של טיוטות התור).
+   קורא את הכללים הקיימים; כלל עם אותו ID או אותו prefix כבר קיים — לא נוגעים; אחרת מוסיפים אותו ומשאירים את כל השאר
+   (PutBucketLifecycleConfiguration מחליף את כל הרשימה). מפתח בלי הרשאה להגדרות הדלי → { ok: false, error: 'no_perm' } —
+   ואז הצעד הידני ב־Cloudflare. מחזיר { ok, had | added, error } */
+async function lcEnsure(c, deps, { id, prefix, days }) {
+  if (!/^[A-Za-z0-9_-]{3,60}$/.test(String(id || '')) || !okKey(String(prefix || '').replace(/\/$/, '')) || !(days >= 1 && days <= 365)) throw new Error('bad_rule');
+  const g = await raw(c, deps, { method: 'GET', key: '', query: { lifecycle: '' } });
+  const gx = await g.text().catch(() => '');
+  if (g.status === 403) return { ok: false, error: 'no_perm' };
+  if (g.status !== 200 && !(g.status === 404 && /NoSuchLifecycleConfiguration/.test(gx))) return { ok: false, error: 'lc_get_' + g.status };
+  const rules = g.status === 200 ? tags(gx, 'Rule') : [];
+  if (rules.some((r) => unx(tag(r, 'ID')) === id || unx(tag(r, 'Prefix')) === prefix)) return { ok: true, had: true };
+  const d = String(Math.round(days));
+  const mine = '<Rule><ID>' + id + '</ID><Filter><Prefix>' + xesc(prefix) + '</Prefix></Filter><Status>Enabled</Status><Expiration><Days>' + d + '</Days></Expiration>'
+    + '<AbortIncompleteMultipartUpload><DaysAfterInitiation>' + d + '</DaysAfterInitiation></AbortIncompleteMultipartUpload></Rule>';
+  const body = '<?xml version="1.0" encoding="UTF-8"?><LifecycleConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+    + rules.map((r) => '<Rule>' + r + '</Rule>').join('') + mine + '</LifecycleConfiguration>';
+  const p = await raw(c, deps, { method: 'PUT', key: '', query: { lifecycle: '' }, body,
+    headers: { 'content-type': 'application/xml', 'content-md5': crypto.createHash('md5').update(body).digest('base64') } });
+  if (p.status === 403) return { ok: false, error: 'no_perm' };
+  if (p.status !== 200 && p.status !== 204) return { ok: false, error: 'lc_put_' + p.status };
+  return { ok: true, added: true };
 }
 /* בדיקה שההעלאה שלמה: כל החלקים 1..N קיימים, כולם באותו גודל חוץ מהאחרון, והסכום = הגודל שהוצהר.
    מחזירה {ok, missing:[n…]} — הטהורה, כדי שהשרתון לא יסגור קובץ חסר או מורכב מחלקים לא נכונים. */
@@ -313,5 +348,5 @@ async function health(c, deps, origin) {
   }
 }
 
-module.exports = { sign, config, okKey, locate, presign, head, putCond, getCond, getRange, copy, del, list, getText, putText, getBuf, putBuf, mpCreate, mpList, mpPartUrl, mpComplete, mpAbort,
+module.exports = { sign, config, okKey, locate, presign, head, putCond, getCond, getRange, copy, del, list, getText, putText, getBuf, putBuf, mpCreate, mpList, mpPartUrl, mpComplete, mpAbort, mpCopyPart, lcEnsure,
   partSize, partsOf, partsCheck, health, PART_MIN, MIB, _reset: () => _where.clear() };
