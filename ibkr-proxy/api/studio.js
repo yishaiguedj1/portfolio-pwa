@@ -38,6 +38,7 @@ const ETA = require('../lib/studioeta');
 const VI = require('../lib/studiovi');   // 9/11/2026: ניתוח סרטונים
 const PG = require('../lib/studioprog');   // 27/10/2026: ההתקדמות המשוערת של השלב (= הפס בטלפון) — להתראות בווילון   // 10/10/2026: צפי זמנים נלמד לכל שלב
 const SC = require('../lib/studioscan');
+const DR = require('../lib/studiodraft');   // 4/12/2026: טיוטות תור העבודות בשרת
 const PIR = require('../lib/studiopir');   // v379: דוח אחרי תקלה   // v378: בדיקת מוכנות ותחזוקה
 const R2 = require('../lib/r2');   // ת4: האחסון ב־Cloudflare R2
 const BK = require('../lib/backup');
@@ -1349,10 +1350,11 @@ async function watch(req, res, deps) {
   const lc = await learnBatch(deps, now).catch(() => -1);   // 15/10/2026 (מ׳2): קורפוס הטקסט — האצווה היומית ומחיקה אחרי 24 חודשים
   const lw = await learnWeekly(deps, now).catch(() => -1);   // 20/10/2026 (מ׳7): הסיכום השבועי של המעבדה — התראה למנהל
   const jg = await jobGc(deps, now).catch(() => -1);   // 21/10/2026: עבודות ב־R2 שהסתיימו לפני יותר מחודש
+  const dg = await drGc(deps, now).catch(() => -1);   // 4/12/2026: טיוטות התור — מחיקה אחרי יומיים, העתקה ל־st/, ניקוי sq/
   const us = await usageSnap(deps, now).catch(() => -1);   // 23/10/2026: נקודה לשעה לאחוזי השימוש של הספקים (היסטוריה של חודש)
   const fa = await fundWatch(deps, now).catch(() => -1);   // 25/10/2026: בקרת הדיוק של מנתח החברות — התראה כשמשהו נשבר
   const sv = await svcWatch(deps, now).catch(() => -1);   // 26/10/2026: כל השירותים — התראה למנהל מ־70% מהמכסה
-  return res.status(200).json({ ok: true, down, ar, sa, st, bk, ob, aw, lc, lw, jg, us, fa, sv });
+  return res.status(200).json({ ok: true, down, ar, sa, st, bk, ob, aw, lc, lw, jg, dg, us, fa, sv });
 }
 /* 21/10/2026 (בקשת המשתמש): עבודה ב־R2 שהסתיימה לפני SC.jobTtl (ייצור 21 יום — 10/11/2026, היה 30; ניסוי 7 — 26/10/2026) נמחקת כמו "מחיקה" בטלפון —
    removeJobRec: קודם הרשומה במאגר הלמידה נשמרת (learnSave), ואז הרשומה, הקבצים ב־R2, ההפקות מחדש וגיליונות ה־AI.
@@ -1386,6 +1388,85 @@ async function jobGc(deps, now) {
     if (j && j.uid === x.uid && SC.srcExpired(j, now)) { try { if (await srcPurge(deps, j, now)) n++; } catch (e) {} }
   }
   return n;
+}
+/* 4/12/2026 (בקשת המשתמש — תור העבודות בשרת): הבדיקה המתוזמנת של הטיוטות. שאילתה אחת: dre <= עכשיו (טווח על שדה אחד —
+   אינדקס אוטומטי), עד DRGC_MAX — רק מה שהגיע זמנו, בלי לסרוק טיוטות (מכסת Firestore). לכל אחת (DR.drPhase):
+   expire — טיוטה שלא התחילה יומיים: נמחקת עם הקבצים; move — עבודה שהתחילה: העתקה מ־sq/ ל־st/ עד שנגמר הזמן (DRGC_BUDGET);
+   sweep — 7 שעות אחרי ההעתקה: מוחקים את העותק ב־sq/ (חוץ ממפתח משותף שעוד בשימוש). כלל המחיקה ב־R2 על sq/ — רשת ביטחון */
+const DRGC_MAX = 20, DRGC_BUDGET = 12e3, QG_BUDGET = 15e3, MV_TRIES = 30, MV_WAIT = 15 * 60e3;
+async function drDue(deps, now) {
+  const r = await fsCall(deps, 'POST', ':runQuery', { structuredQuery: { from: [{ collectionId: 'studioJobs' }],
+    where: { fieldFilter: { field: { fieldPath: 'dre' }, op: 'LESS_THAN_OR_EQUAL', value: { integerValue: String(Math.round(now)) } } }, limit: DRGC_MAX } });
+  if (r.status !== 200) throw new Error('fs_http_' + r.status);
+  return (Array.isArray(r.j) ? r.j : []).filter((x) => x && x.document && x.document.name)
+    .map((x) => Object.assign(S.fromFields(x.document.fields), { id: String(x.document.name).split('/').pop() }));
+}
+/* כלל המחיקה של R2 על sq/ — השרתון מוודא אותו בעצמו (פעם ביום למופע; הצליח — לא שוב עד שהמופע עולה מחדש). התוצאה ב־sysWatch/r2lc
+   (ok, err, at) — 'no_perm' = המפתח של R2 בלי הרשאה להגדרות הדלי: הצעד הידני ב־Cloudflare (docs/studio-server.md) */
+const LC_EVERY = 24 * 3600e3;
+let lcAt = 0, lcOk = false;
+async function lcCheck(deps, now) {
+  if (lcOk || Math.abs(now - lcAt) < LC_EVERY) return;
+  lcAt = now;
+  const c = R2.config();
+  if (!c.ok) return;
+  const r = await R2.lcEnsure(c, r2deps(deps), { id: 'snb-studio-drafts', prefix: 'sq/', days: DR.SQ_RULE_DAYS }).catch((e) => ({ ok: false, error: String((e && e.message) || 'lc').slice(0, 40) }));
+  lcOk = !!r.ok;
+  await patchDoc(deps, 'sysWatch', 'r2lc', { ok: r.ok ? 1 : 0, err: r.error || '', add: r.added ? 1 : 0, at: now }).catch(() => {});
+}
+async function drGc(deps, now) {
+  if (process.env.SNB_DRGC === 'off') return 0;
+  await lcCheck(deps, now).catch(() => {});
+  const until = Date.now() + DRGC_BUDGET;
+  let n = 0;
+  for (const j of await drDue(deps, now)) {
+    if (!UID_RE.test(String(j.uid || ''))) continue;
+    const ph = DR.drPhase(j, now);
+    try {
+      if (ph === 'expire') { await drDrop(deps, j); n++; }
+      else if (ph === 'move') { if (Date.now() < until) { await drMove(deps, j, now, until); n++; } }
+      else if (ph === 'sweep') { await drSweep(deps, j); n++; }
+      else if (ph === 'clear') await patchJob(deps, j.id, { dre: null });
+    } catch (e) {}
+  }
+  return n;
+}
+/* טיוטה שנמחקת (יומיים / "להסיר"): המסמך, הקבצים ב־sq/ (חוץ ממשותף בשימוש) והרשומות. לא למאגר הלמידה — לא רצה */
+async function drDrop(deps, j) {
+  await delDoc(deps, 'studioJobs', j.id);
+  await r2Purge(deps, j.uid, j);
+}
+/* העתקה מ־sq/ ל־st/ של כל הקבצים בתיקייה — עד until. ההעלאה עוד פתוחה — מחכים (MV_WAIT); נגמר הזמן — הריצה הבאה.
+   הכל הועתק → mv: 0, והמפתחות הישנים (sqo) נמחקים אחרי SQ_KEEP. עד ההעתקה העובד מוריד מ־sq/ (keyIn לפי הרשומה) */
+async function drMove(deps, j, now, until) {
+  const c = R2.config();
+  if (!c.ok || !SR.isFolder(j.folder)) { await patchJob(deps, j.id, { mv: 0, dre: null }); return; }
+  const recs = await query(deps, 'studioUp', { f: j.folder }, 200);
+  let wait = false, more = false;
+  const moved = [];
+  for (const x of recs) {
+    const r = SR.normRec(x);
+    if (!r || r.uid !== j.uid || !DR.isSqOf(j.uid, r.k)) continue;
+    if (Date.now() >= until) { more = true; break; }
+    let m;
+    try { m = await SR.moveStep(c, r2deps(deps), { uid: j.uid, id: x.id, rec: r, until }); } catch (e) { m = { done: false, error: 'r2' }; }
+    if (m.rec && (m.done || m.rec.mcp)) await patchDoc(deps, 'studioUp', x.id, Object.assign({}, m.rec, { f: j.folder }, m.rec.mcp ? {} : { mcp: null }));
+    if (m.done) { if (m.src) moved.push(m.src); } else if (m.error === 'uploading') wait = true; else more = true;
+  }
+  const sqo = [...new Set(DR.keysOf(j.sqo).concat(moved))].slice(-DR.SQ_MAX);
+  const tries = (Number(j.mvn) || 0) + (more && !moved.length ? 1 : 0);
+  const gone = wait && now - (j.created || 0) > DR.SQ_RULE_DAYS * 864e5;   // העלאה שננטשה — כלל המחיקה של R2 כבר לקח אותה
+  if ((wait || more) && tries < MV_TRIES && !gone) { await patchJob(deps, j.id, { sqo, mvn: tries, dre: wait && !more ? now + MV_WAIT : now }); return; }
+  await patchJob(deps, j.id, { mv: 0, mvn: 0, sqo, dre: sqo.length ? now + DR.SQ_KEEP : null });   // MV_TRIES נכשלו — מוותרים (הקובץ נשאר ב־sq/; כלל המחיקה)
+}
+/* 7 שעות אחרי ההעתקה: מוחקים את המפתחות הישנים ב־sq/ — רק אם אין טיוטה / העתקה אחרת שמשתמשת בהם (אותו סרטון) */
+async function drSweep(deps, j) {
+  const c = R2.config();
+  if (c.ok) {
+    const keep = DR.sqRefs(await listJobs(deps, j.uid), j.id);
+    for (const k of DR.keysOf(j.sqo)) if (DR.isSqOf(j.uid, k) && !keep.has(k)) await R2.del(c, r2deps(deps), k);
+  }
+  await patchJob(deps, j.id, { sqo: [], dre: null });
 }
 /* מחיקת סרטון המקור של עבודה (והקבצים שנגזרים ממנו). לא כשעבודה אחרת באותה תיקייה עוד רצה (הפקה מחדש / AI) או היא עבודת זהב —
    אז נשאר, והסריקה הבאה תנסה שוב. הרשומה מסומנת sx; איכויות הצפייה ונקודות השמירה יורדות ממנה */
@@ -2241,7 +2322,7 @@ const filesReady = (job) => job.kind === 'dx' || (S.isVj(job) ? !!S.normVjp(job.
 const jobView = (j, now) => Object.assign(S.publicJob(j, now), updWaiting(j, now) ? { uw: 1 } : {});
 async function startJob(deps, uid, job, body, now, g) {
   const r = await startJob0(deps, uid, job, body, now, g);
-  const o = r[1], e = !o.ok && o.error && !['state', 'no_files'].includes(o.error) ? String(o.error).slice(0, 40) : '';
+  const o = r[1], e = !o.ok && o.error && !['state', 'no_files', 'draft'].includes(o.error) ? String(o.error).slice(0, 40) : '';
   if (e || (o.ok && job.sw)) {   // רישום הסירוב (או ניקוי שלו) לא מפיל את התשובה
     await patchJob(deps, job.id, e ? { sw: e, swt: now } : { sw: '', swt: 0 }).catch(() => {});
     if (o.job) o.job = Object.assign({}, o.job, { sw: e });
@@ -2252,6 +2333,7 @@ async function startJob0(deps, uid, job, body, now, g) {
   const view = (x) => jobView(x, now);
   const st = S.effState(job, now).state;
   if (!['tr', 'rr', 'ai', 'dx'].includes(job.kind) || st !== 'new') return [409, { ok: false, error: 'state', job: view(job) }];
+  if (job.dr === 1 && !g.go) return [409, { ok: false, error: 'draft', job: view(job) }];   // 4/12/2026: טיוטה — רק "להתחיל" (qgo)
   if (!filesReady(job)) return [409, { ok: false, error: 'no_files' }];
   if (job.kind === 'tr' && !S.langReady(job.spec)) return [400, { ok: false, error: 'lang_unsupported', job: view(job) }];
   if (job.spec && job.spec.vi === 1 && !g.adm && !(await flagOn(deps, 'st_vi', now))) return [409, { ok: false, error: 'vi_off', job: view(job) }];   // 9/11/2026: המתג כבה בין היצירה להתחלה
@@ -2465,7 +2547,7 @@ async function shareOp(req, res, body, deps) {
       vis: await sign(aux('vis'), 'application/octet-stream'), thumb: await sign(aux('thumb'), 'image/jpeg') });
   } catch (e) { return res.status(503).json({ ok: false, error: 'r2_off' }); }
 }
-async function r2Files(deps, op, body, uid, folder, by) {
+async function r2Files(deps, op, body, uid, folder, by, job) {
   if (!SR.isFolder(folder)) return [400, { ok: false, error: 'not_r2' }];
   const c = R2.config();
   if (!c.ok) return [503, { ok: false, error: 'r2_off' }];
@@ -2479,18 +2561,54 @@ async function r2Files(deps, op, body, uid, folder, by) {
   }
   if ((id || (op !== 'up' && op !== 'bg')) && !SR.inFolder(id, folder)) return [400, { ok: false, error: 'bad_id' }];
   const rec = id ? await upRec(deps, id) : null;
+  const dr = by === 'phone' && DR.isDraft(job);   // 4/12/2026: טיוטה בתור — הקבצים ל־sq/ (כלל המחיקה של R2), המגבלה, ואותו קובץ פעם אחת
+  const now = deps.now || Date.now();
+  if (dr && !id && (op === 'up' || op === 'bg')) {
+    const all = await listJobs(deps, uid);
+    const size = Math.floor(Number(body.size) || 0);
+    const d = DR.dupOf(all, body.fp, size, job.id);
+    const r0 = d ? SR.normRec(await upRec(deps, d.dfi)) : null;
+    if (d && DR.dupFresh(r0, uid, size, now)) {
+      // אותו סרטון כבר עלה לטיוטה אחרת: רשומה חדשה בתיקייה של הטיוטה הזו שמצביעה על אותו קובץ ב־sq/ — בלי העלאה
+      const nid = SR.newId(folder);
+      await patchDoc(deps, 'studioUp', nid, Object.assign({}, r0, { up: '', f: folder }));
+      await drNote(deps, job, { k: r0.k, size, fp: body.fp, id: nid }, now);
+      return [200, { ok: true, id: nid, file: { size: r0.s }, done: [], urls: {}, dup: 1 }];
+    }
+    if (DR.drRoom(all, job.id, size)) return [409, Object.assign({ ok: false, error: 'draft_full' }, drLim(all))];
+  }
   let out;
-  if (op === 'up') out = await SR.upStart(c, rd, { uid, folder, id, size: body.size, type: body.type, name: body.name, rec, by, replace: by === 'worker' && body.replace === true });
-  else if (op === 'bg' && by === 'phone') out = await SR.upBg(c, rd, { uid, folder, id, size: body.size, type: body.type, name: body.name, rec });   // 23/10/2026: Background Fetch
+  if (op === 'up') out = await SR.upStart(c, rd, { uid, folder, id, size: body.size, type: body.type, name: body.name, rec, by, replace: by === 'worker' && body.replace === true, dr });
+  else if (op === 'bg' && by === 'phone') out = await SR.upBg(c, rd, { uid, folder, id, size: body.size, type: body.type, name: body.name, rec, dr });   // 23/10/2026: Background Fetch
   else if (op === 'parts') out = await SR.upParts(c, rd, { id, rec, up: body.up, uid });
   else if (op === 'done') out = await SR.upDone(c, rd, { id, rec, up: body.up, uid });
-  else if (op === 'url') return [200, await SR.getUrl(c, rd, { uid, folder, id, by, name: body.name ? String(body.name) : '' })];
-  else if (op === 'del') { await SR.delFile(c, rd, { uid, folder, id, rec }); if (rec) await delDoc(deps, 'studioUp', id).catch(() => null); return [200, { ok: true }]; }
+  else if (op === 'url') return [200, await SR.getUrl(c, rd, { uid, folder, id, by, name: body.name ? String(body.name) : '', rec })];
+  else if (op === 'del') {
+    const r = SR.normRec(rec), sq = !!(r && DR.isSqOf(uid, r.k));
+    const keep = sq ? DR.sqRefs(await listJobs(deps, uid), job ? job.id : '') : null;   // מפתח משותף שטיוטה אחרת צריכה — נשאר
+    await SR.delFile(c, rd, { uid, folder, id, rec, keep });
+    if (rec) await delDoc(deps, 'studioUp', id).catch(() => null);
+    if (sq && job && DR.keysOf(job.dsq).includes(r.k)) await patchJob(deps, job.id, { dsq: DR.keysOf(job.dsq).filter((k) => k !== r.k), dsz: Math.max(0, (Number(job.dsz) || 0) - r.s) });
+    return [200, { ok: true }];
+  }
   else return [400, { ok: false, error: 'bad_op' }];
   const fid = out.res.id || id;
   if (out.rec && fid) await patchDoc(deps, 'studioUp', fid, Object.assign({}, out.rec, { f: folder }));
+  if (dr && !id && out.res.ok && out.rec && fid) await drNote(deps, job, { k: out.rec.k, size: out.rec.s, fp: body.fp, id: fid }, now);
+  // עבודה שהתחילה בזמן שהקובץ עוד עלה ל־sq/ — בסיום ההעלאה: להעתיק ל־st/ (הבדיקה המתוזמנת, drGc)
+  if (op === 'done' && out.res.ok && out.rec && job && !DR.isDraft(job) && DR.isSqOf(uid, out.rec.k) && job.mv !== 1) {
+    await patchJob(deps, job.id, { mv: 1, dre: now, dsq: [...new Set(DR.keysOf(job.dsq).concat(out.rec.k))] });
+  }
   return [200, out.res];
 }
+/* 4/12/2026: קובץ חדש בטיוטה — המפתח ב־sq/ (dsq), כמה עלה (dsz), והטביעה של הסרטון (dfp/dfz/dfi — לזיהוי אותו קובץ) */
+async function drNote(deps, job, { k, size, fp, id }, now) {
+  const pt = { dsq: [...new Set(DR.keysOf(job.dsq).concat(k))].slice(-DR.SQ_MAX), dsz: (Number(job.dsz) || 0) + Math.max(0, size || 0), updated: now };
+  if (DR.FP_RE.test(String(fp || ''))) Object.assign(pt, { dfp: fp, dfz: size, dfi: id });
+  await patchJob(deps, job.id, pt);
+  Object.assign(job, pt);
+}
+const drLim = (all) => { const u = DR.drUse(all); return { dl: { n: u.n, b: u.bytes, nm: DR.DR_MAX, bm: DR.DR_BYTES } }; };
 /* רישום קובץ שעלה ל־R2 בעבודה (op:'file' מהטלפון, ו־r2bgDone מה־service worker): קיים, בתיקייה של העבודה, והסרטון /
    הכתוביות בגודל של המקור. משנה את job במקום. מחזיר {} או { code, error } */
 async function r2Register(deps, job, which, fid, now) {
@@ -2651,7 +2769,7 @@ async function phoneOp(req, res, body, deps) {
         await patchJob(deps, id, { spec: job.spec });
       }
       if (op === 'phUp' && Number(body.size) !== job.spec.size) return res.status(400).json({ ok: false, error: 'file_size' });
-      const [code, out] = await r2Files(deps, { phUp: 'up', phParts: 'parts', phDone: 'done' }[op], body, job.uid, job.folder, 'phone');
+      const [code, out] = await r2Files(deps, { phUp: 'up', phParts: 'parts', phDone: 'done' }[op], body, job.uid, job.folder, 'phone', job);
       return res.status(code).json(Object.assign({ now }, out));
     }
     if (!['new', 'queued', 'running', 'failed'].includes(e.state)) return res.status(409).json({ ok: false, error: 'state' });
@@ -2682,7 +2800,7 @@ async function phoneOp(req, res, body, deps) {
     }
     if (op === 'phUp' || op === 'phParts' || op === 'phDone') {
       if (op === 'phUp' && !(Number(body.size) > 0 && Number(body.size) <= S.PH_UP_MAX)) return res.status(400).json({ ok: false, error: 'too_big' });
-      const [code, out] = await r2Files(deps, { phUp: 'up', phParts: 'parts', phDone: 'done' }[op], body, job.uid, job.folder, 'phone');
+      const [code, out] = await r2Files(deps, { phUp: 'up', phParts: 'parts', phDone: 'done' }[op], body, job.uid, job.folder, 'phone', job);
       return res.status(code).json(Object.assign({ now }, out));
     }
     if (op === 'phFile') {
@@ -2713,6 +2831,7 @@ async function phoneOp(req, res, body, deps) {
       return res.status(r.status).json(Object.assign({ now }, r.json, r.json && r.json.ok ? { state: 'queued' } : {}));
     }
     if (e.state !== 'new') return res.status(200).json({ ok: true, state: e.state, now });   // כבר התחילה — לא שוב
+    if (job.dr === 1) return res.status(409).json({ ok: false, error: 'draft', now });   // 4/12/2026: טיוטה בתור — הסרטון עלה, ההתחלה רק ב־qgo
     if (nu ? !job.fa && !job.fv : job.spec && job.spec.pw === 1 ? !(job.fpw && job.fph) : !job.fa) return res.status(409).json({ ok: false, error: 'no_files' });   // nu: קול שאי אפשר להעתיק — מתחילים מהסרטון   // שלב 2: המילים והמדידות לפני ההתחלה
     // 20/11/2026 (yd): האורך של מה שירד בטלפון — פעם אחת, לפני הבדיקות (התקציב והחוקים לפי האורך האמיתי)
     if (job.spec.yd === 1 && !gr && !(job.spec.dur > 0) && Number(body.dur) > 0) {
@@ -2771,9 +2890,11 @@ async function libHome(deps, j, now) {
 async function r2Purge(deps, uid, job) {
   if (!SR.isFolder(job.folder) || !R2.config().ok) return;
   try {
-    if ((await listJobs(deps, uid)).some((j) => j.id !== job.id && j.folder === job.folder)) return;
+    const all = await listJobs(deps, uid);
+    if (all.some((j) => j.id !== job.id && j.folder === job.folder)) return;
     const recs = await query(deps, 'studioUp', { f: job.folder }, 500).catch(() => []);
-    await SR.purgeFolder(R2.config(), r2deps(deps), { uid, folder: job.folder, recs });
+    // 4/12/2026: גם הקבצים ב־sq/ (טיוטה), חוץ ממפתח משותף שטיוטה / העתקה אחרת עוד צריכה
+    await SR.purgeFolder(R2.config(), r2deps(deps), { uid, folder: job.folder, recs, keep: DR.sqRefs(all, job.id) });
     for (const r of recs) await delDoc(deps, 'studioUp', r.id).catch(() => null);
   } catch (e) {}
 }
@@ -3325,7 +3446,8 @@ async function handler(req, res, deps = {}) {
   if (body.op === 'dmLog' || body.op === 'dmForget') return dmOps(req, res, body, deps);   // 24/10/2026: Studio DM — אפליקציה נייטיב, בלי Origin
   if (body.op === 'brKey') return brKey(req, res, body, deps);   // 27/10/2026: Studio Browser — מפתח ההצפנה של הסנכרון בין המכשירים
   // 25/10/2026: adminYt = קובץ cookies.txt (קובץ אמיתי 5–30KB) — עד 64KB; כל השאר 4KB כמו תמיד
-  if (guard(req, res, body.op === 'adminYt' ? 65536 : body.op === 'create' && body.spec && body.spec.ka === 1 ? 20000 : 4096)) return;   // 26/10/2026: קריוקי — המילים בטופס
+  if (guard(req, res, body.op === 'adminYt' ? 65536 : body.op === 'drEdit' || (body.op === 'create' && body.dr === true) ? 40000   // 4/12/2026: טיוטה — גם הטופס (fu)
+    : body.op === 'create' && body.spec && body.spec.ka === 1 ? 20000 : 4096)) return;   // 26/10/2026: קריוקי — המילים בטופס
   if (body.op === 'cfg') {   // 15/10/2026: מצב התחזוקה והדגלים — לשלוש האפליקציות, בלי התחברות (רק מה שציבורי)
     if (limited('cfg|' + String(((req.socket || {}).remoteAddress) || ''), 30)) return res.status(429).json({ ok: false, error: 'rate_limited' });
     const now = deps.now || Date.now();
@@ -4230,16 +4352,23 @@ async function handler(req, res, deps = {}) {
       const sbc = await sysBlock(deps, { kind: 'tr', spec }, now, false, isAdmin(user), uid);   // 15/10/2026: לפני שמעלים כמה GB
       if (sbc) return res.status(409).json(Object.assign({ ok: false }, sbc));
       if (await engLocked(spec)) return res.status(403).json({ ok: false, error: 'eng_locked' });   // 25/10/2026: אחרי התחזוקה והדגלים — ההודעה שלהם קודמת
+      // 4/12/2026 (בקשת המשתמש): dr = "להוסיף לתור" — עבודה אמיתית שלא מתחילה עד qgo. רק בתור, במצב השרת ועם R2
+      const dr = body.dr === true;
+      if (dr && !(spec.qu && spec.eng === 'api' && !spec.ph && R2.config().ok)) return res.status(400).json({ ok: false, error: 'bad_draft' });
+      const fu = dr ? DR.normFu(body.fu) : '';
+      if (fu === null) return res.status(400).json({ ok: false, error: 'bad_fu' });
       const all = (await listJobs(deps, uid)).filter(userJob);
-      if (all.filter((j) => S.ACTIVE.includes(S.effState(j, now).state)).length >= S.maxActive(isAdmin(user))) return res.status(409).json({ ok: false, error: 'too_many' });
+      if (dr && DR.drFull(all)) return res.status(409).json(Object.assign({ ok: false, error: 'draft_full' }, drLim(all)));
+      if (!dr && all.filter((j) => !DR.isDraft(j) && S.ACTIVE.includes(S.effState(j, now).state)).length >= S.maxActive(isAdmin(user))) return res.status(409).json({ ok: false, error: 'too_many' });   // טיוטות — במגבלה משלהן
       for (const old of all.filter((j) => S.FINAL.includes(S.effState(j, now).state)).slice(S.MAX_STORED - 1)) { await learnSave(deps, old, now); await delDoc(deps, 'studioJobs', old.id); }
       const job = { id: S.newJobId(), uid, kind: 'tr', state: 'new', created: now, updated: now, spec };
       if (spec.qu && spec.eng === 'api') job.qu = spec.qu;   // 19/11/2026: תור עבודות — שדה עליון, לשאילתה בלקיחה (spec נשמר כ־JSON)
       if (apiJob(job) && R2.config().ok) job.folder = SR.folderFor(job.id);   // ת4: עבודה במצב שרת — הקבצים ב־R2 (Routine נשאר ב־Drive)
+      if (dr) Object.assign(job, { dr: 1, dre: now + DR.DR_TTL }, fu ? { fu } : {});   // נשמרת יומיים מההוספה, ואז נמחקת עם הקבצים (drGc)
       await patchJob(deps, job.id, job);
       // 25/10/2026: עבודה מקישור מתחילה כבר כאן — בלי לחכות שהטלפון יישאר פתוח עד op:'start' (באייפון Safari מקפיא את הדף
       // כשעוברים לאפליקציה אחרת, ופרק של משתמש חיכה כך שעתיים). סירוב — העבודה נשארת "חדשה", עם הקוד (sw)
-      if (body.start === true && spec.src === 'url') {
+      if (body.start === true && spec.src === 'url' && !dr) {
         const [, so] = await startJob(deps, uid, job, {}, now, { adm: isAdmin(user), modeLocked, engLocked });
         const sx = {};
         for (const k of ['error', 'mi', 'mx', 'msg', 'til', 'fl', 'retry']) if (so[k] !== undefined) sx[k] = so[k];
@@ -4354,6 +4483,33 @@ async function handler(req, res, deps = {}) {
       }
       return res.status(200).json({ ok: true, jobs: made, np });
     }
+    if (op === 'qgo') {
+      // 4/12/2026 (בקשת המשתמש): "להתחיל" — כל הטיוטות של התור (qu) או רשימה (ids), מכל מכשיר של הבעלים. אחרי האישור בטלפון
+      // (העלות והזמן). ההתחלה — אותה startJob (כל הבדיקות); הקבצים מ־sq/ מועתקים ל־st/ כאן עד שנגמר הזמן, והשאר בבדיקה המתוזמנת
+      if (limited('qg|' + uid, 30)) return res.status(429).json({ ok: false, error: 'rate_limited' });
+      const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((x) => S.JOB_RE.test(x)).slice(0, DR.DR_MAX) : null;
+      const qu = S.WL_RE.test(String(body.qu || '')) ? String(body.qu) : '';
+      if (!(ids && ids.length) && !qu) return res.status(400).json({ ok: false, error: 'bad_params' });
+      const tg = (await listJobs(deps, uid)).filter((j) => DR.isDraft(j) && j.uid === uid && (ids && ids.length ? ids.includes(j.id) : (j.qu || (j.spec && j.spec.qu)) === qu))
+        .sort((a, b) => (a.created || 0) - (b.created || 0));
+      if (!tg.length) return res.status(409).json({ ok: false, error: 'no_drafts' });
+      const until = Date.now() + QG_BUDGET, out = [];
+      for (const j0 of tg) {
+        const j = await readJob(deps, j0.id).catch(() => null);
+        if (!j || j.uid !== uid || !DR.isDraft(j)) continue;
+        const [, o] = await startJob(deps, uid, j, { ov: body.ov === true, mo: body.mo === true }, now, { adm: isAdmin(user), modeLocked, engLocked, go: true });
+        // התחילה, או שתתחיל לבד (הקובץ עוד עולה / סירוב חולף) — כבר לא טיוטה. סירוב קבוע (חוקים, מצב נעול...) — נשארת טיוטה
+        const left = o.ok || o.error === 'no_files' || S.START_RETRY.includes(o.error);
+        if (left) {
+          const pt = DR.keysOf(j.dsq).length ? { dr: 0, mv: 1, dre: now } : { dr: 0, dre: null };
+          await patchJob(deps, j.id, pt);
+          Object.assign(j, pt, o.job ? { state: o.job.state } : {});
+        }
+        out.push(Object.assign({ id: j.id, ok: !!o.ok }, o.error ? { error: String(o.error).slice(0, 40) } : {}, left ? {} : { dr: 1 }));
+      }
+      for (const j of tg) if (Date.now() < until) { const f = await readJob(deps, j.id).catch(() => null); if (f && f.mv === 1) await drMove(deps, f, now, until).catch(() => {}); }
+      return res.status(200).json({ ok: true, n: out.filter((x) => x.ok).length, jobs: out, now });
+    }
     let job = await mine(body.job);
     if (!job) return res.status(404).json({ ok: false, error: 'no_job' });
     if (op === 'job' && await autoRecover(deps, uid, [job], now)) job = await readJob(deps, job.id);   // v368
@@ -4441,7 +4597,7 @@ async function handler(req, res, deps = {}) {
     }
     if (op === 'r2up' || op === 'r2parts' || op === 'r2done' || op === 'r2url' || op === 'r2bg') {
       // ת4: העלאה מהטלפון ל־R2 (בחלקים, עם המשך) וקישור צפייה / הורדה — רק בתיקייה של העבודה הזו
-      const [code, out] = await r2Files(deps, op.slice(2), body, uid, job.folder, 'phone');
+      const [code, out] = await r2Files(deps, op.slice(2), body, uid, job.folder, 'phone', job);
       return res.status(code).json(out);
     }
     if (op === 'file') {
@@ -4803,7 +4959,34 @@ async function handler(req, res, deps = {}) {
       }
       return res.status(200).json({ ok: true, n, job: view(job), jobs: tg.map(view) });
     }
+    if (op === 'drEdit') {
+      // 4/12/2026: עריכת טיוטה מכל מכשיר — ההגדרות (spec; שדות המקור לא משתנים) והטופס (fu: הכתוביות, החיתוך). כל הבדיקות של create
+      if (!DR.isDraft(job)) return res.status(409).json({ ok: false, error: 'state' });
+      if (limited('de|' + uid, 120)) return res.status(429).json({ ok: false, error: 'rate_limited' });
+      const pt = { updated: now };
+      if (body.spec !== undefined) {
+        const spec = S.normSpec(DR.drSpec(job.spec, body.spec));
+        if (!spec || spec.qu !== (job.spec && job.spec.qu)) return res.status(400).json({ ok: false, error: 'bad_spec' });
+        const vie = spec.vi ? await viCreateErr(spec) : null;
+        if (vie) return res.status(vie[0]).json({ ok: false, error: vie[1] });
+        if (!S.langReady(spec)) return res.status(400).json({ ok: false, error: 'lang_unsupported' });
+        if (spec.bt && !isAdmin(user)) delete spec.bt;
+        if (await modeLocked(spec.mode)) return res.status(403).json({ ok: false, error: 'mode_locked' });
+        if (spec.ka && !(await kaAllowed())) return res.status(403).json({ ok: false, error: 'not_allowed' });
+        if (await engLocked(spec)) return res.status(403).json({ ok: false, error: 'eng_locked' });
+        pt.spec = spec;
+      }
+      if (body.fu !== undefined) {
+        const fu = DR.normFu(body.fu);
+        if (fu === null) return res.status(400).json({ ok: false, error: 'bad_fu' });
+        pt.fu = fu;
+      }
+      await patchJob(deps, job.id, pt);
+      Object.assign(job, pt);
+      return res.status(200).json({ ok: true, job: view(job) });
+    }
     if (op === 'cancel') {
+      if (DR.isDraft(job)) return res.status(409).json({ ok: false, error: 'draft' });   // 4/12/2026: טיוטה — "להסיר" (remove), לא ביטול
       await closeJobOps(deps, uid, job.id, now);
       if (job.rw) { await patchJob(deps, job.id, { rw: 0, updated: now }); job.rw = 0; }   // v368: "בטל" גם עוצר את ההמשך האוטומטי
       if (!S.FINAL.includes(st)) {
@@ -4815,6 +4998,7 @@ async function handler(req, res, deps = {}) {
     }
     if (op === 'remove') {
       if ((st === 'queued' || st === 'running') && !S.isStale(job, now)) return res.status(409).json({ ok: false, error: 'active' });   // נתקעה — אפשר למחוק
+      if (DR.isDraft(job)) { await drDrop(deps, job); return res.status(200).json({ ok: true }); }   // 4/12/2026: טיוטה — בלי מאגר הלמידה (לא רצה)
       await removeJobRec(deps, uid, job, now);
       return res.status(200).json({ ok: true });
     }
@@ -4826,7 +5010,7 @@ async function handler(req, res, deps = {}) {
 
 module.exports = (req, res) => handler(req, res);
 module.exports._handler = handler;
-module.exports._reset = () => { hits.clear(); shMem.clear(); shBad.clear(); shHits.clear(); shReads = []; shKeyC = null; jobMem = { users: new Map(), sync: 0, dirty: false }; cfgC = { at: 0, v: null }; lastLw = 0; lastGc = 0; srcSoon = new Map(); _upd = { at: 0, sha: '', t: 0 }; updWaitAt = 0; srvAuthMem.clear(); orphanAt.clear(); monCfgC = { at: 0, v: null };
+module.exports._reset = () => { hits.clear(); shMem.clear(); shBad.clear(); shHits.clear(); shReads = []; shKeyC = null; jobMem = { users: new Map(), sync: 0, dirty: false }; cfgC = { at: 0, v: null }; lastLw = 0; lastGc = 0; lcAt = 0; lcOk = false; srcSoon = new Map(); _upd = { at: 0, sha: '', t: 0 }; updWaitAt = 0; srvAuthMem.clear(); orphanAt.clear(); monCfgC = { at: 0, v: null };
   incSeen.clear(); learnMem = null; provC = { at: 0, v: null }; aoCache.clear(); };   // 26/10/2026: המטמונים של מכסת Firestore
 module.exports._hitsClear = () => hits.clear();   // לבדיקות בלבד: מאפס רק את מגביל הקצב
 module.exports._shBadClear = () => { shBad.clear(); shHits.clear(); };   // לבדיקות בלבד: מאפס את החסימה ואת מגביל הקצב של השיתוף
@@ -4834,3 +5018,4 @@ module.exports._ipKey = ipKey;
 module.exports._updatePending = updatePending;
 module.exports._updWaiting = (job, now, at) => { if (at != null) updWaitAt = at; return updWaiting(job, now); };
 module.exports._jobMem = { listJobs, patchJob, delDoc, JM_TTL_MS, JM_FULL_MS };
+module.exports._drGc = (deps, now) => drGc(deps, now);   // לבדיקות בלבד: הבדיקה המתוזמנת של הטיוטות (בלי שאר watch)

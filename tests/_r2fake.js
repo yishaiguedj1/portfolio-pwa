@@ -48,6 +48,13 @@ function fakeR2(o = {}) {
     if (parts[0] !== BUCKET) return xmlErr(404, 'NoSuchBucket');
     const key = parts.slice(1).join('/');
     const q = u.searchParams;
+    if (!key && q.has('lifecycle')) {   // 4/12/2026: כללי מחזור החיים של הדלי (lcEnsure)
+      if (S.lcDeny) return xmlErr(403, 'AccessDenied');
+      if (method === 'GET') return S.lc ? resp(200, S.lc) : xmlErr(404, 'NoSuchLifecycleConfiguration');
+      if (method === 'PUT') { const b = String(init.body || ''); const h = Object.fromEntries(Object.entries(init.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
+        if (h['content-md5'] !== crypto.createHash('md5').update(b).digest('base64')) return xmlErr(400, 'InvalidDigest');
+        S.lc = b; S.lcPuts = (S.lcPuts || 0) + 1; return resp(200, ''); }
+    }
     if (!key && method === 'GET') {
       const pre = q.get('prefix') || '';
       const ks = [...S.objs.keys()].filter((k) => k.startsWith(pre)).sort();
@@ -57,6 +64,16 @@ function fakeR2(o = {}) {
     if (q.has('uploadId')) {
       const up = S.ups.get(q.get('uploadId'));
       if (!up || up.key !== key) return xmlErr(404, 'NoSuchUpload');
+      if (method === 'PUT' && Object.keys(init.headers || {}).some((k) => k.toLowerCase() === 'x-amz-copy-source')) {   // 4/12/2026: UploadPartCopy (טיוטות התור)
+        const ch = {}; for (const [k, v] of Object.entries(init.headers || {})) ch[k.toLowerCase()] = v;
+        const so = S.objs.get(decodeURIComponent(String(ch['x-amz-copy-source'])).replace(/^\/[^/]+\//, ''));
+        if (!so) return xmlErr(404, 'NoSuchKey');
+        const rg = /bytes=(\d+)-(\d+)/.exec(ch['x-amz-copy-source-range'] || '');
+        const b = Buffer.from(rg ? so.subarray(+rg[1], +rg[2] + 1) : so);
+        up.parts.set(Number(q.get('partNumber')), b);
+        S.copies = (S.copies || 0) + 1;
+        return resp(200, '<CopyPartResult><ETag>&quot;' + crypto.createHash('md5').update(b).digest('hex') + '&quot;</ETag></CopyPartResult>');
+      }
       if (method === 'PUT') { const b = Buffer.from(await new Response(init.body).arrayBuffer()); up.parts.set(Number(q.get('partNumber')), b); return resp(200, '', { etag: '"' + crypto.createHash('md5').update(b).digest('hex') + '"' }); }
       if (method === 'GET') return resp(200, '<ListPartsResult>' + [...up.parts.entries()].sort((a, b) => a[0] - b[0]).map(([pn, b]) => '<Part><PartNumber>' + pn + '</PartNumber><ETag>&quot;' + crypto.createHash('md5').update(b).digest('hex') + '&quot;</ETag><Size>' + b.length + '</Size></Part>').join('') + '<IsTruncated>false</IsTruncated></ListPartsResult>');
       if (method === 'DELETE') { S.ups.delete(q.get('uploadId')); return resp(204); }
