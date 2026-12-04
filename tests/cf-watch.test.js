@@ -7,6 +7,7 @@ const primary = (w.match(/URL_PRIMARY = '([^']+)'/) || [])[1];
 const backup = (w.match(/URL_BACKUP = '([^']+)'/) || [])[1];
 assert.ok(primary && primary.startsWith('https://api.thesnowball.app/'), 'הראשי = השרתון');
 assert.ok(backup && y.includes(backup), 'הגיבוי = אותה כתובת של studio-watch.yml (Vercel)');
+assert.ok(y.includes(primary) && y.indexOf(primary) < y.indexOf(backup), 'studio-watch.yml: קודם השרתון שלנו, ואחריו Vercel (חסום מ־5/11)');
 assert.ok(!/URL_WATCH/.test(w), 'אין שארית של הכתובת הישנה');
 assert.ok(/status >= 500/.test(w) && /from = 'backup'/.test(w), 'נפילה לגיבוי גם על 5xx');
 assert.ok(/crons = \["\*\/10 \* \* \* \*", "5 12 \* \* \*"\]/.test(t), 'כל 10 דקות + סנכרון IBKR יומי ב־12:05 UTC');
