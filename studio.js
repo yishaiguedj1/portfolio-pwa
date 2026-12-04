@@ -3619,8 +3619,19 @@ export function quSer(f, clone) {
   const o = {};
   for (const k of Object.keys(f || {})) {
     if (k === 'qgo' || k === 'qx') continue;
-    try { o[k] = clone(f[k]); } catch (e) {}
+    try { o[k] = qdrLoose(f[k], clone, 0); } catch (e) {}
   }
+  return o;
+}
+/* 4/12/2026 (בקשת המשתמש — עבודה מקישור בתור חזרה אחרי רענון בלי הקישור): f.link מחזיק מאז 1/12 את הבדיקה בשרת (sgP —
+   Promise), ו־structuredClone נכשל על כל השדה — הקישור לא נשמר. עכשיו: אובייקט רגיל שנכשל — שדה שדה, ומה שאי אפשר
+   להעתיק (Promise, פונקציה) נשאר בחוץ. טהורה (clone מוזרק) */
+function qdrLoose(v, clone, d) {
+  if (v && (typeof v === 'object' || typeof v === 'function') && typeof v.then === 'function') throw new Error('nc');
+  try { return clone(v); } catch (e) {}
+  if (!v || typeof v !== 'object' || d > 4 || (Object.getPrototypeOf(v) !== Object.prototype && !Array.isArray(v))) throw new Error('nc');
+  const o = Array.isArray(v) ? [] : {};
+  for (const k of Object.keys(v)) { try { o[k] = qdrLoose(v[k], clone, d + 1); } catch (e) {} }
   return o;
 }
 /* "pid.עבודה.מפתח~…" לאפליקציה (phq) — רק מה שעבר את התבניות של PhCore. טהורה */
@@ -3655,11 +3666,23 @@ async function quDrLoad() {
     if ([...quDr.values()].flat().some((x) => x.id === id)) continue;
     const v = await idbOp('qdr', 'get', id);
     if (!v || !v.f || !WL_RE.test(String(v.f.qu || ''))) continue;
+    quDrLinkFix(v);
     const it = Object.assign({}, v, { f: v.f });
     quDr.set(v.f.qu, quDrOf(v.f.qu).concat(it).sort((a, b) => a.at - b.at));
   }
   quDrIdx();
   if (quDr.size && root) render('none');
+}
+/* 4/12/2026: טיוטה מקישור שנשמרה לפני התיקון של quSer — בלי f.link (נכשל על ה־Promise), ו"להתחיל" נכשל בשקט. משחזרים מה־spec
+   שנשמר כקישור "בלי בדיקה" (כמו linkBlind — העובד בוחר עד 1080p). קטע שנבחר (pick.sec) — לא משחזרים (היה מוריד את כל הסרטון). טהורה */
+export function quDrLinkFix(v) {
+  const f = v && v.f, sp = v && v.spec;
+  if (!f || f.link || f.fileObj || f.drive || f.ph || !sp || sp.src !== 'url' || sp.gr === 1 || (sp.pick && sp.pick.sec)) return false;
+  const u = String(sp.url || '');
+  if (!/^https?:\/\/\S{3,2040}$/i.test(u)) return false;
+  f.link = { u, ref: /^https?:\/\//i.test(String(sp.ref || '')) ? String(sp.ref).slice(0, 2048) : '', st: 'ok', e: '', v: '', sec: null, ch: 1, at: v.at || 0, to: 'cloud',
+    blind: 1, r: { t: String(sp.name || '').slice(0, 300), u, d: +sp.dur > 0 ? +sp.dur : 0, q: [], s: '', ch: [] } };
+  return true;
 }
 const quTm = (sec) => { const m = Math.max(1, Math.round((sec || 0) / 60)); return m < 60 ? T('studioMinShort', { m }) : T('studioHMShort', { t: fmtHM(m) }); };
 const quPhOk = (f) => !!(f && f.ph && f.ph.nu && (f.ph.cap || 0) >= PH_CAP_Q);   // Studio ישן — דרך האפליקציה מתחיל מיד, כמו קודם
@@ -3679,10 +3702,16 @@ function quHold(f, spec, quiet) {   // quiet — מתוך quBatchGo (כמה מק
   quDrPut(it);
   if (quiet) return true;
   ui.starting = false; form = null;
-  flashSafe(T('studioQuHeldOk'));
+  const run = quLive(f.qu);
+  if (!run) flashSafe(T('studioQuHeldOk'));
   jobOpen(f, null);
+  if (run) quGoAsk(f.qu);
   return true;
 }
+/* 4/12/2026 (בקשת המשתמש: "למה היא לא מחכה בתור כמו שצריך או מתחילה לעבוד אם יש משאבים פנויים"): תור שכבר התחיל (יש בו
+   עבודה בשרת שלא הסתיימה) — מה שנוסף אליו לא נשאר "ממתינה להתחלה": מיד אותו חלון של "להתחיל" (עלות וזמן, אישור אחד),
+   ומשם לתור בשרת — עד QU_PAR מאותו תור במקביל כשיש מקום. תור חדש — כמו קודם (מכינים, ואז "להתחיל") */
+const quLive = (qu) => quGroups(store.jobs).some((g) => g.qu === qu);
 /* 20/11/2026 (בקשת המשתמש: "שכל היכולות יהיו פתוחות, ולכל עבודה הגדרות וכתוביות שונות"): נגיעה בעבודה שממתינה —
    מה לערוך בה: ההגדרות (הטופס המלא של הכלי), הכתוביות (מהקובץ ומהרשת — אותו דף כמו בעבודה רגילה), החיתוך, או הסרה.
    הטופס נפתח עם הבדיקות של הקובץ (inspectFor / tracksFor) — מה שעוד לא רץ (למשל אחרי רענון) רץ עכשיו */
@@ -4420,6 +4449,7 @@ async function quBatchGo(f) {
   if (devMain) { startLink(f); return; }
   form = null;
   jobOpen(f, null);
+  if (n && quLive(f.qu)) quGoAsk(f.qu);   // 4/12/2026: תור שכבר רץ — החלון של "להתחיל" מיד
 }
 /* דף "רשימת קישורים": מדביקים (שורה לכל קישור, או טקסט עם קישורים) → "הוספה" */
 function pageQLinks(p) {
