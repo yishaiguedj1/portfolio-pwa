@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2693 מפתחות מתוך 7424) */
+/* המחרוזות של studio (2697 מפתחות מתוך 7428) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -2146,6 +2146,10 @@ he: {
   "studioSloWin": "30 הימים האחרונים",
   "studioSmAdd": "הוספת מונח",
   "studioSmChars": "דמויות · {n}",
+  "studioSmCleanDone": "נוקה · נכתבו {n}, דולגו {s}",
+  "studioSmCleanGo": "לנקות",
+  "studioSmCleanQ": "הרצת ניסיון: {f} קבצים, {c} ישתנו · בחוץ {d}, מוזגו {m}, \"לא ודאי\" {u}, שמות קוצרו {r}. לפני הכתיבה — גיבוי בדלי.",
+  "studioSmCleanT": "ניקוי חד־פעמי של הזיכרון (מנהל)",
   "studioSmDrop": "למחוק את הסדרה",
   "studioSmDropQ": "למחוק את כרטיס הסדרה \"{n}\"? הפרקים הבאים יתחילו מאפס.",
   "studioSmDropped": "הסדרה נמחקה",
@@ -4841,6 +4845,10 @@ en: {
   "studioSloWin": "Last 30 days",
   "studioSmAdd": "Add a term",
   "studioSmChars": "Characters · {n}",
+  "studioSmCleanDone": "Cleaned · {n} written, {s} skipped",
+  "studioSmCleanGo": "Clean",
+  "studioSmCleanQ": "Dry run: {f} files, {c} will change · dropped {d}, merged {m}, \"unsure\" {u}, names shortened {r}. A backup is saved in the bucket before writing.",
+  "studioSmCleanT": "One-time memory cleanup (admin)",
   "studioSmDrop": "Delete series",
   "studioSmDropQ": "Delete the series card \"{n}\"? Next episodes will start from scratch.",
   "studioSmDropped": "Series deleted",

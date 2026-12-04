@@ -9768,6 +9768,25 @@ function pageSeries(p) {
   if (sm.st !== 'ok') { p.append(h('div', 'st-empty st-empty-sm', T('studioGlLoading'))); return; }
   if (!sm.rows.length) { p.append(h('div', 'st-empty st-empty-sm', T('studioSmEmpty'))); return; }
   p.append(list(...sm.rows.map((x) => rowNav({ label: x.n || x.k, sub: T('studioSmSub', { e: x.ep, g: x.gl.length, c: x.ch.length }), onClick: () => { sm.q = ''; sm.f = null; go('ser', x.k); }, k: 'sm:' + x.k }))), note(T('studioSmNote')));
+  if (ui.api && ui.api.admin) { const b = btn('st-txt', T('studioSmCleanT'), () => smCleanRun(), 'sm-clean'); if (sm.busy || blocked()) b.disabled = true; p.append(b); }
+}
+/* 4/12/2026 (בדיקת העומק, המלצה 2): הניקוי החד־פעמי של זיכרון הסדרה — מנהל בלבד (השרתון אוכף). קודם הרצת ניסיון (מספרים בלבד),
+   ורק אחרי אישור — כתיבה (גיבוי בדלי, If-Match). אותה לוגיקה של tools/sm-clean.js */
+async function smCleanRun() {
+  if (sm.busy || blocked()) return;
+  sm.busy = true; render('none');
+  const j = await net.api('smClean', {}).catch(() => ({ ok: false, error: 'net' }));
+  sm.busy = false; render('none');
+  if (!j.ok) { flashSafe(errText(j.error)); return; }
+  const t = j.tot || {}, msg = T('studioSmCleanQ', { f: j.files, c: j.changed, d: t.drop | 0, m: t.merge | 0, u: t.unsure | 0, r: t.renamed | 0 });
+  if (!j.changed) { askAlert(msg); return; }
+  askConfirm(msg, async () => {
+    sm.busy = true; render('none');
+    const w = await net.api('smClean', { w: true }).catch(() => ({ ok: false, error: 'net' }));
+    sm.busy = false;
+    flashSafe(w.ok ? T('studioSmCleanDone', { n: w.written, s: w.skipped }) : errText(w.error));
+    smLoad();
+  }, { ok: T('studioSmCleanGo') });
 }
 function smForm(x) {
   const f = sm.f, card = h('div', 'st-twcard st-glf');

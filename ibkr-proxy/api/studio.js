@@ -58,6 +58,7 @@ const DL = require('../lib/devlog');   // 15/10/2026: האיסוף המלא בת
 const DMLOG = require('../lib/dmlog');
 const FNL = require('../lib/studiofnl');   // 26/10/2026: המסלול שלפני העבודה + "למה ויתרת?" (מונים בלבד)
 const FAU = require('../lib/fundaudit');   // 25/10/2026: בקרת הדיוק של מנתח החברות — הסיכום הלילי מה־Release ‏fund-audit   // 24/10/2026: מאגר הנתונים מ־Studio DM — יומן ההורדות, בהסכמה מפורשת
+const SMC = require('../lib/smclean');   // 4/12/2026: הניקוי החד־פעמי של זיכרון הסדרה (smClean, מנהל)
 const SU = require('../lib/studiourl');   // 22/10/2026: הורדה מקישור — בדיקת קישור בתור לעובד
 const MON = require('../lib/studiomon');
 const MAILER = require('../lib/mailer');
@@ -4111,6 +4112,19 @@ async function handler(req, res, deps = {}) {
       const rd = r2deps(deps);
       return res.status(200).json({ ok: true, r2: true, get: await R2.presign(c, rd, { method: 'GET', key, expires: 300 }),
         put: await R2.presign(c, rd, { method: 'PUT', key, expires: 300 }) });
+    }
+    if (op === 'smClean') {
+      // 4/12/2026 (בדיקת העומק, המלצה 2): הניקוי החד־פעמי של זיכרון הסדרה בכל הקבצים (sm/*.json) — מנהל בלבד. ברירת המחדל =
+      // הרצת ניסיון (קריאה ומניין בלבד); w:true — גיבוי בדלי (smbak/<חותמת>/) ואז כתיבה עם If-Match. התשובה — מספרים בלבד
+      // (בלי שמות דמויות ומונחים, מזהים מוסווים). אותה לוגיקה של tools/sm-clean.js (lib/smclean.js)
+      if (!isAdmin(user)) return res.status(403).json({ ok: false, error: 'not_admin' });
+      if (limited('smc|' + uid, 6)) return res.status(429).json({ ok: false, error: 'rate_limited' });
+      const c = R2.config();
+      if (!c.ok) return res.status(503).json({ ok: false, error: 'r2_needed' });
+      const w = body.w === true, ln = [];
+      const r = await SMC.run(c, r2deps(deps), { write: w, log: (s) => { if (ln.length < 60) ln.push(s); } }).catch(() => null);
+      if (!r) return res.status(503).json({ ok: false, error: 'sm_read' });
+      return res.status(200).json({ ok: true, w, files: r.files, changed: r.changed, written: r.written, skipped: r.skipped, tot: r.tot, bak: r.bak, ln });
     }
     if (op === 'smGet' || op === 'smEdit' || op === 'smAlias') {
       // A1 (1/11/2026): כרטיס הסדרה בטלפון — sm/<uid>.json ב־R2 (רק שמות, מונחים ומגדר; טקסט הכתוביות לא עובר כאן — התיקון
