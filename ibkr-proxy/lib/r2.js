@@ -264,6 +264,18 @@ async function mpComplete(c, deps, key, up, parts) {
   if (r.status !== 200 || /<Error>/.test(x)) { if (r.status === 200) { const e = new Error('r2_mpcomplete_' + tag(x, 'Code')); e.status = 500; throw e; } await fail(r, 'mpcomplete'); }
   return true;
 }
+/* 4/12/2026 (טיוטות התור): העתקה בתוך הדלי בחלקים (UploadPartCopy) — לקובץ גדול מכדי להעתיק בבקשה אחת בזמן של הפונקציה.
+   חלק n = הבתים start..end (כולל) של src. מחזיר את ה־ETag של החלק */
+async function mpCopyPart(c, deps, key, up, n, src, start, end) {
+  if (!okKey(key) || !okKey(src)) throw new Error('bad_key');
+  const r = await raw(c, deps, { method: 'PUT', key, query: { partNumber: String(n), uploadId: up },
+    headers: { 'x-amz-copy-source': '/' + c.bucket + '/' + enc(src, true), 'x-amz-copy-source-range': 'bytes=' + Math.max(0, start) + '-' + Math.max(0, end) } });
+  const x = r.status === 200 ? await r.text().catch(() => '') : '';
+  if (r.status !== 200 || /<Error>/.test(x)) { if (r.status === 200) { const e = new Error('r2_copypart'); e.status = 500; throw e; } await fail(r, 'copypart'); }
+  const et = unx(tag(x, 'ETag')).replace(/"/g, '');
+  if (!et) throw new Error('r2_copypart_noetag');
+  return '"' + et + '"';
+}
 async function mpAbort(c, deps, key, up) {
   const r = await raw(c, deps, { method: 'DELETE', key, query: { uploadId: up } });
   if (r.status !== 204 && r.status !== 200 && r.status !== 404) await fail(r, 'mpabort');
@@ -313,5 +325,5 @@ async function health(c, deps, origin) {
   }
 }
 
-module.exports = { sign, config, okKey, locate, presign, head, putCond, getCond, getRange, copy, del, list, getText, putText, getBuf, putBuf, mpCreate, mpList, mpPartUrl, mpComplete, mpAbort,
+module.exports = { sign, config, okKey, locate, presign, head, putCond, getCond, getRange, copy, del, list, getText, putText, getBuf, putBuf, mpCreate, mpList, mpPartUrl, mpComplete, mpAbort, mpCopyPart,
   partSize, partsOf, partsCheck, health, PART_MIN, MIB, _reset: () => _where.clear() };

@@ -57,6 +57,16 @@ function fakeR2(o = {}) {
     if (q.has('uploadId')) {
       const up = S.ups.get(q.get('uploadId'));
       if (!up || up.key !== key) return xmlErr(404, 'NoSuchUpload');
+      if (method === 'PUT' && Object.keys(init.headers || {}).some((k) => k.toLowerCase() === 'x-amz-copy-source')) {   // 4/12/2026: UploadPartCopy (טיוטות התור)
+        const ch = {}; for (const [k, v] of Object.entries(init.headers || {})) ch[k.toLowerCase()] = v;
+        const so = S.objs.get(decodeURIComponent(String(ch['x-amz-copy-source'])).replace(/^\/[^/]+\//, ''));
+        if (!so) return xmlErr(404, 'NoSuchKey');
+        const rg = /bytes=(\d+)-(\d+)/.exec(ch['x-amz-copy-source-range'] || '');
+        const b = Buffer.from(rg ? so.subarray(+rg[1], +rg[2] + 1) : so);
+        up.parts.set(Number(q.get('partNumber')), b);
+        S.copies = (S.copies || 0) + 1;
+        return resp(200, '<CopyPartResult><ETag>&quot;' + crypto.createHash('md5').update(b).digest('hex') + '&quot;</ETag></CopyPartResult>');
+      }
       if (method === 'PUT') { const b = Buffer.from(await new Response(init.body).arrayBuffer()); up.parts.set(Number(q.get('partNumber')), b); return resp(200, '', { etag: '"' + crypto.createHash('md5').update(b).digest('hex') + '"' }); }
       if (method === 'GET') return resp(200, '<ListPartsResult>' + [...up.parts.entries()].sort((a, b) => a[0] - b[0]).map(([pn, b]) => '<Part><PartNumber>' + pn + '</PartNumber><ETag>&quot;' + crypto.createHash('md5').update(b).digest('hex') + '&quot;</ETag><Size>' + b.length + '</Size></Part>').join('') + '<IsTruncated>false</IsTruncated></ListPartsResult>');
       if (method === 'DELETE') { S.ups.delete(q.get('uploadId')); return resp(204); }
