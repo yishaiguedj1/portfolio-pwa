@@ -1114,6 +1114,9 @@ he: {
   anXBpe: 'מחיר ÷ רווח למניה ב־12 החודשים האחרונים לפי באפט: הרווח המותאם של החברה, פחות התגמול במניות. באפט רואה בתגמול במניות משכורת לכל דבר, ולכן מוריד אותו. את הפחתת הנכסים מרכישות הוא לא מוריד, כי לרוב היא לא עלות כלכלית.',
   anXBfpe: 'מחיר ÷ כוח הרווח הנורמלי למניה: מה שהעסק כבר הוכיח שהוא מרוויח בשנה רגילה. חציון שולי הרווח לפני מס ב־7 השנים האחרונות, כפול ההכנסות של 12 החודשים, אחרי מס ולמניה. בלי תחזיות אנליסטים, כמו שבאפט מתמחר.',
   anXBufNone: 'אין מספיק נתונים לחישוב. צריך את הרווח שדווח בכל אחד מ־4 הרבעונים האחרונים, ומחיר באותו מטבע של הדוחות.',
+  anBReitNoAffo: 'אין AFFO בהודעות של הקרן, ו־FFO לא מנכה השקעות תחזוקה. באפט סופר כל פחת כהוצאה אמיתית, ולכן אין כאן מכפיל.',
+  anHBReit: 'אין AFFO בהודעות',
+  anBMega: 'מענק חריג — נפרס על 3 שנים: התגמול ב־12 החודשים {f}, והניכוי לפי הממוצע השנתי {a}.',
   anBStreet: 'רווח מותאם',
   anBStreetS: '4 הרבעונים האחרונים, כפי שהאנליסטים סופרים',
   anBSbc: 'פחות תגמול במניות',
@@ -3146,6 +3149,9 @@ en: {
   anXBpe: 'Price ÷ EPS over the last 12 months the Buffett way: the company’s adjusted profit minus stock-based pay. Buffett treats stock-based pay as salary like any other, so he deducts it. He does not deduct amortization of acquired intangibles, which is usually not an economic cost.',
   anXBfpe: 'Price ÷ normal earning power per share: what the business has already shown it earns in a normal year. The median pre-tax margin of the last 7 years, times revenue for the last 12 months, after tax and per share. No analyst forecasts, the way Buffett prices a business.',
   anXBufNone: 'Not enough data. This needs the reported profit for each of the last 4 quarters, and a price in the reporting currency.',
+  anBReitNoAffo: 'The REIT reports no AFFO, and FFO does not deduct maintenance capex. Buffett counts all depreciation as a real cost, so there is no multiple here.',
+  anHBReit: 'No AFFO reported',
+  anBMega: 'Unusual grant — spread over 3 years: stock pay in the last 12 months {f}, deducted at the yearly average {a}.',
   anBStreet: 'Adjusted profit',
   anBStreetS: 'Last 4 quarters, as analysts count it',
   anBSbc: 'Less stock-based pay',
@@ -8496,8 +8502,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.214.4';
-const APP_VERSION = 'v904';
+const APP_RELEASE = '2.215.0';
+const APP_VERSION = 'v905';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');

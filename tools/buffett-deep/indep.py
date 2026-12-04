@@ -315,14 +315,37 @@ def x_tau(snap, annual, L, fy):
     """שיעור ה־XBRL: מס ÷ רווח לפני מס, 12 חודשים ואחר כך השנה האחרונה — רק בתחום."""
     A = snap.get('A') or {}
     p = t = None
+    # B-065 (§2ו.1): בלי שורת רווח לפני מס — רווח נקי + מס
+    def pt(v, ni, tx):
+        return v if fin(v) else (ni + tx if fin(ni) and fin(tx) else None)
+    last = lambda k: (A.get(k) or [None])[-1]
     if annual:
-        p, t = (A.get('pretax') or [None])[-1], (A.get('tax') or [None])[-1]
+        p, t = pt(last('pretax'), last('ni'), last('tax')), last('tax')
     else:
-        p, t = ttm(snap, 'pretax', L), ttm(snap, 'tax', L)
+        p, t = pt(ttm(snap, 'pretax', L), ttm(snap, 'ni', L), ttm(snap, 'tax', L)), ttm(snap, 'tax', L)
     # השנה האחרונה — רק כשאין 12 חודשים (רווח לפני מס לא חיובי או מס חסר), לא כשהשיעור מחוץ לתחום
     if not (fin(p) and p > 0 and fin(t)) and fy:
-        p, t = (A.get('pretax') or [None])[-1], (A.get('tax') or [None])[-1]
+        p, t = pt(last('pretax'), last('ni'), last('tax')), last('tax')
     return t / p if fin(p) and p > 0 and fin(t) and tau_ok(t / p) else None
+
+
+def mega(snap, L):
+    """מענק חריג (§2ו.4): 16 רבעונים רצופים, לכל אחד הגדול מבין Allocated והתזרים (ואחרת Q.sbc). 4 האחרונים ≥ פי 5 מהממוצע
+    השנתי של 12 שלפניהם → היחס בין ממוצע 12 האחרונים (סכום ÷ 3) לבין 4 האחרונים. None — אין מענק חריג."""
+    if L < 15 or not consecutive(snap['q'][L - 15:L + 1]):
+        return None
+    Qs = (snap.get('Q') or {}).get('sbc') or []
+    a = []
+    for j in range(L - 15, L + 1):
+        bx = (snap.get('bx') or {}).get(snap['q'][j]) or []
+        v = max([x for x in bx[:2] if fin(x) and x > 0] or [0.0])
+        if not v > 0:
+            v = Qs[j] if j < len(Qs) and fin(Qs[j]) and Qs[j] > 0 else 0.0
+        if not v > 0:
+            return None
+        a.append(v)
+    s4, p3 = sum(a[12:]), sum(a[:12]) / 3
+    return {'k': sum(a[4:]) / 3 / s4, 'full': s4, 'avg': sum(a[4:]) / 3} if p3 > 0 and s4 >= 5 * p3 else None
 
 
 def tau_of(snap, sbcx, rel, e, xt):
@@ -492,15 +515,18 @@ def compute(snap, pxk=None):
         return out
     ra_on = w2['ra_rec'] and any(r['rx'] for r in rows)
     ra_tot = 0.0
+    mg = mega(snap, L)
+    mk = mg['k'] if mg else 1.0
     for r in rows:
-        adj = not ygaap and not eqg(r)
-        r['ded'] = r['sb'] if r['pol'] == 1 and adj else 0.0
+        # §2ו.3: רבעון־רבעון — yGaap רק לסימון
+        adj = not eqg(r)
+        r['ded'] = r['sb'] * mk if r['pol'] == 1 and adj else 0.0
         r['raD'] = r['ra'] if ra_on and adj else 0.0
         ra_tot += r['raD']
-    if all(r['pol'] is None for r in rows) and not ygaap:
+    if all(r['pol'] is None for r in rows) and any(not eqg(r) for r in rows):
         # בלי הודעות: הפער של 12 החודשים פחות ההפחתה מרכישות, עד התגמול אחרי מס — כסכום (§2, 13.5)
         cap = sum(r['sb'] for r in rows)
-        tot = min(max(sum(r['s'] - r['g'] - r['amz'] for r in rows), 0.0), cap)
+        tot = min(max(sum(r['s'] - r['g'] - r['amz'] for r in rows), 0.0), cap * mk)
         for r in rows:
             r['ded'] = tot * r['sb'] / cap if cap > 0 else 0.0
     st = sum(r['s'] for r in rows)
