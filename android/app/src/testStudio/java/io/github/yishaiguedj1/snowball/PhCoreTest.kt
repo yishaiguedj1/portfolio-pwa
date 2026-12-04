@@ -148,4 +148,58 @@ class PhCoreTest {
         assertFalse(PhCore.ytOk("https://x.com/" + "a".repeat(2100)))
         assertEquals(8, PhCore.CAP)
     }
+    /** 1/12/2026: "עובר דרך הטלפון" — הבחירה מתוך ‎-J‎ של yt-dlp (פורמטים במבנה של אתר וידאו), השמות שהעובד מזהה והטווחים */
+    private fun f(id: String, v: String, a: String, h: Int = 0, tbr: Double = 0.0, ext: String = "mp4", extra: (JSONObject) -> Unit = {}) =
+        JSONObject().put("format_id", id).put("vcodec", v).put("acodec", a).put("height", h).put("tbr", tbr).put("ext", ext).put("protocol", "https")
+            .put("url", "https://rr1.example.googlevideo.com/videoplayback?itag=$id&clen=${1000 + h}&ip=1.2.3.4").put("http_headers", JSONObject().put("User-Agent", "UA")).also(extra)
+
+    private val ytInfo = JSONObject().put("title", "Django, Prepare a Coffin").put("duration", 5521.0).put("formats", org.json.JSONArray()
+        .put(f("sb0", "none", "none", ext = "mhtml") { it.put("protocol", "mhtml") })
+        .put(f("251", "none", "opus", ext = "webm") { it.put("abr", 130.0).put("language_preference", 10).put("filesize", 88_000_000L) })
+        .put(f("251-drc", "none", "opus", ext = "webm") { it.put("abr", 131.0).put("language_preference", 10) })
+        .put(f("140", "none", "mp4a.40.2", ext = "m4a") { it.put("abr", 129.0).put("language_preference", 10) })
+        .put(f("249-dub", "none", "opus", ext = "webm") { it.put("abr", 160.0).put("language_preference", -1) })
+        .put(f("18", "avc1.42001E", "mp4a.40.2", 360, 500.0))
+        .put(f("137", "avc1.640028", "none", 1080, 4000.0))
+        .put(f("248", "vp09.00.40.08", "none", 1080, 2500.0, "webm"))
+        .put(f("399", "av01.0.08M.08", "none", 1080, 1800.0))
+        .put(f("313", "vp09.00.51.08", "none", 2160, 16000.0, "webm"))
+        .put(f("616", "vp09.00.40.08", "none", 1080, 5000.0) { it.put("protocol", "m3u8_native") })
+        .put(f("136", "avc1.4d401f", "none", 720, 2000.0)))
+
+    @Test fun grPickVideoAndAudio() {
+        val (v, a, c) = PhCore.grPick(ytInfo, JSONObject().put("h", 0))
+        assertEquals("עד 1080, ‏VP9 קודם (קטן יותר), בלי HLS", "248", v!!.id)
+        assertEquals("השפה המקורית, בלי drc, הקצב הגבוה", "251", a!!.id)
+        assertEquals(88_000_000L, a.size)
+        assertEquals("גודל מ־clen כשאין filesize", 2080L, v.size)
+        assertEquals("UA", v.hdr.getString("User-Agent"))
+        assertEquals("webm", v.ext); assertEquals(1080, v.h)
+        assertEquals("18", c!!.id)
+        val (v2, a2, _) = PhCore.grPick(ytInfo, JSONObject().put("v", "399").put("a", "140").put("h", 1080))
+        assertEquals("הבחירה מהבדיקה בדף קודמת", "399", v2!!.id); assertEquals("140", a2!!.id)
+        assertEquals("720 כשביקשת 720", "136", PhCore.grPick(ytInfo, JSONObject().put("h", 720)).first!!.id)
+        assertEquals("רק 2160 — הנמוך מעל", "313", PhCore.grPick(JSONObject().put("formats", org.json.JSONArray().put(f("313", "vp09", "none", 2160, 1.0))), JSONObject()).first!!.id)
+        val one = PhCore.grPick(JSONObject().put("url", "https://cdn.example.com/v.mp4").put("ext", "mp4").put("vcodec", "avc1").put("acodec", "mp4a").put("format_id", "0"), JSONObject())
+        assertNull(one.first); assertNull(one.second); assertEquals("קובץ ישיר אחד — עם הכל", "0", one.third!!.id)
+        val hls = PhCore.grPick(JSONObject().put("formats", org.json.JSONArray().put(f("hls", "avc1", "mp4a", 720) { it.put("protocol", "m3u8_native") })), JSONObject())
+        assertNull("HLS — אין מה להעביר בטווחים", hls.third)
+    }
+
+    @Test fun grNamesTheWorkerRecognizes() {
+        assertEquals("Django  Prepare a Coffin.gr.webm".replace("  ", " "), PhCore.grName("Django: Prepare a Coffin", "webm", 'v'))
+        assertEquals("a b.gr.audio.m4a", PhCore.grName("a/b", "M4A", 'a'))
+        assertEquals("video.mp4", PhCore.grName("", "x y", 'f'))
+        assertEquals("audio/webm", PhCore.grMime("webm", true)); assertEquals("video/webm", PhCore.grMime("webm", false)); assertEquals("audio/mp4", PhCore.grMime("m4a", true))
+        assertEquals("Site title", PhCore.grTitle(" Site\u0007  title ", "job")); assertEquals("job", PhCore.grTitle("", "job"))
+        val raw = Regex("\\.gr\\.(audio\\.)?[a-z0-9]{2,5}$", RegexOption.IGNORE_CASE)   // = GR_RAW_RE ב־translator/job.py
+        assertTrue(raw.containsMatchIn(PhCore.grName("x", "webm", 'v')) && raw.containsMatchIn(PhCore.grName("x", "m4a", 'a')) && !raw.containsMatchIn(PhCore.grName("x", "mp4", 'f')))
+    }
+
+    @Test fun grRanges() {
+        assertEquals(123456789L, PhCore.crTotal("bytes 0-0/123456789")); assertEquals(0L, PhCore.crTotal("bytes */*")); assertEquals(0L, PhCore.crTotal(null))
+        assertEquals(0L until PhCore.GR_CHUNK, PhCore.grRange(0, 50L shl 20))
+        assertEquals((45L shl 20) until (50L shl 20), PhCore.grRange(45L shl 20, 50L shl 20))
+        assertEquals(5L until 9L, PhCore.grRange(5, 9))
+    }
 }

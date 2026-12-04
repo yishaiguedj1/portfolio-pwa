@@ -4,7 +4,7 @@
  * הגרסה הקודמת נשארת, והדפדפן מנסה שוב בבדיקת העדכון הבאה. לכן תוכן ו־sw.js עולים יחד, ב־PR אחד.
  */
 /* <swgen> נוצר ב־node tools/swgen.js — לא לערוך ביד. הבדיקות ושומר הפריסה משווים לקבצים */
-const CACHE_NAME = 'portfolio-pwa-v896';
+const CACHE_NAME = 'portfolio-pwa-v903';
 const HASHES = {
   "./": "d64a9edc8b9c5bcbd6592f84f79125b9",
   "./index.html": "d64a9edc8b9c5bcbd6592f84f79125b9",
@@ -14,7 +14,7 @@ const HASHES = {
   "./academy-glass.css": "689d316e8872779cdf9808f3cf285272",
   "./studio-glass.css": "268118e4d863f7b1b5441278b20cd48b",
   "./desktop.css": "22dcb3bea6e645027d3146b31d66712a",
-  "./app.js": "7d3c9ac47ba285ed9716c0eaf5b59533",
+  "./app.js": "5cb7933c1229f646045c2dfb4ae747ff",
   "./returns.js": "afe0d262348852fd10982ef2d0239545",
   "./cloud.js": "d403f6c76884375dc9999b80660f1ddf",
   "./firebase-config.js": "a4adfadcd5fe3b79a29e9fa0eeb94df0",
@@ -36,7 +36,7 @@ const HASHES = {
   "./favicon-48.png": "b06144704421831d745fd553558517a7",
   "./ibkr-logo.png": "3c73fe172d48b3f58f11bcc146dd1987",
   "./acclink.js": "2683d480115d8440aba209f988184d32",
-  "./analysis.js": "09d7f5918e107b5635de2d0478cac5e2",
+  "./analysis.js": "f99d0e000d2d85a5bb034fc612d82ce7",
   "./analysis.css": "2073a623dd410221a2e1a49eb8dbbb83",
   "./taxcenter.js": "9f66ea89d2f027260196a7b3d96e876d",
   "./taxcenter.css": "49d72724551122808472e2d92ce76b63",
@@ -79,8 +79,8 @@ const HASHES = {
   "./vendor/foliate-js/vendor/fflate.js": "e63bcc21f83a43e5f71d5cbefd351ff4",
   "./academy.html": "9c6de2f5fd2634d07d9c0e0a6dc9ebe7",
   "./academy-app.js": "8f943cfa4b1bbb60bc8d83d4304d9978",
-  "./strings-academy.js": "1cdbed900d4bb2a00ce4b794499a80ac",
-  "./core.js": "f84f2dd481ef30fa5b20519f95471294",
+  "./strings-academy.js": "d86700de3c3d22ad9028d54c43a0f72c",
+  "./core.js": "32d375e98da396cb0e18abf891b25547",
   "./auth.js": "465d3bc983806d8a2f462e567725df21",
   "./shell.js": "568d54e3e8ef15bf5ebba098dabcab24",
   "./logo-academy.webp": "1861cb325f7ac8b9a82f90ef41e2b940",
@@ -89,7 +89,7 @@ const HASHES = {
   "./icon-academy-192.png": "b82b5761fdea121b4c7517b5846c4933",
   "./apple-touch-academy.png": "75c0b94a544390ed9ae20cc3f86f0ead",
   "./favicon-academy-48.png": "f6cbfb6ef0edd6cb50bfd3ab8cb69ce2",
-  "./studio.js": "e0aa852da2d288206c294d6ee947590a",
+  "./studio.js": "261106db89441ea3fbf4aa0d2605c6d0",
   "./studio.css": "efa605d573ca86c78b57337402986402",
   "./studionet.js": "204b0f8988e2ab721e8c3a4e5eacec13",
   "./studioplay.js": "15609fe2c3eb0a9364ed585642a8bfaa",
@@ -103,7 +103,7 @@ const HASHES = {
   "./studiobg.js": "9013d96cee956642e0735806ea1e60c3",
   "./studio.html": "53863190ddbad03a89972f31cf047782",
   "./studio-app.js": "eaf31cdf448c231badac7b36e82f39b3",
-  "./strings-studio.js": "d25f1a432ce5fc2f24f55b5c5cb0d9b4",
+  "./strings-studio.js": "5391c93f5be87a5a93997824a46dd11c",
   "./logo-studio.webp": "0d7c2fa06f0d037782ba1371411e641a",
   "./logo-studio-lg.webp": "607346abe8a670fb1a60499d52575398",
   "./face-studio.webp": "b26a0f320bf8b5ca69526c8275a9e940",
@@ -114,7 +114,7 @@ const HASHES = {
   "./cashflow-app.js": "f13b3182dc0da5df43922c5c79d13bdb",
   "./cashflow.js": "3f9ed14bc733ab8a72f08e954e32080b",
   "./cashflow.css": "6d697a67077c9631f7a849a55b9283cd",
-  "./strings-cashflow.js": "0b491aa83388eea381264cf0abc9e0e1",
+  "./strings-cashflow.js": "2860befdf5ba44187fb305cacba335c0",
   "./logo-cashflow.webp": "fdd001e0dc9d0a80c30961d58864ad96",
   "./logo-cashflow-lg.webp": "4988d060c48fbdf3f6de792f1237c710",
   "./icon-cashflow-192.png": "cf3bed681a924e2fbecc04893a92f5bf",
@@ -467,8 +467,10 @@ self.addEventListener('push', (event) => {
   // 27/10/2026: התראת מחיר מגרף הנרות (k:'px') — נפתחת בגרף של המניה (#chart=SYM), תג לכל התראה
   const cm = m.k === 'px' ? /^#chart=([A-Za-z0-9.^=%-]{1,40})$/.exec(String(m.u || '')) : null;
   // 29/10/2026: ניטור משתמשים (למנהל) — עבודה של משתמש אחר בתג משלה (watch-<עבודה>), נפתחת במרכז הניהול על העבודה החיה
-  const wk = /^(watch|watch_end|watch_clear|cap80|daily|spend)$/.test(String(m.k || ''));
-  const wm = wk ? /^https:\/\/admin(-staging)?\.thesnowball\.app\/#(live=j[A-Za-z0-9_-]{20}|people|use|act|ov)$/.exec(String(m.u || '')) : null;
+  // 1/12/2026 (המשתמש: "נתוני החברות — משהו זז" פתחה את Studio): גם התראות המנהל מהשרתון (גיבוי, מוכנות, מעבדה, נתוני החברות,
+  // מכסות, קריאות חריגות) — נפתחות במסך שלהן במרכז הניהול (webpush.js: adm / fs_hot), בתג משלהן ולא בתג הכללי של Studio
+  const wk = /^(watch|watch_end|watch_clear|cap80|daily|spend|bk_fail|ready_fail|lab_week|fund_audit|svc_quota|fs_hot)$/.test(String(m.k || ''));
+  const wm = wk ? /^https:\/\/admin(-staging)?\.thesnowball\.app\/#(live=j[A-Za-z0-9_-]{20}|people|use|act|ov|ready|labWk|labFund|svc|mon)$/.exec(String(m.u || '')) : null;
   const url = wm ? wm[0] : './' + (hm ? hm[1] : cm ? cm[0] : '');
   const tag = wk ? (m.j ? 'watch-' + m.j : 'adm-' + m.k) : cm ? 'px-' + String(m.i || cm[1]).slice(0, 40) : m.j ? 'studio-' + m.j : 'studio', at = Number(m.at) || 0;
   // 27/10/2026 (בקשת המשתמש): כל שלב בעבודה = אותה התראה (תג לעבודה) שמתחלפת — שקטה, עם פס של השלב.

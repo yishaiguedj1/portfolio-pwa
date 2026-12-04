@@ -12,6 +12,7 @@ import java.security.SecureRandom
  *
  * שלבים (st): picked → audio → upa → start → shots → upm → wait → burn → done; err = נעצר עם קוד (e)
  * תרגום רגיל בשרת (pu, 1/11/2026 — uri במקום src, בלי עותק): picked → audio → upa → start → wait; הסרטון ב־PhUpJob
+ * "עובר דרך הטלפון" (gr, 1/12/2026 — בלי קובץ ובלי URI, המקור הוא האתר): picked → gr → upa → start → wait; הווידאו ב־PhUpJob
  * "הכל בטלפון" (pw): picked → models → wav → asr → diar → align → upw → shots → upm → start → wait → burn → done
  */
 object PhStore {
@@ -88,6 +89,10 @@ object PhStore {
         if (!f.name.endsWith(".json")) null else try { JSONObject(f.readText()) } catch (e: Throwable) { null } }
         .filter { it.optString("job").isNotEmpty() && it.optBoolean("vc") && it.optBoolean("vJob") && it.optString("vId").isEmpty() && it.optString("vE").isEmpty() && it.optString("st") != "err" }
         .sortedBy { it.optLong("at") }.map { it.optString("pid") }
+
+    /** 1/12/2026 (gr): הרשומה של עבודה (פתיחה חוזרת מהדף ממשיכה אותה) */
+    fun byJob(ctx: Context, job: String): String? = (dir(ctx).listFiles() ?: emptyArray()).firstNotNullOfOrNull { f ->
+        if (!f.name.endsWith(".json")) null else try { JSONObject(f.readText()).takeIf { it.optString("job") == job }?.optString("pid") } catch (e: Throwable) { null } }
 
     fun hasJobs(ctx: Context): Boolean = (dir(ctx).listFiles() ?: emptyArray()).any { f ->
         f.name.endsWith(".json") && try { JSONObject(f.readText()).optString("job").isNotEmpty() } catch (e: Throwable) { false } }

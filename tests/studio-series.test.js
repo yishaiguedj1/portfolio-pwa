@@ -24,7 +24,7 @@ const RAW = { gl: [['Vexley', 'וקסלי'], ['bad'], ['x://y', 'z'], ['vexley',
   ch: [['נעמה', 'f', 'כתבת'], ['אורן', '?'], ['<b>דנה</b>', 'm'], ['נעמה וקסלי', 'f'], ['אישה נוספת', 'f'], ['לא ודאי', 'm'], ['אורי — לא ודאי', 'm', '', 2], ['מר כהן', 'm'], ['מר לוי', 'm']] };
 const a = S.normSm(RAW);
 ok(JSON.stringify(a) === JSON.stringify({ gl: [['Vexley', 'וקסלי', 1, 0, 0], ['Pell', 'פל', 3, 2, S.SM_LOCK | S.SM_UNSURE]],
-  ch: [['נעמה', 'f', 'כתבת', 1, 0, 0], ['b דנה /b', 'm', '', 1, 0, 0], ['אורי', 'm', '', 2, 0, S.SM_UNSURE], ['מר כהן', 'm', '', 1, 0, 0], ['מר לוי', 'm', '', 1, 0, 0]] }),
+  ch: [['נעמה', 'f', 'כתבת', 1, 0, 0], ['אורי', 'm', '', 2, 0, S.SM_UNSURE], ['מר כהן', 'm', '', 1, 0, 0], ['מר לוי', 'm', '', 1, 0, 0]] }),
   'normSm — שורות לא תקינות, כפולים (דמות לפי השם הפרטי / תואר+שם), תגיות, תוויות כלליות ו"לא ודאי"');
 ok(S.normSm({ gl: [['A', 'א', 1, 0, 7]] }, S.SM_WORKER).gl[0][4] === (S.SM_UNSURE | S.SM_FIX), 'מהעובד — בלי "נעול"');
 const ser = S.seriesOf('Fake.Show.S01E01.mkv');
@@ -96,6 +96,49 @@ ok(!/S\.smKey[^\n]*\n[^\n]*getText\([^)]*\)\.catch\(\(\) => null\)/.test(api) &&
 ok(/ifMatch: g\.etag \|\| undefined, ifNoneMatch: g\.etag \? undefined : '\*'/.test(api) && /R2\.getCond\(c, rd, key, S\.SM_READ\)/.test(api), 'smUpdate — getCond + putCond עם If-Match');
 ok(/r2\.list\('sm\/'\)/.test(fs.readFileSync(path.join(root, 'ibkr-proxy/lib/offsite.js'), 'utf8')), 'נכלל בגיבוי היומי');
 
+// 2b. 4/12/2026 (בדיקת העומק, המלצה 2 — 02-memory-vi): כל באג משוחזר (שמות בדויים)
+const NAMES = ['ג׳ון סמית', "ג'ון", 'ד״ר האוס', 'ד"ר לוי', 'נעמה או דנה', 'נעמה/דנה', 'נעמה (לא ודאי)', 'נעמה (אולי דנה)', 'נעמה — ודאי לפי השם',
+  'נעמה — לא ודאית', 'נעמה Naama', 'Naama', 'מר', 'גב׳', 'אורי?', 'דוד כהן', 'בן־גוריון', 'בן-גוריון', 'שָׂרָה', 'ד״ר כהן (לא ודאי)'];
+ok(S.chKey('ג׳ון סמית') === S.chKey("ג'ון") && S.chKey('ד״ר האוס') === S.chKey('ד"ר האוס') && S.chKey('ד״ר האוס') !== S.chKey('ד״ר לוי'),
+  '§3: chKey מנורמל — גרש/גרשיים אחידים, "ד״ר X" ≠ "ד״ר Y"');
+ok(S.chKey('גב׳ כהן') !== S.chKey('גב׳ לוי') && S.chKey('דוד כהן') === 'דוד' && S.chKey('בן־גוריון') === S.chKey('בן-גוריון') && S.chKey('בן־גוריון') !== S.chKey('בן־דוד')
+  && S.chKey('שָׂרָה') === 'שרה', '§3: תארים מורחבים, "דוד" הוא שם, מקף מחבר, בלי ניקוד');
+ok(S.smName('נעמה או דנה') === null && S.smName('נעמה/דנה') === null && S.smName('Naama') === null && S.smName('מר') === null && S.smName('גב׳') === null,
+  '§4: "X או Y", "/", שם לטיני ותואר לבד — בחוץ');
+ok(JSON.stringify(S.smName('נעמה Naama')) === '["נעמה",false]' && JSON.stringify(S.smName('נעמה — ודאי לפי השם')) === '["נעמה",false]'
+  && JSON.stringify(S.smName('נעמה (אולי דנה)')) === '["נעמה",true]' && JSON.stringify(S.smName('נעמה — לא ודאית')) === '["נעמה",true]'
+  && JSON.stringify(S.smName('אורי?')) === '["אורי",true]', '§4: לטינית נחתכת, הערה אחרי מקף נחתכת, ספק → לא ודאי (ו"— ודאי לפי…" כבר לא מוחק דמות)');
+ok(S.normSm({ ch: [['ד״ר כהן', 'm'], ['ד"ר לוי', 'f'], ['ג׳ון', 'm'], ["ג'ון סמית", 'm']] }).ch.map((r) => r[0]).join('|') === 'ד״ר כהן|ד"ר לוי|ג׳ון',
+  '§3: "ד״ר לוי" לא נזרקת ככפילות של "ד״ר כהן"; שני כתיבי "ג׳ון" — דמות אחת');
+ok(JSON.stringify(S.smGlHe('קורה (לא ודאי, אולי קורי)')) === '["קורה",true]' && JSON.stringify(S.smGlHe('קורה — לא ודאי')) === '["קורה",true]'
+  && S.smGlHe('קורה או קורי')[1] === true && JSON.stringify(S.smGlHe('קורה (חדשות)')) === '["קורה (חדשות)",false]', '§4: מונח — ההערה יוצאת ו"לא ודאי"');
+{ // §2: סתירה — "הראשון גובר לנצח" נגמר: מגדר סותר בין פרקים → לא ודאי, והפרק הוודאי הבא מכריע
+  const cs = {};
+  let m = S.smMerge({}, S.seriesOf('Fake.Show.S01E01.mkv'), { ch: [['נעמה', 'f', '']], gl: [['Pell', 'פל']] }, 1);
+  m = S.smMerge(m, S.seriesOf('Fake.Show.S01E02.mkv'), { ch: [['נעמה', 'm', '']], gl: [['Pell', 'פל']] }, 2, cs);
+  const r = m.s['fake show'].ch[0];
+  ok(r[1] === 'f' && r[5] === S.SM_UNSURE && cs.ch.cx === 1 && cs.gl.cx === 0, '§2: מגדר סותר — השורה לא ננעלת (לא ודאי), מונה הסתירות');
+  m = S.smMerge(m, S.seriesOf('Fake.Show.S01E03.mkv'), { ch: [['נעמה', 'm', '']] }, 3);
+  ok(m.s['fake show'].ch[0][1] === 'm' && m.s['fake show'].ch[0][5] === 0, '§2: הפרק הוודאי הבא מכריע');
+  m = S.smMerge(m, S.seriesOf('Fake.Show.S01E04.mkv'), { ch: [['נעמה', 'f', '— לא ודאי']].map((x) => [x[0] + ' — לא ודאי', x[1], '']) }, 4);
+  ok(m.s['fake show'].ch[0][1] === 'm' && m.s['fake show'].ch[0][5] === 0, '§2: פרק לא ודאי לא נחשב סתירה');
+  m = S.smEdit(m, 'fake show', { ch: [['נעמה', 'f']] }, 5);
+  m = S.smMerge(m, S.seriesOf('Fake.Show.S01E05.mkv'), { ch: [['נעמה', 'm', '']] }, 6);
+  ok(m.s['fake show'].ch[0][1] === 'f' && m.s['fake show'].ch[0][5] === S.SM_LOCK, '§2: נעולה בכרטיס — לא משתנה ולא מסומנת');
+  m = S.smEdit(m, 'fake show', { chx: ['ג׳ון'] }, 7);
+  m = S.smMerge(m, S.seriesOf('Fake.Show.S01E06.mkv'), { ch: [["ג'ון סמית", 'm', '']] }, 8);
+  ok(!m.s['fake show'].ch.some((x) => S.chKey(x[0]) === S.chKey('ג׳ון')), '§8: מחיקה בכרטיס לפי המפתח — וריאנט לא עוקף אותה');
+}
+{ // ניקוי חד־פעמי (tools/sm-clean.js): מיזוג לפי המפתח החדש, n מצטבר, סתירה → לא ודאי, זבל בחוץ; מספרים בלבד
+  const raw = { v: 1, s: { 'fake show': { n: 'Fake Show', at: 1, ep: 3, done: [], x: [], gl: [['Pell', 'פל (לא ודאי, אולי פלה)', 2, 1, 0]],
+    ch: [['ג׳ון', 'm', '', 2, 2, 0], ["ג'ון סמית", 'f', '', 1, 3, 0], ['נעמה או דנה', 'f', '', 1, 1, 0], ['דנה Dana', 'f', '', 1, 1, 0]] } } };
+  const { doc, st: cst } = S.smClean(raw), y = doc.s['fake show'];
+  ok(y.ch.length === 2 && y.ch[0][3] === 3 && y.ch[0][4] === 3 && y.ch[0][5] === S.SM_UNSURE && y.ch[1][0] === 'דנה' && y.gl[0][1] === 'פל' && y.gl[0][4] === S.SM_UNSURE,
+    'smClean — מיזוג כתיבים, n מצטבר, מגדר סותר → לא ודאי, לטינית נחתכת, "X או Y" בחוץ');
+  ok(JSON.stringify(cst) === JSON.stringify({ ser: 1, gl: 1, ch: 4, drop: 1, merge: 1, unsure: 2, renamed: 1 }), 'smClean — המונים');
+  ok(JSON.stringify(S.smClean(doc).st) === JSON.stringify({ ser: 1, gl: 1, ch: 2, drop: 0, merge: 0, unsure: 0, renamed: 0 }), 'smClean — ריצה שנייה לא משנה כלום');
+}
+
 // 4. אותו ניקוי בעובד (sm_valid) ואותם קבועים
 let py = null;
 try {
@@ -105,6 +148,13 @@ try {
 if (py) {
   ok(JSON.stringify({ gl: py.gl, ch: py.ch }) === JSON.stringify(a), 'sm_valid בעובד = normSm בשרתון');
   ok(JSON.stringify(py.k) === JSON.stringify([S.SM_GL, S.SM_CH, S.SM_LOCK, S.SM_UNSURE, S.SM_FIX]), 'SM_GL/SM_CH והדגלים — זהים בעובד');
+  let pn = null;
+  try {
+    pn = JSON.parse(execFileSync('python3', ['-c', 'import sys,json;sys.path.insert(0,"translator");import job;n=json.loads(sys.argv[1]);print(json.dumps([[job.sm_name(x),job.sm_ch_key(x),list(job.sm_gl_he(x)),job.sm_norm(x)] for x in n],ensure_ascii=False))',
+      JSON.stringify(NAMES.concat(['קורה (לא ודאי, אולי קורי)', 'קורה — לא ודאי', 'קורה או קורי']))], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').pop());
+  } catch (e) { pn = null; }
+  const jn = NAMES.concat(['קורה (לא ודאי, אולי קורי)', 'קורה — לא ודאי', 'קורה או קורי']).map((x) => [S.smName(x), S.chKey(x), S.smGlHe(x), S.smNorm(x)]);
+  ok(pn && JSON.stringify(pn) === JSON.stringify(jn), 'sm_name / sm_ch_key / sm_gl_he / sm_norm בעובד = smName / chKey / smGlHe / smNorm בשרתון');
 } else console.log('# python3 / job.py לא זמינים — דילוג על ההשוואה');
 
 // 5. "טיוטה אחת" (28/10/2026): הניסוי הסתיים בערב (ניתוח פרקים 16–20 מול האדם) — xd = 1 לכל עבודה

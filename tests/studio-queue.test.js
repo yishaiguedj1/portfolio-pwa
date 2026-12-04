@@ -67,11 +67,25 @@ ok(app.includes("'pwa_studio_qdr_v1'") && /export const QDR_LS = 'pwa_studio_qdr
 { const ga = cut('async function quGoAll', '/* הקבוצות לעמוד');
   ok(ga.indexOf('if (pr && pr.done) phQOpen(pr);') > 0 && ga.indexOf('if (pr && pr.done) phQOpen(pr);') < ga.indexOf('await'), 'האפליקציה נפתחת עוד בתוך הנגיעה — לפני כל await');
   ok(/onNo: \(\) => \{ if \(pr\) pr\.p\.then\(\(res\) => \{ for \(const r of res\) if \(r\.j\) net\.api\('remove'/.test(st), 'ביטול בחלון — העבודות שנוצרו מראש נמחקות'); }
+ok(/const run = quLive\(f\.qu\);[\s\S]{0,120}jobOpen\(f, null\);\s*if \(run\) quGoAsk\(f\.qu\);/.test(st) && /quGroups\(store\.jobs\)\.some\(\(g\) => g\.qu === qu\)/.test(st),
+  'quHold: תור שכבר רץ — מה שנוסף פותח מיד את החלון של "להתחיל" (לא נשאר ממתינה)');
 {
   const Z = new Function(cut('export function quSer', 'const qdrClone').replace(/export /g, '') + '\nreturn { quSer, phQList };')();
   const fo = { a: 1, qgo: 1, qx: 1, fn: () => 1, o: { b: 2 } };
   const sv = Z.quSer(fo, (v) => { if (typeof v === 'function') throw new Error('x'); return JSON.parse(JSON.stringify(v)); });
   ok(sv.a === 1 && sv.o.b === 2 && !('fn' in sv) && !('qgo' in sv) && !('qx' in sv), 'quSer: מה שאפשר להעתיק, בלי פונקציות ובלי סימוני ההתחלה');
+  // 4/12/2026: קישור עם הבדיקה בשרת (sgP — Promise) — structuredClone נכשל על כל השדה, והקישור נעלם אחרי רענון
+  const lk = Z.quSer({ link: { u: 'https://youtu.be/x', st: 'ok', r: { d: 60, q: [{ v: '1' }] }, sg: 'ok', sgP: Promise.resolve() }, f: new Blob(['a']) }, structuredClone);
+  ok(lk.link && lk.link.u === 'https://youtu.be/x' && lk.link.st === 'ok' && lk.link.r.q[0].v === '1' && !('sgP' in lk.link) && lk.f instanceof Blob,
+    'quSer: קישור עם Promise בפנים — נשמר בלעדיו (לא נעלם כולו)');
+  const LF = new Function(cut('export function quDrLinkFix', 'const quTm').replace(/export /g, '') + '\nreturn quDrLinkFix;')();
+  const sp0 = { src: 'url', url: 'https://www.youtube.com/watch?v=x', name: 'Talk', dur: 4630, pick: { v: '137', a: '251' } };
+  const d1 = { at: 5, f: { qu: 'w1' }, spec: sp0 };
+  ok(LF(d1) && d1.f.link.u === sp0.url && d1.f.link.st === 'ok' && d1.f.link.blind === 1 && d1.f.link.r.d === 4630 && d1.f.link.r.t === 'Talk' && d1.f.link.to === 'cloud',
+    'quDrLinkFix: טיוטה מקישור שאיבדה את הקישור — משוחזרת "בלי בדיקה" מה־spec');
+  ok(!LF({ f: { link: { u: 'a' } }, spec: sp0 }) && !LF({ f: {}, spec: Object.assign({}, sp0, { pick: { sec: [0, 60] } }) }) && !LF({ f: {}, spec: Object.assign({}, sp0, { gr: 1 }) })
+    && !LF({ f: { fileObj: 1 }, spec: sp0 }) && !LF({ f: {}, spec: { src: 'up' } }) && !LF({ f: {}, spec: Object.assign({}, sp0, { url: 'javascript:x' }) }),
+    'quDrLinkFix: לא נוגע כשיש קישור / קטע / gr / קובץ / לא קישור / כתובת לא תקינה');
   const P = 'p0123456789abcdef', J = 'j' + 'A'.repeat(20), K = 'k'.repeat(43);
   ok(Z.phQList([{ p: P, j: J, k: K }, { p: 'bad', j: J, k: K }, { p: P, j: J, k: 'x' }]) === P + '.' + J + '.' + K, 'phQList: רק מה שעובר את התבניות של PhCore');
 }

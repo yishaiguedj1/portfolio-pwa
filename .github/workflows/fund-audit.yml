@@ -38,10 +38,10 @@ jobs:
         run: |
           mkdir -p out
           gh release download fund-audit -p history.json -D out 2>/dev/null || echo '[]' > out/history.json
-      - name: Audit (500 companies + layer 8 on S&P 500 and Nasdaq-100)
+      - name: Audit (500 companies + layer 8 on S&P 500 and Nasdaq-100 + layer 9 — every filing of 20 companies a night)
         run: |
           rc=0
-          node tools/fund-audit.js --top 500 --out out --hist out/history.json --xsyms ibkr-proxy/lib/xsyms.txt --seen || rc=$?
+          node tools/fund-audit.js --top 500 --out out --hist out/history.json --xsyms ibkr-proxy/lib/xsyms.txt --seen --allf 20 || rc=$?
           # 1 = סט הזהב זז (מגיע למנהל כהתראה דרך השרתון); כל קוד אחר = הכלי עצמו נכשל
           echo "rc=$rc" >> "$GITHUB_ENV"
           [ "$rc" = 0 ] || [ "$rc" = 1 ]

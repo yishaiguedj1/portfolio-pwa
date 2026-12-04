@@ -154,9 +154,31 @@ class Errors(unittest.TestCase):
             'ERROR: [x] This video is DRM protected': 'drm',
             'ERROR: Unable to download webpage: <urlopen error [Errno -3] Temporary failure in name resolution>': 'net',
             'ERROR: something new': 'fail',
+            # 4/12/2026: יוטיוב דחה את ההורדה (yt-dlp ישן — האתגר לא נפתר) — חסימה, לא "משהו השתבש"
+            'ERROR: unable to download video data: HTTP Error 403: Forbidden': 'blocked',
         }
         for t, c in cases.items():
             self.assertEqual(F.err_code(t), c, t)
+
+    def test_err_log(self):
+        # 4/12/2026: ביומן העבודה — שורת ה־ERROR האחרונה (כתובת = רק המארח) + אזהרה כשהאתגר של יוטיוב לא נפתר
+        import io
+        import contextlib
+        err = ('WARNING: [youtube] x: n challenge solving failed: Some formats may be missing.\n'
+               'ERROR: first\nERROR: unable to download https://rr1---sn-x.googlevideo.com/videoplayback?ip=1.2.3.4&sig=AB: HTTP Error 403\n')
+        self.assertEqual(F.err_brief(err), 'ERROR: unable to download rr1---sn-x.googlevideo.com HTTP Error 403')
+        self.assertEqual(F.err_brief('nothing'), '')
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            F.err_log(err)
+        t = out.getvalue()
+        self.assertIn('· yt-dlp: ERROR: unable to download rr1---sn-x.googlevideo.com', t)
+        self.assertNotIn('1.2.3.4', t)
+        self.assertIn('לעדכן את yt-dlp', t)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            F.err_log('ERROR: x')
+        self.assertNotIn('לעדכן', out.getvalue())
 
 
 class Run(unittest.TestCase):

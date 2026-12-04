@@ -43,6 +43,9 @@ import java.io.File
  *   snbstudio://phgo?pid=…                 → להמשיך אחרי שנעצר
  *   snbstudio://phpv?pid=…                 → 5/11/2026: חיתוך לפני התרגום (nu) — הסרטון שכבר נבחר עובר לדף לתצוגה בעורך
  *                                            (Web Share Target: ‎/share-file עם "snbpv:<pid>" → ‎#got=), בלי בחירה שנייה
+ *   snbstudio://phgr?j=…&k=…&b=…[&ov=1]    → 1/12/2026: "עובר דרך הטלפון" — האתר חוסם את השרת (המדינה של השרת): הטלפון מושך
+ *                                            את הזרמים ומעביר אותם ל־R2 בלי קובץ (PhGr), והעבודה ממשיכה בשרת. host חדש:
+ *                                            Studio ישן לא מכיר אותו → הדף מקבל ‎#phpick=!grold
  */
 class PhActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
@@ -75,6 +78,7 @@ class PhActivity : Activity() {
             "phburn" -> burn(d)
             "phgo" -> resume(d)
             "phpv" -> preview(d)
+            "phgr" -> gr(d)
             else -> finish()
         }
     }
@@ -232,6 +236,21 @@ class PhActivity : Activity() {
         PhStore.update(this, pid) { it.put("job", j).put("key", k).put("base", b).put("pb", pb).put("ov", d.getQueryParameter("ov") == "1").put("web", web)
             .put("pw", pw).put("pt", pt).put("vc", vc).put("cell", d.getQueryParameter("cell") == "1").remove("e") }
         PhGcJob.schedule(this)          // הסרטון נשמר עד שהפרויקט נמחק — הבדיקה ברקע
+        startWork(pid, false)
+        videoJob(pid)
+    }
+
+    /** 1/12/2026: "עובר דרך הטלפון" — רשומה אחת לעבודה (פתיחה שנייה מהדף ממשיכה את אותה רשומה, מאותו חלק). בלי קובץ ובלי
+     *  URI: המקור הוא האתר עצמו (PhGr). הקול ב־PhService, הווידאו ב־PhUpJob — כמו בחירה בלי עותק (pu) */
+    private fun gr(d: Uri) {
+        val j = d.getQueryParameter("j") ?: ""; val k = d.getQueryParameter("k") ?: ""; val b = d.getQueryParameter("b") ?: ""
+        if (!PhCore.JOB_RE.matches(j) || !PhCore.KEY_RE.matches(k) || !PhCore.hostOk(b)) { fail(R.string.phGone); return }
+        val pid = PhStore.byJob(this, j)?.takeIf { PhStore.get(this, it)?.optBoolean("gr") == true } ?: PhStore.newPid().also { p ->
+            PhStore.put(this, JSONObject().put("pid", p).put("gr", true).put("name", "").put("size", 0L).put("uri", "").put("at", System.currentTimeMillis()).put("st", "picked")) }
+        PhStore.update(this, pid) { it.put("job", j).put("key", k).put("base", b).put("pb", "").put("ov", d.getQueryParameter("ov") == "1").put("web", web)
+            .put("pw", false).put("pt", false).put("vc", true).put("cell", false).remove("e")
+            if (it.optString("vE").isNotEmpty() && it.optString("vE") != "cancel") it.remove("vE") }   // נעצר בתקלה — מנסים שוב
+        PhGcJob.schedule(this)
         startWork(pid, false)
         videoJob(pid)
     }

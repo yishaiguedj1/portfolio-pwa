@@ -128,6 +128,17 @@ object DlEngine {
         return try { JSONObject(out) } catch (e: Throwable) { throw IllegalArgumentException("fail") }
     }
 
+    /** 1/12/2026 (Studio — "עובר דרך הטלפון", PhGr): ‎-J‎ הגולמי — הפורמטים עם הכתובות (חתומות לכתובת של הטלפון) והכותרות
+     *  ש־yt-dlp דורש. הטלפון קורא את הזרמים בעצמו ומעביר אותם ל־R2 בלי קובץ. כשל → IllegalArgumentException(קוד) */
+    fun info(ctx: Context, url: String, id: String? = null): JSONObject {
+        prepare(ctx)
+        val out = try {
+            YoutubeDL.getInstance().execute(base(YoutubeDLRequest(url), "", cookiesFor(ctx, url, "")).addOption("-J").addOption("--skip-download"), id).out
+        } catch (e: YoutubeDL.CanceledException) { throw IllegalArgumentException("cancel")
+        } catch (e: Throwable) { throw IllegalArgumentException(DlProbe.errCode(e.message)) }
+        return try { JSONObject(out) } catch (e: Throwable) { throw IllegalArgumentException("fail") }
+    }
+
     /** 23/10/2026 (דיווח המשתמש: "1KB" ב־buffett.cnbc.com — בפועל גודל לא ידוע): קובץ ישיר בלי גודל במידע של yt-dlp →
      *  שואלים את השרת (HEAD, עם ה־Referer). כך realVideo פוסל קובץ זעיר באמת, והאתר מציג את הגודל הנכון */
     private fun fillSize(s: JSONObject, info: JSONObject, ref: String, ck: Ck?) {
