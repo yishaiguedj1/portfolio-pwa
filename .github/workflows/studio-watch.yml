@@ -1,5 +1,5 @@
 # ת7 — ניטור שרתי התרגום: כל 10 דקות שואלים את השרתון אם שרת שדיווח בעבר שותק מעל רבע שעה.
-# שלב 5: באותה קריאה השרתון (ב־Vercel — מחוץ לשרת שלנו) בודק גם את הכתובות: api, api-staging ושלוש האפליקציות (lib/sitewatch.js).
+# שלב 5: באותה קריאה השרתון (מ־4/12/2026 — השרתון שלנו, Vercel רק כגיבוי) בודק גם את הכתובות: api, api-staging ושלוש האפליקציות (lib/sitewatch.js).
 # אם כן — השרתון שולח התראה לטלפון ופותח התראה במגדל (פעם אחת, עד שהשרת חוזר או מוסר).
 # ב־Vercel Hobby קרון רץ רק פעם ביום — לכן כאן. בלי actions חיצוניים ובלי הרשאות לריפו.
 # לא נכשל לעולם (גם כשהשרתון לא עונה): ריצה אדומה כל 10 דקות = מייל "Run failed" כל 10 דקות.
@@ -24,6 +24,11 @@ jobs:
         run: |
           args=(-sS -o r.json -w '%{http_code}' --max-time 60)
           if [ -n "$SECRET" ]; then args+=(-H "Authorization: Bearer $SECRET"); fi
-          code=$(curl "${args[@]}" https://ibkr-proxy-wine.vercel.app/api/studio || echo 000)
+          # 4/12/2026: Vercel חסום מ־5/11 (402 DEPLOYMENT_DISABLED) — הבדיקה כאן לא הגיעה לשום מקום. קודם השרתון שלנו (כמו ה־Worker
+          # ב־infra/cloudflare/watch), ו־Vercel רק אם השרתון לא ענה
+          code=$(curl "${args[@]}" https://api.thesnowball.app/api/studio || echo 000)
+          if [ "$code" != 200 ]; then code=$(curl "${args[@]}" https://ibkr-proxy-wine.vercel.app/api/studio || echo 000); fi
           echo "HTTP $code: $(head -c 200 r.json 2>/dev/null)"
+          # 4/12/2026: טיוטות התור — dg = כמה טופלו (-1 = תקלה), dl = כלל המחיקה ב־R2 והבדיקה העצמית ("lc:ok cp:ok")
+          echo "טיוטות: $(jq -c '{dg, dl}' r.json 2>/dev/null || echo '-')"
           if [ "$code" != 200 ]; then echo "::warning::השרתון לא ענה לבדיקה (HTTP $code)"; fi
