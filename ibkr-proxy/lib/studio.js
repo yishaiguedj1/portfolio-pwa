@@ -2011,11 +2011,12 @@ function normHb(h) {
     vx: h.vx === 1 ? 1 : 0,   // 10/11/2026: הניתוח עם Claude סגור בעובד (SNB_VI_LIVE) — viCreateErr דוחה ניתוח לא יבש לפני ההעלאה
     dl: h.dl === 1 ? 1 : 0,   // 26/10/2026: פחות מ־8GB פנויים — העובד לא לוקח עבודה חדשה (translator/agent.py — disk_low)
     mm: normMm(h.mm),   // 18/11/2026: מודל הזיכרון של העובד — מסך השרת
+    mp: normMp(h.mp),   // 4/12/2026 (גל 1 של מנהל העבודות): מה הסביבה נותנת למנהל הזיכרון — PSI, ‏memory.stat, ‏RLIMIT_AS, מטמון הקבצים
     ev: normEv(h.ev) };   // ת7: יומן השרת — האירועים האחרונים (קודים מקטלוג קבוע + זמן)
 }
 /* 18/11/2026 (תרגום של 25 דק׳ "צריך 11GB"): מודל הזיכרון של העובד למסך השרת (translator/agent.py — mem_view): לכל מסלול
    [השריון לשעת סרטון MB, כמה מדידות], ו־pk = השיאים האחרונים [מסלול, דק׳, MB, השלב בשיא]. מספרים וקודים מקטלוג בלבד */
-const MM_K = ['tr', 'ka', 'vi', 'vh', 'rr'];
+const MM_K = ['tr', 'ka', 'vi', 'vh', 'rr', 'tt'];   // 4/12/2026: tt — הזנב של תרגום (agent.py — MEM_PRIOR['tt'])
 const MM_PK = MM_K.concat(['ai', 'dx', 'lb']);
 function normMm(m) {
   if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
@@ -2031,6 +2032,26 @@ function normMm(m) {
   if (pk.length) o.pk = pk;
   return Object.keys(o).length ? o : null;
 }
+/* 4/12/2026 (גל 1 של מנהל העבודות, docs/studio-scheduler-research.md): בדיקת הסביבה של העובד (translator/agent.py —
+   mem_probe): p = יש PSI, s = יש memory.stat, a = RLIMIT_AS נאכף, ca = מטמון הקבצים (MB). דגלים ומספר בלבד */
+function normMp(m) {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+  const b = (x) => (x === 1 ? 1 : x === 0 ? 0 : null);
+  const o = {};
+  for (const k of ['p', 's', 'a']) if (b(m[k]) != null) o[k] = b(m[k]);
+  if (typeof m.ca === 'number' && Number.isFinite(m.ca) && m.ca >= 0 && m.ca <= 4e6) o.ca = Math.round(m.ca);
+  return Object.keys(o).length ? o : null;
+}
+/* 4/12/2026 (גל 1 של מנהל העבודות, docs/studio-scheduler-research.md): backfill בתור. עד היום — אם הראשונה בתור לא נכנסה
+   (זיכרון / קבלה חזויה), אף עבודה לא נלקחה, גם קטנה שנכנסת. עכשיו: עבודה **קצרה** שמאחוריה ונכנסת — נלקחת (מסתיימת מהר
+   ומשחררת), כל עוד הראשונה חסומה פחות מ־BF_AGE_MS (qt — מתי נחסמה לראשונה; אחרת fired). אחר כך — "לפי הסדר" כמו עד היום,
+   כדי שהזיכרון יתפנה לה ולא תחכה לנצח מאחורי קצרות. משנה רק את הסדר, לא מה שמחושב (סעיף 4א במסמך) */
+const BF_SHORT_S = 20 * 60;
+const BF_AGE_MS = 45 * 60e3;
+const bfAge = (job, now) => Math.max(0, now - (Number(job && job.qt) || Number(job && job.fired) || Number(job && job.created) || now));
+const bfOpen = (head, now) => !!head && bfAge(head, now) < BF_AGE_MS;
+const bfShort = (job) => !!job && job.sm !== 1 && job.kind !== 'lb' && (job.kind === 'ai' || job.kind === 'dx'   // לא עבודת הבדיקה ולא עבודת־העזר של המאגר
+  || (Number((job.spec || {}).dur) > 0 && Number((job.spec || {}).dur) <= BF_SHORT_S));
 /* 21/10/2026: כמה עבודות במקביל בשרת אחד — הסוכן שולח כמה זיכרון פנוי לעוד עבודה (mb) ואת המודל שלו לשיא של כל סוג
    (הוא מודד ולומד את השיא האמיתי; translator/agent.py — mem_fit). מספרים בלבד, בגבולות סבירים */
 function normFit(f) {
@@ -2204,7 +2225,7 @@ module.exports = { GR_ERRS, grOk, smView, smEdit, smClean, smName, smNorm, smGlH
   NORM_MIN, NORM_DEF, NORM_FIXED, NORM_DEF_API, NORM_FIXED_API, normDef, normFixed, engKey, normSample, addSample, learnedNorm, normsView,
   FB_MAX, FIX_MAX, normFixText, fbList, fbNumber, cheaperModes, COST_STOP, fbStop, fbFix, fbUsed, fbForWorker, fbView, FIX_MODES, normFixMode, fbDecide, fbRemove,
   CK_STAGES, STALE_MS, RESUME_MAX, RECOVER_WAIT, AUTO_RESUME_MAX, BLOCK_ERRS, BLOCK_WAIT, isBlock, blockWait, EARLY_FAIL_MS, EARLY_WAIT, recoverWait, TRANSIENT_ERRS, TRANSIENT_KINDS, STOP_ERRS, DET_ERRS, isTransient, recoverAt, normTower, normCk, addCk, lastCk, isStale, canResume, mergeUse, newJobId, newKey, keyHash, keyMatches, fireText, fireError, fireDetail, fireSession, recentFires,
-  effState, publicJob, workerJob, applyReport, resumeProg, stgSpent, excludeWait, toFields, fromFields, normFit, normMm, memClass, peakNeed, perfBlock, qwOf, qwView,
+  effState, publicJob, workerJob, applyReport, resumeProg, stgSpent, excludeWait, toFields, fromFields, normFit, normMm, normMp, BF_SHORT_S, BF_AGE_MS, bfAge, bfOpen, bfShort, memClass, peakNeed, perfBlock, qwOf, qwView,
   SRV_ID_RE, SRV_MAX, SRV_ONLINE_MS, SRV_DOWN_MS, serversDown, BAD_AUTH_GAP, badAuthDue, API_QUEUE_WAIT, CAP_DEF, CAP_MAX, CAP_MIN_JOB, normCap, newServerId, newServerToken, parseServerToken,
   serverMatches, normHb, normEv, SRV_EV, parkable, bwParkable, BW_MAX, BT_ERRS, normBq, bqView, BQ_SILENT_MS, bwLost, BQ_LOST_MS, BL_MAX, WL_RE, QU_PAR, normQn, quBusy, btBack, bwAcc, bwSec, QU_WAIT, quWaiting, quKey, quTop, quPatch, PARK_MAX, serverView, viClosed, monthKey, monthUsed, addMonth, jobCap,
 };
