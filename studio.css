@@ -238,6 +238,7 @@ a.st-row { color: inherit; text-decoration: none; -webkit-tap-highlight-color: t
 .st-filecard .st-l b { font-size: 15px; line-height: 1.3; }
 .st-l small.st-ok { color: var(--st-ok-ink); font-weight: 600; }
 .st-l small.st-warn { color: var(--st-amber); font-weight: 600; }
+.st-l small.st-qk { font-variant-numeric: tabular-nums; }   /* 5/12/2026: טיוטה בתור — מצב הקובץ ועד מתי נשמרת */
 /* v356: פרטים לתמיכה בהפעלה שנכשלה (HTTP 500 · api_error · req_…) — שורה משלה, נשברת גם באמצע מזהה ארוך */
 .st-l small.st-ecode { display: block; margin-top: 4px; font-size: 12px; opacity: .85; overflow-wrap: anywhere; }
 .st-linkish { color: var(--primary); font-weight: 600; }

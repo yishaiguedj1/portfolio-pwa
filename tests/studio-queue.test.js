@@ -54,7 +54,7 @@ ok(gs.map((g) => g.qu).join() === 'qA,qB' && gs[1].qn === 'ב' && gs[1].done ===
 // 7. הטלפון: החיבור
 ok(/if \(WL_RE\.test\(String\(sp\.qu \|\| ''\)\)\) \{ spec\.qu = sp\.qu;/.test(st), 'normJob: qu נשמר אחרי סנכרון');
 ok(/else if \(ui\.view === 'qnew'\) pageQu\(p\);/.test(st) && /x === 'qnew' \? \['act', null\]/.test(st), 'הדף והניווט ("חזור" — לעמוד הפעילות)');
-ok(/inQ = new Set\(gs\.flatMap/.test(st) && /actSplit\(store\.jobs\.filter\(\(r\) => !inQ\.has\(r\.id\)\)/.test(st), 'עמוד הפעילות: עבודות התור בקבוצה משלהן, השאר כמו קודם');
+ok(/inQ = new Set\(gs\.flatMap/.test(st) && /actSplit\(store\.jobs\.filter\(\(r\) => !inQ\.has\(r\.id\) && !isDr\(r\)\)/.test(st), 'עמוד הפעילות: עבודות התור בקבוצה משלהן, השאר כמו קודם');
 ok(/quChain\.then\(\(\) => \{ if \(!quPend\.delete\(id\)\) return null;/.test(st) && /const up = \(\) => quUp\(f, rec\.id, \(\) => startRun\(rec\.id, ext \? null : file\)\);/.test(st), 'ההעלאות מהתור — אחת אחרי השנייה; בוטלה בזמן ההמתנה — בלי העלאה');
 // 7א. 20/11 (בקשת המשתמש): "להוסיף לתור" = אותה התחלה כמו פרויקט רגיל, מכל מקור — עם סימון התור, ובסוף לעמוד התור
 // 7ד. 20/11 (בקשת המשתמש, הקלטת מסך): "להוסיף לתור" לא מתחיל — רשימה עם אומדן; "להתחיל" = חלון עם הכל, ואז כולן יחד
@@ -180,7 +180,7 @@ ok(/save\(\); handleOp\('del', id\);/.test(st) && /handleOp\('get', id\)\.then\(
 ok(/if \(store\.jobs\.length\) handleOp\('keys'\)/.test(st) && /if \(v && v\.f instanceof Blob\) handleOp\('del', k\)/.test(st), 'ניקוי: רק עותקים ({f}) של עבודות שאינן / בוטלו; ידיות po: לא נוגעים');
 // 11. 21/11/2026 (בקשת המשתמש): תור שעוד לא התחיל — בחירה מרובה, מחיקת הכל, ובחירה במנהל העבודות
 ok(/function pageQuSel\(p, q, dr\)/.test(st) && /if \(quSel\) \{ pageQuSel\(p, q, dr\); return; \}/.test(st) && /'qu-drrm'/.test(st), 'דף התור: "לבחור" ו"למחוק את כל התור"');
-ok(/askConfirm\(T\('studioQuDrRmQ'/.test(st) && /'sel-drq:' \+ qu/.test(st) && /for \(const qu of dq\) for \(const it of quDrOf\(qu\)\.slice\(\)\) quDrDel\(it\)/.test(st), 'מחיקה באישור; במנהל העבודות — גם תור שלם שלא התחיל');
+ok(/askConfirm\(T\('studioQuDrRmQ'/.test(st) && /'sel-drq:' \+ qu/.test(st) && /for \(const qu of dq\) quItDel\(quItems\(qu\)\)/.test(st), 'מחיקה באישור; במנהל העבודות — גם תור שלם שלא התחיל');
 ok(/if \(ui\.view === 'qnew'\) quSel = null;/.test(st) && /actDr = null; \}/.test(st), 'מצב הבחירה מתאפס ביציאה');
 // 12. 21/11/2026 (בקשת המשתמש): חצי מחיר — קבוצה נפרדת ותמיד אחרי הרגילים; עדיפות בלקיחה כשהתשובות חזרו; כרטיסי תורים
 const RB = (id, qu, state, created, bt) => ({ id, created, srv: { state }, spec: Object.assign({ qu }, bt ? { bt: 1 } : {}) });
@@ -223,5 +223,38 @@ ok(/sid: job\.spec\.bt === 1 \? null : ''/.test(api) && /sid: null \}, 30\)/.tes
   const mk = (src) => (src.match(/const MM_K = (\[[^\]]*\])/) || [])[1];
   ok(mk(adm) && mk(adm) === mk(fs.readFileSync(path.join(root, 'ibkr-proxy/lib/studio.js'), 'utf8')) && /tt: \(\) => t\('admMmTt'\)/.test(adm)
     && /if \(hb\.mp\) rows\.push/.test(adm), 'מסך השרת: אותם מסלולים כמו בשרתון, תווית לזנב ושורת סביבת הזיכרון');
+}
+// 8. 5/12/2026 (בקשת המשתמש — שלב ב: הטיוטות בשרת, זמינות מכל מכשיר)
+{
+  const G2 = P.quGroups([R('1', 'qA', 'running', 10), Object.assign(R('2', 'qD', 'new', 5), { srv: { state: 'new', dr: { dre: 1 } } })]);
+  ok(G2.map((g) => g.qu).join() === 'qA', 'quGroups: טיוטה (dr) — לא תור שרץ');
+  const D = new Function('const num = (x) => Math.max(0, Math.floor(Number(x) || 0));\n' + cut('export const FU_MAX', 'export function normJob').replace(/export /g, '') + '\nreturn { normDr, isDr, FU_MAX };')();
+  ok(D.FU_MAX === require(path.join(root, 'ibkr-proxy/lib/studiodraft.js')).FU_MAX, 'FU_MAX — אותו מספר בטלפון ובשרתון');
+  ok(JSON.stringify(D.normDr({ dre: 5.7, sz: -3, fu: '{"k":"tr"}', x: 1 })) === '{"dre":5,"sz":0,"fu":"{\\"k\\":\\"tr\\"}"}' && D.normDr(null) === null && D.normDr([]) === null
+    && D.normDr({ fu: 'x'.repeat(D.FU_MAX + 1) }).fu === '' && D.isDr({ srv: { dr: { dre: 1 } } }) && !D.isDr({ srv: { dr: null } }) && !D.isDr(null), 'normDr / isDr');
+  ok(/dr: normDr\(s\.dr\),/.test(st), 'normJob: srv.dr נשמר (מהשרתון — drView)');
+  const Q = new Function('const FU_MAX = 16000;\n' + cut('export function quSer', 'const qdrClone').replace(/export /g, '') + '\n'
+    + cut('const FP_SAMPLE', 'async function fileFp').replace(/export /g, '') + cut('const FU_DROP', 'const quForms').replace(/export /g, '') + '\nreturn { quFu, drUntil, fpAt };')();
+  const fu = JSON.parse(Q.quFu({ to: ['he'], fileObj: { big: 1 }, handle: 1, qx: 1, qe: 'j', subs: { bytes: 'x' }, mode: 'q', p: () => 1 }, 'tr'));
+  ok(fu.k === 'tr' && fu.mode === 'q' && fu.to[0] === 'he' && !('fileObj' in fu) && !('handle' in fu) && !('qe' in fu) && !('subs' in fu) && !('p' in fu), 'quFu: הטופס בלי הקובץ, בלי מה שלא נשמר');
+  const big = JSON.parse(Q.quFu({ a: 'x'.repeat(20000), mode: 'q' }, 'vi'));
+  ok(big.k === 'vi' && big.mode === 'q' && !('a' in big) && Q.quFu({ a: 'x'.repeat(20000) }, 'ka').length <= 16000, 'quFu: לא נכנס ב־FU_MAX — השדה הגדול ביותר יורד');
+  const t0 = Date.UTC(2026, 11, 5, 10, 0);   // 12:00 בישראל
+  const u1 = Q.drUntil(t0 + 864e5, t0), u2 = Q.drUntil(t0 + 3600e3, t0), u3 = Q.drUntil(t0 + 3 * 864e5, t0);
+  ok(u1.w === 'm' && u1.hm === '12:00' && u2.w === 't' && u2.hm === '13:00' && u3.w === 'x' && u3.dm === '8/12' && Q.drUntil(0, t0) === null, 'drUntil: היום / מחר / תאריך — בשעון ישראל');
+  const fa = Q.fpAt(10 * 1024 * 1024), fs0 = Q.fpAt(1000);
+  ok(fa.length === 3 && fa[0][0] === 0 && fa[2][1] === 10 * 1024 * 1024 && fa.every(([a, b2]) => b2 - a === 256 * 1024) && fs0.every(([a, b2]) => a === 0 && b2 === 1000), 'fpAt: התחלה, אמצע וסוף (קובץ קטן — כולו)');
+  ok(/if \(isDr\(rec\)\) return;   \/\/ 5\/12\/2026/.test(cut('async function tryStart', '/* 25/10/2026: תוצאת')), 'tryStart: טיוטה לא מתחילה מהטלפון — רק qgo');
+  ok(/if \(!f\.ph\) return quPut\(f, spec, quiet\);/.test(st) && /net\.api\('create', \{ spec, dr: true, fu \}\)/.test(st) && /net\.api\('drEdit', \{ job: id, spec, fu \}\)/.test(st),
+    'quHold: עבודה אמיתית בשרת (dr + fu); עריכה — drEdit');
+  ok(/quUp\(f, rec\.id, \(\) => startRun\(rec\.id, blob\)\)/.test(cut('function quRec', 'const quKindRec')), 'quRec: הסרטון עולה מיד בהוספה, בשרשרת של התור');
+  const ga = cut('async function quGoAll', '/* הקבוצות לעמוד');
+  ok(/net\.api\('qgo', \{ ids: sv\.map\(\(x\) => x\.id\) \}\)/.test(ga) && /if \(o\.dr\) \{ bad\+\+;/.test(ga), 'quGoAll: הטיוטות בשרת — qgo אחד; סירוב קבוע נשאר טיוטה');
+  ok(/!isDr\(rec\) && !rec\.spec\.ka === !kaTab/.test(st) && /!FINAL\.includes\(rec\.srv\.state\) && !isDr\(rec\)\) await net\.api\('cancel'/.test(st), 'טיוטות — לא בדף הבית; הסרה בלי cancel');
+  const sto = fs.readFileSync(path.join(root, 'studiostore.js'), 'utf8'), sn = fs.readFileSync(path.join(root, 'studionet.js'), 'utf8');
+  ok(/o\.fp \? \{ fp: o\.fp \} : \{\}/.test(sto) && /r2_full\|draft_full\)/.test(sto) && /fp: o\.fp \|\| '' \}/.test(sn), 'ההעלאה: fp ל־r2up, ו־draft_full סופי (לא ניסיון חוזר)');
+  ok(/if \(quMigDone \|\| !quOk\(\)\) return;/.test(st) && /if \(await quPut\(it\.f, it\.spec, true\)\) quDrDel\(it\);/.test(st), 'מעבר חד־פעמי: טיוטות מהמכשיר עוברות לשרת, ומה שעבר — נמחק מהמכשיר');
+  for (const k of ['studioQuFull', 'studioQuStUp', 'studioQuStOk', 'studioQuKeepT', 'studioQuKeepM', 'studioQuGoUp', 'studioErrDraft'])
+    ok((app.match(new RegExp('\\b' + k + ': "', 'g')) || []).length === 2, 'מחרוזת בשתי השפות: ' + k);
 }
 console.log('# ' + n + ' בדיקות');

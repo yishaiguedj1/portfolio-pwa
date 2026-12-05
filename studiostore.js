@@ -72,11 +72,11 @@ export async function r2Upload(o, env = {}) {
   /* פותח / ממשיך: השרתון בודק ב־R2 מה הגיע ומחזיר קישורים לחלקים החסרים (עד כמה עשרות בכל פעם) */
   async function sync() {
     const j = await o.api(st.up ? 'r2parts' : 'r2up', st.up ? { job: o.job, id: st.id, up: st.up }
-      : { job: o.job, id: st.id || '', size, type: o.mime || 'application/octet-stream', name: o.name || '' });
+      : Object.assign({ job: o.job, id: st.id || '', size, type: o.mime || 'application/octet-stream', name: o.name || '' }, o.fp ? { fp: o.fp } : {}));   // 5/12/2026: fp — טביעת הקובץ (טיוטה בתור: אותו סרטון פעם אחת)
     if (j && j.ok) { take(j); return j; }
     const err = (j && j.error) || 'net';
     if (err === 'r2_gone' && st.up) { st = { id: st.id }; if (o.onState) o.onState(st); return sync(); }   // ההעלאה פגה / בוטלה — מחדש, אותו קובץ
-    if (/^(signin|forbidden|bad_|r2_off|not_found|too_big|r2_full)/.test(err)) throw fatal(err);
+    if (/^(signin|forbidden|bad_|r2_off|not_found|too_big|r2_full|draft_full)/.test(err)) throw Object.assign(fatal(err), j && j.dl ? { dl: j.dl } : {});   // draft_full — מגבלת הטיוטות (dl: כמה מתוך כמה)
     throw Object.assign(new Error(err), { code: 'net' });
   }
   async function sendPart(n) {
