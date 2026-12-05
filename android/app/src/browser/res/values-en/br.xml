@@ -213,8 +213,22 @@
     <string name="brSpeedFoot">The speed is remembered for this site — the next video too.</string>
     <string name="brSpeedNormal">Normal</string>
     <string name="brShieldSite">Protection on this site</string>
+    <string name="brBlockAll">Across the browser</string>
+    <string name="brBlockSite">On this site</string>
+    <string name="brBlockPage">On this page</string>
+    <string name="brAllowSiteFoot">This site is on the allow list — nothing is blocked here.</string>
+    <string name="brAllowPageFoot">This page is on the allow list — nothing is blocked here.</string>
+    <string name="brAllowList">Allow list</string>
+    <string name="brAllowFoot">Ads and trackers aren\'t blocked here. A site — all its pages; a page — only that page.</string>
+    <string name="brAllowNone">The list is empty</string>
+    <string name="brAllowAdd">Add a site or page</string>
+    <string name="brAllowAddBtn">Add</string>
+    <string name="brAllowHint">A site address (example.com) — the whole site; an address with a path — only that page.</string>
+    <string name="brAllowBad">That isn\'t a website address.</string>
+    <string name="brAllowWholeSite">Whole site</string>
+    <string name="brAllowOnePage">One page</string>
+    <plurals name="brAllowPages"><item quantity="one">1 page not blocked</item><item quantity="other">%1$d pages not blocked</item></plurals>
     <string name="brShieldSiteOn">%1$d ads and trackers blocked on this page.</string>
-    <string name="brShieldSiteOff">Protection is off on this site — in case it broke the site.</string>
     <string name="brSiteSettings">Site settings</string>
     <string name="brVideoTitle">Video</string>
     <string name="brBgShort">Background</string>
