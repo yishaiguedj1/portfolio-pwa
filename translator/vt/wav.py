@@ -102,10 +102,10 @@ def lazy_on() -> bool:
 
 def load(path: str):
     """(audio, sr) — ‏`Wav` (לפי חלק), או המערך המלא כש־SNB_WAV_LAZY=off. ערוצים — ממוצע, כמו קודם."""
-    if lazy_on():
+    import soundfile as sf
+    if lazy_on() and hasattr(sf, "info") and hasattr(sf, "SoundFile"):     # soundfile חלקי (מדומה) — הכל, כמו קודם
         w = Wav(path)
         return w, w.sr
-    import soundfile as sf
     audio, sr = sf.read(path, dtype="float32")
     if audio.ndim > 1:
         audio = audio.mean(axis=1)
