@@ -120,7 +120,9 @@ function fakeR2(o = {}) {
       const b = S.objs.get(key); if (!b) return xmlErr(404, 'NoSuchKey');
       if (hdl['if-none-match'] && hdl['if-none-match'] === '"' + md5(b) + '"') return resp(304);
       const r = /bytes=(\d+)-(\d*)/.exec(hdl.range || '');
-      const hd = Object.assign({ etag: '"' + md5(b) + '"' }, metaHd(key));
+      // 5/12/2026: כמו Cloudflare — תשובה דחוסה (JSON / טקסט, בלי accept-encoding: identity) מקבלת ETag חלש W/"…"
+      const weak = S.squeeze && !r && COMPRESSIBLE.test(metaOf(key).type || '') && !/^identity$/i.test(String(hdl['accept-encoding'] || ''));
+      const hd = Object.assign({ etag: (weak ? 'W/' : '') + '"' + md5(b) + '"' }, metaHd(key));
       return resp(r ? 206 : 200, r ? b.subarray(+r[1], r[2] ? +r[2] + 1 : undefined) : b, hd);
     }
     return xmlErr(400, 'Unsupported');
