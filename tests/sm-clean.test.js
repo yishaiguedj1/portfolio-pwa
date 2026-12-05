@@ -16,6 +16,17 @@ const ok = (c, m) => { console.log((c ? 'ok - ' : 'FAIL - ') + m); if (!c) fails
   const clean = { v: 1, s: { 'other show': { n: 'Other Show', at: 1, ep: 1, done: [], x: [], gl: [['Lumo', 'לומו', 1, 1, 0]], ch: [['רות', 'f', '', 1, 1, 0]] } } };
   R.objs.set('sm/userAAAA0001.json', Buffer.from(JSON.stringify(dirty)));
   R.objs.set('sm/userBBBB0002.json', Buffer.from(JSON.stringify(clean)));
+  // 5/12/2026 (ייצור: "דולגו 1 (412, 412, 412)"): JSON — Cloudflare דוחס ומחזיר ETag חלש, אלא אם הקריאה ביקשה identity
+  for (const k of ['sm/userAAAA0001.json', 'sm/userBBBB0002.json']) R.meta.set(k, { type: 'application/json', am: {} });
+  {
+    const R2 = require('../ibkr-proxy/lib/r2.js'), c = R2.config(env);
+    let weak = '';   // בלי identity (כמו fetch רגיל) — הדמה מחזיר ETag חלש, כמו Cloudflare
+    const gz = { fetch: async (u, o = {}) => { const h = Object.assign({}, o.headers); delete h['accept-encoding']; const x = await R.deps.fetch(u, Object.assign({}, o, { headers: h })); weak = x.headers.get('etag') || ''; return x; }, now: R.deps.now };
+    await R2.getCond(c, gz, 'sm/userBBBB0002.json');
+    const g = await R2.getCond(c, R.deps, 'sm/userBBBB0002.json');
+    const put = await R2.putCond(c, R.deps, 'sm/userBBBB0002.json', g.buf, { type: 'application/json', ifMatch: 'W/"' + g.etag + '"' });
+    ok(/^W\//.test(weak) && !/W\//.test(g.etag) && put.status === 200, 'ETag חזק בקריאה (identity) ו־W/ מנורמל ב־If-Match — הכתיבה המותנית עוברת');
+  }
   const before = Buffer.from(R.objs.get('sm/userAAAA0001.json'));
   const lines = [];
   const log = (s) => lines.push(s);
