@@ -250,7 +250,7 @@ ok(/sid: job\.spec\.bt === 1 \? null : ''/.test(api) && /sid: null \}, 30\)/.tes
   ok(/quUp\(f, rec\.id, \(\) => startRun\(rec\.id, blob\)\)/.test(cut('function quRec', 'const quKindRec')), 'quRec: הסרטון עולה מיד בהוספה, בשרשרת של התור');
   const ga = cut('async function quGoAll', '/* הקבוצות לעמוד');
   ok(/net\.api\('qgo', \{ ids: sv\.map\(\(x\) => x\.id\) \}\)/.test(ga) && /if \(o\.dr\) \{ bad\+\+;/.test(ga), 'quGoAll: הטיוטות בשרת — qgo אחד; סירוב קבוע נשאר טיוטה');
-  ok(/!isDr\(rec\) && !rec\.spec\.ka === !kaTab/.test(st) && /!FINAL\.includes\(rec\.srv\.state\) && !isDr\(rec\)\) await net\.api\('cancel'/.test(st), 'טיוטות — לא בדף הבית; הסרה בלי cancel');
+  ok(/!rec\.spec\.vi === !viTab && !isDr\(rec\)\)/.test(st) && /!FINAL\.includes\(rec\.srv\.state\) && !isDr\(rec\)\) await net\.api\('cancel'/.test(st), 'טיוטות — לא בדף הבית; הסרה בלי cancel');
   const sto = fs.readFileSync(path.join(root, 'studiostore.js'), 'utf8'), sn = fs.readFileSync(path.join(root, 'studionet.js'), 'utf8');
   ok(/o\.fp \? \{ fp: o\.fp \} : \{\}/.test(sto) && /r2_full\|draft_full\)/.test(sto) && /fp: o\.fp \|\| '' \}/.test(sn), 'ההעלאה: fp ל־r2up, ו־draft_full סופי (לא ניסיון חוזר)');
   ok(/if \(quMigDone \|\| !quOk\(\)\) return;/.test(st) && /if \(await quPut\(it\.f, it\.spec, true\)\) quDrDel\(it\);/.test(st), 'מעבר חד־פעמי: טיוטות מהמכשיר עוברות לשרת, ומה שעבר — נמחק מהמכשיר');

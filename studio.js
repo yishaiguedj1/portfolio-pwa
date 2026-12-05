@@ -1599,8 +1599,8 @@ async function refreshJobs(force) {
   for (const x of store.jobs) if (!keep(x)) { idbOp('thumbs', 'del', x.id); thumbs.delete(x.id); }   // 21/10/2026: עבודה שנמחקה (גם אחרי חודש, בשרתון) — גם התמונה
   store.jobs = store.jobs.filter(keep).sort((a, b) => b.created - a.created);
   rrJobs = rr; rrPv = pv; vvJobs = vv;
-  quMigrate();   // 5/12/2026: טיוטות תור שנשמרו רק במכשיר (לפני המעבר לשרת) — עוברות לשרת, פעם אחת
   vaSync();   // PR 1.2ג: "אמת שוב" הסתיים — הקובץ החדש; או רק מצב הכפתור
+  quMigrate();   // 5/12/2026: טיוטות תור שנשמרו רק במכשיר (לפני המעבר לשרת) — עוברות לשרת, פעם אחת
   save();
   // v371: התקלה הרחבה עברה — עבודות שחיכו לה מתחילות לבד
   if (ui.inc && !majorOn(ui.inc)) for (const r of store.jobs.filter((x) => x.up.wait === 'major' && !x.up.started)) { r.up.wait = ''; tryStart(r.id); }
@@ -3906,7 +3906,7 @@ async function quPut(f, spec, quiet) {
 }
 /* הרשומה בטלפון ותחילת ההעלאה — כמו במסלולי ההתחלה (startSubs / startLinkCloud / הסרטון ו־Drive), בלי start */
 function quRec(f, spec, job) {
-  const base = { id: job.id, created: job.created || Date.now(), spec: job.spec || spec, srv: job, org: orgOf(f, null, spec.eng) };
+  const eng = spec.eng, base = { id: job.id, created: job.created || Date.now(), spec: job.spec || spec, srv: job, org: orgOf(f, null, eng) };
   const fold = isR2Folder(job.folder) ? { folder: job.folder } : {};
   let rec = null, blob = null, up = false;
   if (spec.src === 'subs' && f.subs) {
@@ -3972,7 +3972,11 @@ function quUpTxt(rec) {
   if (run && run.err) return run.err === 'draft_full' ? T('studioQuStFull') : T('studioQuStErr');
   return T('studioQuStOther');
 }
-const quKeepTxt = (rec) => { const u = drUntil(rec.srv.dr.dre, Date.now()); return u ? T(u.w === 't' ? 'studioQuKeepT' : u.w === 'm' ? 'studioQuKeepM' : 'studioQuKeepX', { t: u.hm, d: u.dm }) : ''; };
+const quKeepTxt = (rec) => {
+  const u = drUntil(rec.srv.dr.dre, Date.now());
+  if (!u) return '';
+  return u.w === 't' ? T('studioQuKeepT', { t: u.hm }) : u.w === 'm' ? T('studioQuKeepM', { t: u.hm }) : T('studioQuKeepX', { t: u.hm, d: u.dm });
+};
 /* 20/11/2026 (בקשת המשתמש: "שכל היכולות יהיו פתוחות, ולכל עבודה הגדרות וכתוביות שונות"): נגיעה בעבודה שממתינה —
    מה לערוך בה: ההגדרות (הטופס המלא של הכלי), הכתוביות (מהקובץ ומהרשת — אותו דף כמו בעבודה רגילה), החיתוך, או הסרה.
    הטופס נפתח עם הבדיקות של הקובץ (inspectFor / tracksFor) — מה שעוד לא רץ (למשל אחרי רענון) רץ עכשיו */
@@ -4826,7 +4830,7 @@ function pageHome(p, kaTab, viTab) {   // 10/11/2026: viTab — לשונית ה�
   const plus = h('span', 'st-plus'); plus.append(ico(kaTab ? 'note' : viTab ? 'lect' : 'trans'));   // 18/11/2026: גם בתרגום — הסמל של הלשונית, לא פלוס
   nc.append(plus, kaTab ? rowTxt(T('studioKaNew'), T('studioKaNewSub')) : viTab ? rowTxt(T('studioViNew'), T('studioViNewSub')) : rowTxt(T('studioNew'), T('studioNewSub')));
   p.append(nc);
-  const jobs = store.jobs.filter((rec) => !isDr(rec) && !rec.spec.ka === !kaTab && !rec.spec.vi === !viTab);   // 5/12/2026: טיוטות התור — רק בעמוד התור   // 30/10/2026: שירים — רק בלשונית הקריוקי · 10/11: ניתוחים — רק בלשונית הניתוח
+  const jobs = store.jobs.filter((rec) => !rec.spec.ka === !kaTab && !rec.spec.vi === !viTab && !isDr(rec));   // 5/12/2026: טיוטות התור — רק בעמוד התור   // 30/10/2026: שירים — רק בלשונית הקריוקי · 10/11: ניתוחים — רק בלשונית הניתוח
   // 1/11/2026: עבודה שרצה עכשיו (גם ישנה שחודשה) — בראש הרשימה, לא עמוק ב"עבודות קודמות"; השאר לפי התאריך
   const busy = (rec) => (LIVE_PH.has(jobPhase(rec, runs.get(rec.id))) ? 0 : 1);
   jobs.sort((a, b) => busy(a) - busy(b));
@@ -13053,7 +13057,7 @@ function stKeepTap(e) {
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* נכנסים לדף: מרעננים ממה שבשרתון (מצב החיבור, העבודות) */
 function onEnter() {
-  if (ui.view === 'home' || ui.view === 'vi' || ui.view === 'act' || ui.view === 'qnew') { refreshStatus(); refreshJobs(); }   // 5/12/2026: גם עמוד התור (טיוטות ממכשיר אחר)   // 17/11/2026: גם "פעילות"   // 10/11/2026: גם הניתוח (עמוד הבית)
+  if (ui.view === 'home' || ui.view === 'vi' || ui.view === 'act') { refreshStatus(); refreshJobs(); }   // 17/11/2026: גם "פעילות"   // 10/11/2026: גם הניתוח (עמוד הבית)
   else if (ui.view === 'settings' || ui.view === 'connect' || ui.view === 'eng' || ui.view === 'store') refreshStatus();
   else if (ui.view === 'tower' || ui.view === 'towerx' || TW_SUBS.includes(ui.view)) { refreshStatus(true); refreshJobs(true); }
   else if (ui.view === 'rules' || ui.view === 'alert' || ui.view === 'rlb' || ui.view === 'rlm') refreshStatus(true);
@@ -13066,6 +13070,7 @@ function onEnter() {
   else if (ui.view === 'prob') { refreshStatus(true); refreshJobs(true); }   // v376
   else if (ui.view === 'server') { refreshStatus(true); refreshServers(); }
   else if (ui.view === 'rr') { refreshJobs(true); }   // מ2: ההפקה האחרונה של העבודה
+  else if (ui.view === 'qnew') { refreshStatus(); refreshJobs(); }   // 5/12/2026: עמוד התור — טיוטות ממכשיר אחר
   else if (ui.view === 'job') { pollNow(); const r = jobRec(ui.param); if (r && towerStopped(r)) refreshStatus(); }   // v364: תיקון מוכר בכרטיס העצירה
 }
 /* מעקב אחרי עבודה פתוחה: כל 4 שניות כש־Claude עובד, לאט כשמחכים, בכלל לא כשהסתיימה או כשהמסך כבוי */
