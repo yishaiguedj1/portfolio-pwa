@@ -2574,16 +2574,19 @@ async function secFacts(cik) {
   const [facts, sub] = await Promise.all([getJson('https://data.sec.gov/api/xbrl/companyfacts/CIK' + ck + '.json', SH, 15000),
     getJson('https://data.sec.gov/submissions/CIK' + ck + '.json', SH, 8000).catch(() => null)]);
   if (!sub) return facts;
-  return (await require('./secxbrl').patchFacts(facts, sub, ck, { merge: mergeFacts,
+  return (await require('./secxbrl').patchFacts(facts, sub, ck, { merge: addFacts,
     getText: (u) => getText(u, SH, 12000), getJson: (u) => getJson(u, SH, 8000) }).catch(() => ({ facts }))).facts;
 }
 /* איחוד companyfacts של שתי ישויות: אותה תגית — כל הדיווחים יחד (האחרון שהוגש גובר בכל תקופה, כמו תמיד). מהישות הקודמת (a) —
    רק מה שהוגש לפני ההגשה הראשונה של החדשה (b): Apache ממשיכה להגיש כחברה בת אחרי 2021 (רווח לפני מס 2021: ‏1,980 מול 1,891 של APA),
-   ובלי החיתוך הדוחות שלה היו גוברים על של APA בשנים שבהן שתיהן מדווחות (B-062, בדיקת העומק של מכפיל באפט) */
-function mergeFacts(a, b) {
+   ובלי החיתוך הדוחות שלה היו גוברים על של APA בשנים שבהן שתיהן מדווחות (B-062, בדיקת העומק של מכפיל באפט).
+   החיתוך — רק לישות קודמת. השלמת הגשה של אותה ישות (secxbrl.patchFacts) = `addFacts`, איחוד בלי חיתוך: ב־2.215.0 ההשלמה
+   השתמשה בפונקציה הזו, וכל הגשה שהושלמה מחקה את כל מה שהוגש אחריה (B-069: ‏SPGI נעצר ב־2024-12-31 בגלל 10-K ישן שחסר,
+   ‏AEP/‏DUK ועוד 15 בלי רבעון 3 2026, ‏C בלי 2026 — בדיקת העומק r10) */
+function mergeFacts(a, b, succ = true) {
   const out = { facts: {} };
   let cut = null;
-  for (const n of Object.values((b && b.facts) || {})) for (const t of Object.values(n)) for (const rows of Object.values((t && t.units) || {})) for (const x of rows) if (x.filed && (!cut || x.filed < cut)) cut = x.filed;
+  if (succ) for (const n of Object.values((b && b.facts) || {})) for (const t of Object.values(n)) for (const rows of Object.values((t && t.units) || {})) for (const x of rows) if (x.filed && (!cut || x.filed < cut)) cut = x.filed;
   for (const ns of new Set([...Object.keys((a && a.facts) || {}), ...Object.keys((b && b.facts) || {})])) {
     const A = (a.facts && a.facts[ns]) || {}, B = (b.facts && b.facts[ns]) || {}, o = out.facts[ns] = {};
     for (const t of new Set([...Object.keys(A), ...Object.keys(B)])) {
@@ -2594,6 +2597,7 @@ function mergeFacts(a, b) {
   }
   return out;
 }
+const addFacts = (a, b) => mergeFacts(a, b, false);
 
 /* הדוח השנתי האחרון כפי שהוגש: FilingSummary.xml → דפי R של רווח והפסד, מאזן ותזרים (lib/secface.js) */
 const ANNUAL = /^(10-K|20-F|40-F)$/;
@@ -2652,7 +2656,7 @@ async function fundamentals(sym0) {
         const prevP = prev ? getJson('https://data.sec.gov/api/xbrl/companyfacts/CIK' + prev + '.json', SH, 15000).catch(() => null) : null;
         const [facts1, sub, fc, pf, bsf] = await Promise.all([factsP, subP, faceP, prevP, bsfP]);
         // דוח שהוגש ואינו ב־companyfacts (5/11/2026: 56 דוחות של 42 חברות) — מקובץ ה־XBRL של ההגשה (lib/secxbrl.js)
-        const xb = await require('./secxbrl').patchFacts(facts1, sub, cik, { merge: mergeFacts,
+        const xb = await require('./secxbrl').patchFacts(facts1, sub, cik, { merge: addFacts,
           getText: (u) => getText(u, SH, 12000), getJson: (u) => getJson(u, SH, 8000) }).catch(() => ({ facts: facts1, added: [] }));
         const facts0 = xb.facts; xbAdded = xb.added;
         const facts = pf ? mergeFacts(pf, facts0) : facts0;
@@ -2807,7 +2811,7 @@ async function handle(body, res) {
 
 // בקשה ל־SEC עם המזהה (עבודת הרקע של המאזנים — server.js → startBsf → lib/bsfiled.js)
 const secText = (u) => getText(u, { headers: { 'User-Agent': SEC_UA() } }, 15000);
-module.exports = { handle, fundamentals, TA_SEC, tagQ, tagTTM, BX_TAGS, holes, q4Press, q4Ni, fxMonthly, adrRatio, FX_FRED, capexNil, debtFace, bsfDebt, bsfCf, bsfIs, secText, secFacts, goneSince, noteFlags, flaggedSyms, warnKinds, CHECK_INFO, FLAG_PRE, q4Eps, finArmOf, yQuarterFill, qShares, macro, yahooMonthly, normalizeSec, mergeTags, fixRuns, faceCheck, secFace, cikMap, secSym, mergeFacts, CIK_PREV, validate, crossCheck, parseYahooTs, parseSummary, parseMonthly, parseNasdaq, parsePeers, parseFred, parseTreasury,
+module.exports = { handle, fundamentals, TA_SEC, tagQ, tagTTM, BX_TAGS, holes, q4Press, q4Ni, fxMonthly, adrRatio, FX_FRED, capexNil, debtFace, bsfDebt, bsfCf, bsfIs, secText, secFacts, goneSince, noteFlags, flaggedSyms, warnKinds, CHECK_INFO, FLAG_PRE, q4Eps, finArmOf, yQuarterFill, qShares, macro, yahooMonthly, normalizeSec, mergeTags, fixRuns, faceCheck, secFace, cikMap, secSym, mergeFacts, addFacts, CIK_PREV, validate, crossCheck, parseYahooTs, parseSummary, parseMonthly, parseNasdaq, parsePeers, parseFred, parseTreasury,
   industryFor, industryData, _cache: cache,
   // התגיות המועמדות לכל שורה — לכלי ההשוואה (fundxcheck: SEC גולמי גם לתקופות שהושלמו מתגית משנית). נשמט ב־f9db4c74 — tools/fund-xcheck.js מצפה לו
   TAGS: { gaap: { ...FLOW, ...INST }, ifrs: IFRS } };
