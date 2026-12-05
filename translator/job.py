@@ -2316,9 +2316,37 @@ def heavy_clear(ctx, cmd):
         pass
 
 
+# 05/12/2026 (בדיקת העומק, גל 2 — המלצה 8; דגל ניסוי lng1): הכתובית נשארת עד LNG1_S אחרי סוף הדיבור (במקום linger_s 0.5),
+# ועד הבאה פחות 2 פריימים (time_cues חותך חפיפה). מול האדם: יציאה מוקדמת ב־0.37/0.22 שנ׳ ומשך 1.76/1.90 מול 2.15/2.13.
+# התקציב (segment.budgets — plan) מחושב מאותו linger, כך שהתרגום מתוכנן לזמן שאחרי ההארכה. דרך project.json (settings.timing)
+# ולא מתג סביבה — הדגל של העבודה, לא של העובד. כבוי — לא נוגעים (דריסה ידנית בפרויקט נשמרת)
+LNG1_S = 1.0
+XF_TIMING_CMDS = ('plan', 'retime', 'tr-merge', 'import-subs')
+
+
+def xf_timing(ctx, args):
+    """lng1: settings.timing.linger_s = LNG1_S ב־project.json לפני פקודה שמתזמנת או מתקצבת"""
+    if not args or args[0] not in XF_TIMING_CMDS or ctx is None:
+        return
+    import xflags
+    if not xflags.on(getattr(ctx, 'st', None), 'lng1'):
+        return
+    mp = getattr(ctx, 'pdir', None)
+    mp = mp / 'project.json' if mp else None
+    try:
+        meta = json.loads(mp.read_text(encoding='utf-8'))
+    except (OSError, ValueError, AttributeError):
+        return
+    tm = meta.setdefault('settings', {}).setdefault('timing', {})
+    if tm.get('linger_s') != LNG1_S:
+        tm['linger_s'] = LNG1_S
+        mp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
 def vt(ctx, args, stage=None, lo=0.0, hi=1.0):
     """מריץ פקודת vt. שורת סיכום לכל פקודה; אחוזים מהפלט הולכים לשרתון כהתקדמות השלב."""
     t0 = time.time()
+    xf_timing(ctx, args)
     held = ladder_hold() if args and args[0] in LADDER_HOLD_CMDS else None
     eh = early_shots_hold(True) if args and args[0] in EARLY_HOLD_CMDS else False
     stop = threading.Event()
