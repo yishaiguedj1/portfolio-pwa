@@ -22,7 +22,7 @@ ok(/AbortError'\) return;[\s\S]*uxAdd\(rec, 'o', 'dl'\)/.test(so) && /uxAdd\(rec
 ok(dl.lastIndexOf("uxAdd(rec, 'o', 'dl')") > dl.indexOf('await net.r2Get') && /uxAdd\(rec, 'o', 'dl'\); window\.open/.test(dl), 'downloadOut: R2 — רק אחרי שהקישור הגיע');
 
 /* ---------- 3. הצפייה ---------- */
-const a = st.indexOf('const watchers = new Set();'), b = st.indexOf('/* סבב 1: שורת תוצר');
+const a = st.indexOf('const watchers = new Set();'), b = st.indexOf('/* ---------------- "המשך צפייה"');   // 5/12/2026: מודול ההמשך אחרי המעקב
 ok(a > 0 && b > a, 'נמצא קוד המעקב');
 const sent = [];
 const ctx = { uxAdd: (rec, g, k, v = 1) => sent.push([g, k, v]), Uint8Array, Math, isFinite };
@@ -44,7 +44,7 @@ ok(sum('sec') === 50 && ctx.watchers.size === 0 && !ev.timeupdate, 'סגירה: 
 ctx.watchFlush();
 ok(sum('sec') === 50, 'אחרי הסגירה — לא מדווח');
 ok(/visibilityState === 'visible'[\s\S]{0,200}watchFlush\(\); uxFlush\(\)/.test(st) && /addEventListener\('pagehide', \(\) => \{ watchFlush\(\); uxFlush\(\);( fnlFlush\(\);)? \}\)/.test(st), 'ברקע וב־pagehide — watchFlush ואז uxFlush');
-ok(/op === 'learnUx'( \|\| op === 'fnl')? \? \{ keepalive: true \}/.test(net), 'learnUx עם keepalive (לא מבוטל עם הדף)');
+ok(/op === 'learnUx'( \|\| op === 'fnl')?( \|\| op === 'wpos')? \? \{ keepalive: true \}/.test(net), 'learnUx עם keepalive (לא מבוטל עם הדף)');
 for (const [x, stop] of [['se', 'seStop'], ['ce', 'ceStop'], ['sy', 'syStop'], ['ovp', 'ovpStop']]) {
   ok(new RegExp(x + '\\.wt = watchTrack\\(rec, ' + x + '\\.ctl\\.video\\)').test(st), 'נגן ' + x + ' נמדד');
   ok(new RegExp('function ' + stop + '\\(\\) \\{[^\\n]*' + x + '\\.wt\\(\\)').test(st), stop + ' סוגר את המעקב');

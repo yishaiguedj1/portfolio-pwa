@@ -238,6 +238,13 @@ const { fakeR2, ENV } = require('./_r2fake');
   rt = await api('rate', { job: JR, r: 1 });
   ok(rt.ok && rt.urt.r === 1 && !rt.urt.w && JSON.stringify(rt.urt.c) === '[3,7,12]', 'שינוי ל־👍 — הסיבות יורדות, הסימונים נשארים');
   ok((await api('job', { job: JR })).job.urt.r === 1, 'המשוב חוזר בעבודה (גם למכשיר אחר)');
+  /* 7ב. 5/12/2026: "המשך צפייה" (op:'wpos') — הנקודה האחרונה בנגן, לכל המכשירים; מספרים בלבד */
+  let wp = await api('wpos', { job: JR, t: 868.7, d: 1800 });
+  ok(wp.ok && wp.wpo.t === 868 && wp.wpo.d === 1800 && wp.wpo.at > 0, 'המשך צפייה: הנקודה נשמרת (שניות שלמות + מתי)');
+  ok(JSON.stringify((await api('job', { job: JR })).job.wpo) === JSON.stringify(wp.wpo), 'המשך צפייה: הנקודה חוזרת בעבודה (למכשיר אחר)');
+  ok(!(await api('wpos', { job: JR, t: 2000, d: 1800 })).ok && !(await api('wpos', { job: JR, t: 'x', d: 10 })).ok && !(await api('wpos', { job: JR })).ok
+    && !(await api('wpos', { job: JR, t: 5, d: S.WPO_MAX_SEC + 1 })).ok, 'המשך צפייה: ערכים לא תקינים — נדחים');
+  ok(!(await api('wpos', { job: 'jNOPE' + 'x'.repeat(16), t: 5, d: 10 })).ok, 'המשך צפייה: רק לעבודה שלך');
   ok(!(await api('rate', { job: JR, r: 2 })).ok && !(await api('rate', { job: JR, c: 'x' })).ok && !(await api('rate', { job: JR })).ok
     && !(await api('rate', { job: JR, c: Array.from({ length: S.RATE_FLAG_MAX + 1 }, (x, i) => i) })).ok, 'ערכים לא תקינים — נדחים');
   const LR = require(path.join(root, 'ibkr-proxy/lib/studiolearn.js'));

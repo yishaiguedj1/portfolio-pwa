@@ -813,6 +813,16 @@ button.st-fnd:active { background: var(--st-fill); }
   font-size: 13.5px; font-weight: 700; background: rgba(0, 0, 0, .38); -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%);
   box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .16); pointer-events: none; white-space: nowrap; }
 .st-pl-fast[hidden] { display: none; }
+/* 5/12/2026 (בקשת המשתמש): "המשך צפייה" — לפני הניגון, במקום כפתורי האמצע: המשך מהנקודה (לבן) או מההתחלה (זכוכית) */
+.st-pl.rsm .st-pl-mid { visibility: hidden; }
+.st-pl-rsm { position: absolute; inset: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; gap: 10px; padding: 12px; pointer-events: none; }
+.st-pl-rb { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 46px; padding-inline: 14px 18px; border: 0; border-radius: var(--pill);
+  font: inherit; font-size: 15.5px; font-weight: 700; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.st-pl-rb svg { width: 24px; height: 24px; flex: none; }
+.st-pl-rb span { font-variant-numeric: tabular-nums; }
+.st-pl-rb.go { background: #fff; color: #000; }
+.st-pl-rb.st { color: #fff; background: rgba(0, 0, 0, .38); -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .16); }
+.st-pl-rb:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .st-pl { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .st-pl-err[hidden] { display: none; }
 .st-pl-err { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, .7); font-size: 15px; padding: 16px; text-align: center; }

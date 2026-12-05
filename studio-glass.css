@@ -157,6 +157,8 @@ html .st-root .st-btn:disabled { border-radius: 999px !important; }
 /* ===== 11. הנגן: בקרות בזכוכית כהה מעל התמונה, פס דק שמתעבה במגע, הזמן בספרות מעוגלות ===== */
 html .st-pl .st-pl-b.bg { width: 68px !important; height: 68px !important; }
 html .st-pl .st-pl-b.bg svg { width: 30px !important; height: 30px !important; }
+html .st-pl .st-pl-rb { font-family: var(--lg-round) !important; }
+html .st-pl .st-pl-rb.st { background: var(--lg-dark) !important; box-shadow: var(--lg-dark-rim) !important; }   /* 5/12/2026: "מההתחלה" — אותו חומר כמו הזמן */
 html .st-pl .st-pl-tbox { background: var(--lg-dark) !important; box-shadow: var(--lg-dark-rim) !important; font-family: var(--lg-round) !important; font-variant-numeric: tabular-nums !important; font-weight: 600 !important; }
 html .st-pl .st-pl-track { height: 3px !important; border-radius: 9px !important; transition: height .25s var(--lg-spring) !important; }
 html .st-pl .st-pl-bar:active .st-pl-track, html .st-pl .st-pl-bar.cmt-drag .st-pl-track { height: 9px !important; }
