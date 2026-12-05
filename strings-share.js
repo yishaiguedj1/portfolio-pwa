@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של share (139 מפתחות מתוך 7435) */
+/* המחרוזות של share (141 מפתחות מתוך 7437) */
 const STRINGS = {
 he: {
   "studioMoreN": "ועוד {n}",
@@ -48,6 +48,8 @@ he: {
   "studioPlPause": "השהיה",
   "studioPlPlay": "ניגון",
   "studioPlQuality": "איכות",
+  "studioPlRsmGo": "המשך מ־{t}",
+  "studioPlRsmStart": "מההתחלה",
   "studioPlSec": "שנ׳",
   "studioPlSeek": "מיקום בסרטון",
   "studioPlSettings": "הגדרות",
@@ -189,6 +191,8 @@ en: {
   "studioPlPause": "Pause",
   "studioPlPlay": "Play",
   "studioPlQuality": "Quality",
+  "studioPlRsmGo": "Resume from {t}",
+  "studioPlRsmStart": "Start over",
   "studioPlSec": "s",
   "studioPlSeek": "Position in video",
   "studioPlSettings": "Settings",
