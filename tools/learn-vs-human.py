@@ -21,6 +21,14 @@
   SNB_LEARN_TOKEN=… node tools/learn-pull.js --out $S/lp --all
   python3 -I tools/learn-vs-human.py --corpus $S/lp/corpus.json --records $S/lp/records.json --imdb-map $Q/imdb.json --out $S/vh
   (מזהי הסדרה — QID / מפת IMDb — רק בקובץ ההגדרות של quality-bench, מחוץ לריפו.)
+
+מצב השוואה (05/12/2026, בדיקת העומק §6 — מדידת דגלי גל 2 ואילך):
+  python3 -I tools/learn-vs-human.py --corpus … --imdb-map … --opus-dir … --out $S/cmp --cmp /lng [--mode haiku-medium] [--since 2026-12-06]
+  • שתי קבוצות לפי סט ה־xf של העבודה (BASE/ARM, ריק = בלי דגלים); רק עבודות של "הרץ גל" (gs), עם --orig גם המקוריות.
+  • גרסת הייחוס האנושי נבחרת פעם אחת לפרק (לפי עבודת הבסיס הראשונה, או --refmap) וקפואה לכל העבודות בשני הצדדים.
+  • לכל עבודה: chrF בלוק לכל שלב, קירב/הרחיק לפי שלב, הסכמת מגדר בגוף 1/2 (גלאי הצורות של המחקר), קצב קריאה (חציון, p90),
+    משך תצוגה ויחס אורך — על זמני fin. לכל פרק ממוצע לכל צד; ההכרעה לפי Δ chrF הממוצע לפי פרק מול סף max(0.3, 2·SE).
+  • כמה עבודות לפרק ולצד (2–3) — בין שתי הרצות של אותו קטע chrF הוא 76 בחציון; הפרש מתחת ל־0.3 על 20 פרקים הוא רעש.
 """
 from __future__ import annotations
 
@@ -393,6 +401,269 @@ def score_episode(o, r):
     return {'chrf': corp, 'dec': {k: dict(v) for k, v in dec.items()}, 'tx': bool(fx)}, T, worse
 
 
+# ------------------------------------------------------------------ מצב ההשוואה (05/12/2026, בדיקת העומק §6)
+# שתי קבוצות של עבודות (בסיס מול דגל, לפי סט ה־xf) על אותם פרקים, כמה עבודות לכל פרק ולכל צד. בין שתי הרצות של אותו קטע
+# chrF הוא 76 בחציון — הפרש מתחת ל־NOISE על 20 פרקים הוא רעש (docs/studio-deep-review.md §6).
+NOISE = 0.3
+
+# גלאי הצורות של המחקר (docs/research/studio-deep-review/scripts/gender.py): גוף ראשון ("אני" + תואר/בינוני) וגוף שני
+_G1 = ('יודע יודעת,חושב חושבת,מצטער מצטערת,בטוח בטוחה,מבין מבינה,אוהב אוהבת,הולך הולכת,צריך צריכה,יכול יכולה,מתכוון מתכוונת,'
+       'שמח שמחה,עייף עייפה,מרגיש מרגישה,מאמין מאמינה,זוכר זוכרת,מדבר מדברת,בא באה,נשבע נשבעת,מבטיח מבטיחה,אומר אומרת,מחפש מחפשת,'
+       'מוכן מוכנה,נשוי נשואה,רעב רעבה,מפחד מפחדת,עובד עובדת,מת מתה,רציני רצינית,מבולבל מבולבלת,עסוק עסוקה,נרגש נרגשת,מתרגש מתרגשת,'
+       'מודאג מודאגת,סקרן סקרנית,משוגע משוגעת,טיפש טיפשה,מאוהב מאוהבת,כועס כועסת,עצוב עצובה,מסכים מסכימה,מבקש מבקשת,חוזר חוזרת,'
+       'נכנס נכנסת,יוצא יוצאת,נשאר נשארת,מתחיל מתחילה,לוקח לוקחת,נותן נותנת,שונא שונאת,מעדיף מעדיפה,מכיר מכירה,גר גרה,מתחתן מתחתנת,'
+       'מתגעגע מתגעגעת,רגוע רגועה,מושלם מושלמת,אמור אמורה,חייב חייבת,מוכרח מוכרחת,קורא קוראת,כותב כותבת,שומע שומעת,מקשיב מקשיבה,'
+       'ממהר ממהרת,מאחר מאחרת,צודק צודקת,מוותר מוותרת,מסתדר מסתדרת,מתלבט מתלבטת,נבוך נבוכה,המום המומה,רווק רווקה,פנוי פנויה,'
+       'שיכור שיכורה,ער ערה,ישן ישנה')
+G_M = frozenset(p.split()[0] for p in _G1.split(','))
+G_F = frozenset(p.split()[1] for p in _G1.split(','))
+G_I = frozenset(('אני', 'שאני', 'ואני', 'כשאני', 'אנוכי'))
+G_2M = frozenset(('אתה', 'ואתה', 'שאתה', 'כשאתה', 'בוא', 'תגיד', 'תקשיב', 'תסתכל', 'תירגע', 'תפסיק', 'תן', 'שב', 'תשמע', 'תחשוב',
+                  'תעזוב', 'תשתוק', 'תאמין', 'תבטיח', 'תזוז', 'תסלח', 'תחכה'))
+G_2F = frozenset(('בואי', 'תגידי', 'תקשיבי', 'תסתכלי', 'תירגעי', 'תפסיקי', 'תני', 'שבי', 'תשמעי', 'תחשבי', 'תעזבי', 'תשתקי', 'תאמיני',
+                  'תבטיחי', 'תזוזי', 'תסלחי', 'תחכי', 'תעשי', 'תראי'))
+
+
+def _gtoks(t):
+    return re.findall(r'[א-ת"\']+', (t or '').replace('||', ' ').replace('|', ' '))
+
+
+def g_first(t):
+    """מגדר הדובר בגוף ראשון: {'m'} / {'f'} / שניהם / ריק"""
+    w, out = _gtoks(t), set()
+    for i, x in enumerate(w):
+        if x in G_I:
+            for y in w[i + 1:i + 4]:
+                y2 = y[1:] if y[:1] == 'ו' and len(y) > 3 else y
+                if y2 in G_M:
+                    out.add('m')
+                    break
+                if y2 in G_F:
+                    out.add('f')
+                    break
+    return out
+
+
+def g_second(t):
+    """מגדר הנמען בגוף שני: 'm' / 'f' / 'pl' / 'fpl'"""
+    w, out = _gtoks(t), set()
+    for i, x in enumerate(w):
+        if x in G_2M:
+            out.add('m')
+        elif x in G_2F:
+            out.add('f')
+        elif x in ('את', 'ואת', 'שאת', 'כשאת') and i + 1 < len(w):
+            if w[i + 1] in G_F or (w[i + 1] == 'לא' and i + 2 < len(w) and w[i + 2] in G_F):
+                out.add('f')
+        elif x in ('אתם', 'ואתם', 'שאתם'):
+            out.add('pl')
+        elif x in ('אתן', 'ואתן'):
+            out.add('fpl')
+    return out
+
+
+def gender_agree(BL, texts, R):
+    """הסכמת מגדר מול האדם לכל בלוק שבו גם אצלנו וגם אצלו צורה אחת בדיוק → {'1': {'agree', 'dis'}, '2': {…}}"""
+    out = {'1': Counter(), '2': Counter()}
+    for h, r in block_texts(BL, texts, R):
+        for p, fn in (('1', g_first), ('2', g_second)):
+            a, b = fn(h), fn(r)
+            if len(a) == 1 and len(b) == 1:
+                out[p]['agree' if a == b else 'dis'] += 1
+    return {p: dict(v) for p, v in out.items()}
+
+
+def cps(t, s, e):
+    return vis_len(t) / max(0.5, e - s)
+
+
+def qnt(v, p):
+    v = sorted(v)
+    return v[min(len(v) - 1, int(p * len(v)))] if v else None
+
+
+def read_stats(rows):
+    """rows = [(s, e, טקסט)] → קצב קריאה (חציון, p90) ומשך תצוגה בחציון; כתובית ריקה לא נספרת"""
+    c = [cps(t, s, e) for s, e, t in rows if norm(t)]
+    d = [e - s for s, e, t in rows if norm(t)]
+    return {'cps50': qnt(c, .5), 'cps90': qnt(c, .9), 'dur50': qnt(d, .5)}
+
+
+def xf_set(o):
+    return frozenset(str(x) for x in (o.get('xf') or []) if isinstance(x, str))
+
+
+def parse_cmp(s):
+    """'BASE/ARM' — כל צד רשימת דגלים בפסיקים, ריק = בלי דגלים ('/lng', 'gq/gq,lng'). '/' כי דגל יכול להתחיל ב־'-'"""
+    if s.count('/') != 1:
+        sys.exit('--cmp בצורה BASE/ARM (למשל "/lng")')
+    a, b = (frozenset(x.strip() for x in p.split(',') if x.strip()) for p in s.split('/'))
+    if a == b:
+        sys.exit('--cmp: שני הצדדים זהים')
+    return a, b
+
+
+def score_job(o, r):
+    """מדדי עבודה אחת מול האדם — מספרים בלבד"""
+    sc, T, _w = score_episode(o, r)
+    vis = [(c['s'], c['e'], c['h']) for c in o.get('fin') or []] or [(c['s'], c['e'], t['z']) for c, t in zip(r['rows'], T)]
+    return dict(chrf=sc['chrf'], dec=sc['dec'], g=gender_agree(r['BL'], [t['z'] for t in T], r['R']),
+                lr=round(len_ratio(vis, r['R']), 3), **read_stats(vis))
+
+
+def _mean(v):
+    v = [x for x in v if x is not None]
+    return sum(v) / len(v) if v else None
+
+
+def sign_p(w, l):
+    """מבחן הסימן הדו־צדדי (בינומי, p=½)"""
+    n = w + l
+    if not n:
+        return None
+    from math import comb
+    k = min(w, l)
+    return min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2 ** n)
+
+
+def side_sum(J):
+    """J = מדדי העבודות של צד אחד בפרק אחד → ממוצעים (chrF לכל שלב, קצב, משך, יחס אורך), הכרעות לעבודה, מגדר מצטבר"""
+    out = {'n': len(J), 'chrf': {k: _mean([j['chrf'][k] for j in J]) for k in J[0]['chrf']}}
+    for k in ('cps50', 'cps90', 'dur50', 'lr'):
+        out[k] = _mean([j[k] for j in J])
+    out['dec'] = {s: {v: sum(j['dec'].get(s, {}).get(v, 0) for j in J) / len(J) for v in ('better', 'worse', 'same')} for s, _x, _y in STEPS}
+    out['g'] = {p: {v: sum(j['g'][p].get(v, 0) for j in J) for v in ('agree', 'dis')} for p in ('1', '2')}
+    return out
+
+
+def compare(per_ep):
+    """per_ep = {פרק: {'base': [מדדים], 'arm': [מדדים]}} → הפרש זוגי לפי פרק, רעש החזרות, מבחן הסימן והכרעה"""
+    eps, D, rep = {}, [], []
+    for ep, g in sorted(per_ep.items()):
+        b, a = side_sum(g['base']), side_sum(g['arm'])
+        eps[ep] = {'base': b, 'arm': a, 'd': round(a['chrf']['z'] - b['chrf']['z'], 3)}
+        D.append(eps[ep]['d'])
+        for J, S in ((g['base'], b), (g['arm'], a)):
+            rep += [j['chrf']['z'] - S['chrf']['z'] for j in J] if len(J) > 1 else []
+    n = len(D)
+    md = sum(D) / n if n else 0.0
+    se = (stt.stdev(D) / n ** 0.5) if n > 1 else None
+    w, l = sum(1 for d in D if d > 0), sum(1 for d in D if d < 0)
+    thr = max(NOISE, 2 * se) if se is not None else NOISE
+    verdict = 'noise' if abs(md) < thr else 'better' if md > 0 else 'worse'
+
+    def pool(side, k):
+        return _mean([e[side][k] for e in eps.values()])
+
+    def grate(side, p):
+        a = sum(e[side]['g'][p]['agree'] for e in eps.values())
+        d = sum(e[side]['g'][p]['dis'] for e in eps.values())
+        return round(a / (a + d), 4) if a + d else None
+    tot = {side: {'chrf': {k: _mean([e[side]['chrf'][k] for e in eps.values()]) for k in ('A', 'pick', 'f', 'r', 'v', 'z0', 'z')},
+                  **{k: pool(side, k) for k in ('cps50', 'cps90', 'dur50', 'lr')},
+                  'g1': grate(side, '1'), 'g2': grate(side, '2'),
+                  'dec': {s: {v: _mean([e[side]['dec'][s][v] for e in eps.values()]) for v in ('better', 'worse')} for s, _x, _y in STEPS},
+                  'jobs': sum(e[side]['n'] for e in eps.values()), 'min_jobs': min((e[side]['n'] for e in eps.values()), default=0)}
+           for side in ('base', 'arm')}
+    rsd = (sum(x * x for x in rep) / len(rep)) ** 0.5 if rep else None   # פיזור עבודה סביב ממוצע הצד בפרק
+    return {'n': n, 'd_mean': round(md, 3), 'se': round(se, 3) if se is not None else None, 'thr': round(thr, 3), 'win': w, 'loss': l,
+            'sign_p': sign_p(w, l), 'rep_sd': round(rsd, 3) if rsd is not None else None, 'verdict': verdict, 'tot': tot, 'eps': eps}
+
+
+def _f(v, d=2):
+    return '—' if v is None else f'{v:.{d}f}'
+
+
+def cmp_report(R, base, arm, hum):
+    nm = lambda s: ','.join(sorted(s)) or 'בלי דגלים'
+    T = R['tot']
+    V = {'noise': 'רעש — אין הכרעה', 'better': 'הדגל משפר', 'worse': 'הדגל מרע'}[R['verdict']]
+    L = [f'# מול התרגום האנושי — השוואה: {nm(base)} מול {nm(arm)}', '',
+         f'**{V}** · Δ chrF (z) ממוצע לפי פרק {R["d_mean"]:+.3f} · SE {_f(R["se"], 3)} · סף {R["thr"]:.3f} (לפחות {NOISE}) · '
+         f'פרקים {R["n"]} (הדגל טוב יותר {R["win"]}, פחות {R["loss"]}) · מבחן הסימן p={_f(R["sign_p"], 3)} · '
+         f'פיזור עבודה בפרק {_f(R["rep_sd"])}', '']
+    if min(T['base']['min_jobs'], T['arm']['min_jobs']) < 2:
+        L += ['> ⚠ יש פרק עם עבודה אחת בלבד בצד — בלי אומדן רעש בתוך הפרק. מומלץ 2–3 עבודות לכל פרק ולכל צד.', '']
+    L += ['| מדד | בסיס | דגל | אדם |', '|---|---|---|---|']
+    for k, lab in (('A', 'chrF טיוטה'), ('pick', 'chrF בחירה'), ('f', 'chrF תיקון'), ('r', 'chrF ביקורת'), ('v', 'chrF צופה'),
+                   ('z0', 'chrF אחרון'), ('z', 'chrF סופי')):
+        L.append(f'| {lab} | {_f(T["base"]["chrf"][k])} | {_f(T["arm"]["chrf"][k])} | |')
+    L += [f'| קצב קריאה חציון | {_f(T["base"]["cps50"], 1)} | {_f(T["arm"]["cps50"], 1)} | {_f(hum.get("cps50"), 1)} |',
+          f'| קצב קריאה p90 | {_f(T["base"]["cps90"], 1)} | {_f(T["arm"]["cps90"], 1)} | {_f(hum.get("cps90"), 1)} |',
+          f'| משך תצוגה חציון (שנ׳) | {_f(T["base"]["dur50"])} | {_f(T["arm"]["dur50"])} | {_f(hum.get("dur50"))} |',
+          f'| אורך מול האדם | {_f(T["base"]["lr"])} | {_f(T["arm"]["lr"])} | 1.00 |',
+          f'| הסכמת מגדר גוף 1 | {_f(T["base"]["g1"], 3)} | {_f(T["arm"]["g1"], 3)} | |',
+          f'| הסכמת מגדר גוף 2 | {_f(T["base"]["g2"], 3)} | {_f(T["arm"]["g2"], 3)} | |',
+          f'| עבודות (מינימום לפרק) | {T["base"]["jobs"]} ({T["base"]["min_jobs"]}) | {T["arm"]["jobs"]} ({T["arm"]["min_jobs"]}) | |',
+          '', '## קירב / הרחיק לפי שלב (ממוצע לעבודה; הפרש בלוק מעל ±2)', '', '| שלב | בסיס קירב | הרחיק | דגל קירב | הרחיק |', '|---|---|---|---|---|']
+    for s, _x, _y in STEPS:
+        b, a = T['base']['dec'][s], T['arm']['dec'][s]
+        L.append(f'| {s} | {_f(b["better"], 1)} | {_f(b["worse"], 1)} | {_f(a["better"], 1)} | {_f(a["worse"], 1)} |')
+    L += ['', '## לפי פרק', '', '| פרק | עבודות ב/ד | chrF בסיס | דגל | Δ | קצב p90 ב/ד |', '|---|---|---|---|---|---|']
+    for ep, e in R['eps'].items():
+        L.append(f'| {ep} | {e["base"]["n"]}/{e["arm"]["n"]} | {_f(e["base"]["chrf"]["z"])} | {_f(e["arm"]["chrf"]["z"])} | {e["d"]:+.2f} | '
+                 f'{_f(e["base"]["cps90"], 1)}/{_f(e["arm"]["cps90"], 1)} |')
+    return L
+
+
+def run_cmp(a, C, recs, out, maps_for):
+    """--cmp: עבודות הגל (gs; עם --orig גם המקוריות) לפי סט ה־xf → אותה גרסת ייחוס לכל עבודות הפרק → השוואה זוגית"""
+    base, arm = parse_cmp(a.cmp)
+    grp = {}
+    for o in C:
+        k = ep_key(o, a.season)
+        if not k or (a.mode and o.get('mode') != a.mode) or not (o.get('gs') or a.orig):
+            continue
+        at = (recs.get(o.get('id')) or {}).get('at') or o.get('at') or 0
+        if a.since and at and at < a.since:
+            continue
+        s = xf_set(o)
+        side = 'base' if s == base else 'arm' if s == arm else None
+        if side:
+            grp.setdefault(k, {'base': [], 'arm': []})[side].append(o)
+    grp = {k: v for k, v in grp.items() if v['base'] and v['arm']}
+    if not grp:
+        sys.exit('אין פרק עם עבודות בשני הצדדים (לפי --cmp, --mode, --since; עבודות מקוריות רק עם --orig)')
+    maps, od = maps_for(set(grp))
+    frozen = json.load(open(a.refmap, encoding='utf-8')) if a.refmap else {}
+    tag = lambda s, e: f'S{s:02d}E{e:02d}'
+    per_ep, refmap, H = {}, {}, []
+    for (s, e), g in sorted(grp.items()):
+        ep, im = tag(s, e), maps[s].get(e)
+        if not im:
+            continue
+        jobs = sorted(g['base'], key=lambda o: o.get('id', '')) + sorted(g['arm'], key=lambda o: o.get('id', ''))
+        ver = (frozen.get(ep) or {}).get('ver')
+        if not ver:   # הבחירה לפי עבודת הבסיס הראשונה — וקפואה לכל עבודות הפרק, בשני הצדדים
+            r0 = episode(jobs[0], od / 'he', im, a.rule)
+            ver = r0 and r0['ver']
+        if not ver:
+            continue
+        refmap[ep] = {'ver': ver}
+        res, bid, hum = {'base': [], 'arm': []}, {id(o) for o in g['base']}, None
+        for o in jobs:
+            r = episode(o, od / 'he', im, a.rule, ver)
+            if not r:
+                continue
+            res['base' if id(o) in bid else 'arm'].append(score_job(o, r))
+            hum = hum or r['R']
+        if res['base'] and res['arm']:
+            per_ep[ep] = res
+            H += hum
+    if not per_ep:
+        sys.exit('אין פרק עם ייחוס אנושי בשני הצדדים')
+    R = compare(per_ep)
+    hum = read_stats(H)
+    R.update(v=2, cmp={'base': sorted(base), 'arm': sorted(arm)}, rule=a.rule, human=hum)
+    L = cmp_report(R, base, arm, hum)
+    (out / 'report.md').write_text('\n'.join(L) + '\n', encoding='utf-8')
+    (out / 'scores.json').write_text(json.dumps(R, ensure_ascii=False, indent=1), encoding='utf-8')
+    (out / 'refmap.json').write_text(json.dumps(refmap, ensure_ascii=False, indent=1), encoding='utf-8')
+    print('\n'.join(L[:3]))
+    print('\nהדוח: ' + str(out / 'report.md') + ' · מספרים: ' + str(out / 'scores.json'))
+    return R
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('--corpus', required=True)
@@ -404,6 +675,10 @@ def main(argv=None):
     ap.add_argument('--rule', default='edit', choices=('edit', 'd7'), help='edit = קודם גרסה מאותה עריכה; d7 = נקודת הבסיס של המחקר')
     ap.add_argument('--season', type=int, default=0, help='ברירת מחדל — לפי שמות הקבצים')
     ap.add_argument('--out', required=True)
+    ap.add_argument('--cmp', default='', help='מצב השוואה: BASE/ARM — סטי xf בפסיקים ("/lng" = בלי דגלים מול lng)')
+    ap.add_argument('--mode', default='', help='--cmp: רק עבודות במצב הזה (למשל haiku-medium)')
+    ap.add_argument('--orig', action='store_true', help='--cmp: גם עבודות מקוריות (לא רק עבודות של גל, gs)')
+    ap.add_argument('--since', default='', help='--cmp: רק עבודות מהתאריך (YYYY-MM-DD) — גל אחד מול קוד אחד')
     a = ap.parse_args(argv)
     if inside_repo(a.out):
         sys.exit('--out בתוך הריפו — אסור (תוכן אמיתי). תיקייה זמנית בלבד')
@@ -412,6 +687,26 @@ def main(argv=None):
     C = json.load(open(a.corpus, encoding='utf-8'))
     C = C if isinstance(C, list) else list(C.values())
     recs = {r['id']: r for r in (json.load(open(a.records, encoding='utf-8')) if a.records else [])}
+    tag = lambda s, e: f'S{s:02d}E{e:02d}'
+
+    def maps_for(keys):
+        """פרקים → (מפת IMDb לכל עונה, תיקיית OPUS); מוריד רק כשאין --opus-dir"""
+        if a.imdb_map:
+            im = json.load(open(a.imdb_map, encoding='utf-8'))
+            mp = {s: {e: str(im[tag(s, e)]) for (s2, e) in keys if s2 == s and tag(s, e) in im} for s in {k[0] for k in keys}}
+        elif a.qid:
+            mp = {s: imdb_map(a.qid, s) for s in {k[0] for k in keys}}
+        else:
+            sys.exit('חסר --imdb-map או --qid')
+        d = Path(a.opus_dir) if a.opus_dir else out / 'opus'
+        if not a.opus_dir:
+            fetch_opus('he', {mp[s].get(e) for (s, e) in keys if mp[s].get(e)}, d)
+        return mp, d
+    if a.cmp:
+        if a.since:
+            from datetime import datetime, timezone
+            a.since = int(datetime.strptime(a.since, '%Y-%m-%d').replace(tzinfo=timezone.utc).timestamp() * 1000)
+        return run_cmp(a, C, recs, out, maps_for)
     eps = {}
     for o in C:
         k = ep_key(o, a.season)
@@ -419,17 +714,7 @@ def main(argv=None):
             eps[k] = o
     if not eps:
         sys.exit('אין בקורפוס פרקים בשם SxxEyy (במצב האיסוף המלא בלבד יש fn)')
-    tag = lambda s, e: f'S{s:02d}E{e:02d}'
-    if a.imdb_map:
-        im = json.load(open(a.imdb_map, encoding='utf-8'))
-        maps = {s: {e: str(im[tag(s, e)]) for (s2, e) in eps if s2 == s and tag(s, e) in im} for s in {k[0] for k in eps}}
-    elif a.qid:
-        maps = {s: imdb_map(a.qid, s) for s in {k[0] for k in eps}}
-    else:
-        sys.exit('חסר --imdb-map או --qid')
-    od = Path(a.opus_dir) if a.opus_dir else out / 'opus'
-    if not a.opus_dir:
-        fetch_opus('he', {maps[s].get(e) for (s, e) in eps if maps[s].get(e)}, od)
+    maps, od = maps_for(set(eps))
     frozen = json.load(open(a.refmap, encoding='utf-8')) if a.refmap else {}
     refmap, scores = {}, {'v': 2, 'rule': a.rule, 'eps': {}}
     L = ['# מול התרגום האנושי — דוח (v2)', '',

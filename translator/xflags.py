@@ -8,7 +8,9 @@ XF_DEFAULT ∪ spec.xf, ו־'-שם' מכבה דגל שכבר הופעל כברי
 """
 from __future__ import annotations
 
-XF_KEYS = ('smf', 'gq', 'qskip', 'rvs60', 'vwin')   # PR 1.6: v… = דגלי הניתוח (vwin — חלון מיפוי של VI_WIN_TOK_X טוקנים)
+# 05/12/2026 (בדיקת העומק, גל 2): lng1 — השהיה עד 1 שנ׳ (המלצה 8), fxs — תיקון רך (9), nvf — בלי תיקון הצופה (10),
+# qc195 — הבקרה ליעד 19.5 עם fix_ok (14). דגלי תרגום לא מתחילים ב־v (מרכז הניהול מפריד לפי האות הראשונה)
+XF_KEYS = ('smf', 'gq', 'qskip', 'rvs60', 'vwin', 'lng1', 'fxs', 'nvf', 'qc195')   # PR 1.6: v… = דגלי הניתוח (vwin — חלון מיפוי)
 XF_DEFAULT: frozenset = frozenset()
 
 
