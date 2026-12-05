@@ -1350,7 +1350,7 @@ async function watch(req, res, deps) {
   const lc = await learnBatch(deps, now).catch(() => -1);   // 15/10/2026 (מ׳2): קורפוס הטקסט — האצווה היומית ומחיקה אחרי 24 חודשים
   const lw = await learnWeekly(deps, now).catch(() => -1);   // 20/10/2026 (מ׳7): הסיכום השבועי של המעבדה — התראה למנהל
   const jg = await jobGc(deps, now).catch(() => -1);   // 21/10/2026: עבודות ב־R2 שהסתיימו לפני יותר מחודש
-  const dg = await drGc(deps, now).catch(() => -1);   // 4/12/2026: טיוטות התור — מחיקה אחרי יומיים, העתקה ל־st/, ניקוי sq/
+  const dg = await drGc(deps, now).catch(() => -1);   // 4/12/2026: טיוטות התור — מחיקה אחרי יום, העתקה ל־st/, ניקוי sq/
   const us = await usageSnap(deps, now).catch(() => -1);   // 23/10/2026: נקודה לשעה לאחוזי השימוש של הספקים (היסטוריה של חודש)
   const fa = await fundWatch(deps, now).catch(() => -1);   // 25/10/2026: בקרת הדיוק של מנתח החברות — התראה כשמשהו נשבר
   const sv = await svcWatch(deps, now).catch(() => -1);   // 26/10/2026: כל השירותים — התראה למנהל מ־70% מהמכסה
@@ -1391,7 +1391,7 @@ async function jobGc(deps, now) {
 }
 /* 4/12/2026 (בקשת המשתמש — תור העבודות בשרת): הבדיקה המתוזמנת של הטיוטות. שאילתה אחת: dre <= עכשיו (טווח על שדה אחד —
    אינדקס אוטומטי), עד DRGC_MAX — רק מה שהגיע זמנו, בלי לסרוק טיוטות (מכסת Firestore). לכל אחת (DR.drPhase):
-   expire — טיוטה שלא התחילה יומיים: נמחקת עם הקבצים; move — עבודה שהתחילה: העתקה מ־sq/ ל־st/ עד שנגמר הזמן (DRGC_BUDGET);
+   expire — טיוטה שלא התחילה תוך יום: נמחקת עם הקבצים; move — עבודה שהתחילה: העתקה מ־sq/ ל־st/ עד שנגמר הזמן (DRGC_BUDGET);
    sweep — 7 שעות אחרי ההעתקה: מוחקים את העותק ב־sq/ (חוץ ממפתח משותף שעוד בשימוש). כלל המחיקה ב־R2 על sq/ — רשת ביטחון */
 const DRGC_MAX = 20, DRGC_BUDGET = 12e3, QG_BUDGET = 15e3, MV_TRIES = 30, MV_WAIT = 15 * 60e3;
 async function drDue(deps, now) {
@@ -1453,7 +1453,7 @@ async function drGc(deps, now) {
   }
   return n;
 }
-/* טיוטה שנמחקת (יומיים / "להסיר"): המסמך, הקבצים ב־sq/ (חוץ ממשותף בשימוש) והרשומות. לא למאגר הלמידה — לא רצה */
+/* טיוטה שנמחקת (יום / "להסיר"): המסמך, הקבצים ב־sq/ (חוץ ממשותף בשימוש) והרשומות. לא למאגר הלמידה — לא רצה */
 async function drDrop(deps, j) {
   await delDoc(deps, 'studioJobs', j.id);
   await r2Purge(deps, j.uid, j);
@@ -2136,7 +2136,8 @@ async function server(req, res, body, deps) {
     const bwq = br0 || (bq0 && (Object.keys(body.bq).length > 0 || bwDue(p.sid, now))) ? (await query(deps, 'studioJobs', { state: 'queued', eng: 'api', sid: null }, 30).catch(() => [])).filter((j) => j.bw && !j.qh) : [];   // 21/11/2026: החונות בחצי מחיר — רק כשצריך
     const qd = (await query(deps, 'studioJobs', { state: 'queued', eng: 'api', sid: '' }, 30)).concat(bwq).sort((a, b) => (a.sm === 1) - (b.sm === 1) || ((a.spec || {}).vi === 1) - ((b.spec || {}).vi === 1) || S.quKey(a) - S.quKey(b));   // 19/11/2026: quKey — "לראש התור" (qo), אחרת fired   // 9/11/2026: ניתוח — אחרי התרגום (התרגום קודם)
     // 21/10/2026: השרת כבר מריץ עבודה ושואל אם יש עוד — רק עבודה שהשיא הצפוי שלה נכנס בזיכרון שנשאר לו (fit).
-    // לפי הסדר: אם הוותיקה לא נכנסת, לא מקדימים לה עבודה קטנה (אחרת עבודה ארוכה מחכה לנצח מאחורי קצרות)
+    // לפי הסדר: אם הוותיקה לא נכנסת, לא מקדימים לה עבודה גדולה. 4/12/2026 (גל 1): קצרה שנכנסת — כן (backfill), כל עוד
+    // הוותיקה חסומה פחות מ־S.BF_AGE_MS; אחר כך — לפי הסדר, והזיכרון מתפנה לה (S.bfOpen / S.bfShort)
     const fit = S.normFit(body.fit);
     const br = Array.isArray(body.br) ? body.br.filter((x) => typeof x === 'string' && x.length <= 64).slice(0, 20) : [];
     // 2/11/2026: מצב תור החיסכון לכל עבודה שחונה — נכתב רק כשהשתנה (נאספת → נשלחה: שתי כתיבות לסבב, בלי קריאות נוספות)
@@ -2162,6 +2163,7 @@ async function server(req, res, body, deps) {
       if (!quN.has(q)) quN.set(q, S.quBusy(await query(deps, 'studioJobs', { qu: q }, 100).catch(() => []), q, now));
       return quN.get(q) >= S.QU_PAR;
     };
+    let hol = null;   // 4/12/2026: הראשונה שלא נכנסה (ראש התור) — רק לה נכתב למה היא מחכה
     for (const job of qd) {
       if (!apiJob(job) || S.effState(job, now).state !== 'queued') continue;
       if (ptJob(job)) continue;   // 25/10/2026: הטלפון לוקח אותה בעצמו (phClaim)
@@ -2172,11 +2174,16 @@ async function server(req, res, body, deps) {
       if (job.qu && job.qh) continue;   // 19/11/2026: מושהית (בדרך כלל לא מגיעה לכאן — sid: null)
       if (!S.btBack(job, br, lost) && await quFull(job)) continue;   // 21/11/2026: חצי מחיר שחזר — לא מחכה ל־QU_PAR של התור (רק הסיום נשאר)   // 19/11/2026: התור כבר מריץ QU_PAR — מחכה, ולא חוסם עבודות של אחרים ולא עבודות רגילות (continue, לא break)
       if (fit && (S.peakNeed(job, fit) > fit.mb || S.perfBlock(job, fit))) {   // 5/11/2026: וגם הקבלה החזויה (perfBlock)
-        // 17/11/2026: למה היא מחכה — נכתב רק כשהשתנה (patchIf לא יבוא אחריו בפנייה הזו: יוצאים מהלולאה)
-        const qw = S.qwOf(job, fit);
-        if (JSON.stringify(qw) !== JSON.stringify(job.qw || null)) await patchDoc(deps, 'studioJobs', job.id, { qw }).catch(() => null);
-        break;
+        // 17/11/2026: למה היא מחכה — נכתב רק כשהשתנה, ורק לראשונה (היא לא נלקחת בפנייה הזו). 4/12/2026: qt — מתי נחסמה לראשונה
+        if (!hol) {
+          hol = job;
+          const qw = S.qwOf(job, fit);
+          if (JSON.stringify(qw) !== JSON.stringify(job.qw || null)) await patchDoc(deps, 'studioJobs', job.id, Object.assign({ qw }, job.qt ? {} : { qt: now })).catch(() => null);
+        }
+        if (!S.bfOpen(hol, now)) break;   // 4/12/2026: חסומה כבר S.BF_AGE_MS — לפי הסדר, כמו עד היום
+        continue;
       }
+      if (hol && !S.bfShort(job)) continue;   // 4/12/2026 (backfill): מאחורי עבודה חסומה — רק קצרה
       await capWarm(deps, now);
       const st = job.kind === 'lb' ? null : await readStats(deps, job.uid);
       const cap = job.kind === 'lb' ? S.CAP_MIN_JOB : S.jobCap(job.spec, S.monthUsed(st.mu, now), userMonth(st), S.usdOf(job.use0));   // 16/11/2026: lb — בלי Claude, לא נגמר בתקציב
@@ -2188,7 +2195,7 @@ async function server(req, res, body, deps) {
       const key = S.newKey();
       // 21/10/2026: לצפי — הליבות של השרת וכמה עבודות כבר רצות עליו (חולקות את המעבד)
       const fx = Object.assign(hb.cpu > 0 ? { hc: Math.round(hb.cpu) } : {}, { cc: Math.max(0, Math.round(hb.nj || 0)) });
-      const got = await patchIf(deps, 'studioJobs', job.id, Object.assign({ sid: p.sid, pk: now, vw: 0, bw: 0, qw: null, capc: Math.round(cap * 100), kh: S.keyHash(key), kx: now + S.KEY_TTL, updated: now }, fx, S.bwAcc(job, now), lost.includes(job.id) ? { bl: (Number(job.bl) || 0) + 1 } : {}), job._ut);
+      const got = await patchIf(deps, 'studioJobs', job.id, Object.assign({ sid: p.sid, pk: now, vw: 0, bw: 0, qw: null, qt: null, capc: Math.round(cap * 100), kh: S.keyHash(key), kx: now + S.KEY_TTL, updated: now }, fx, S.bwAcc(job, now), lost.includes(job.id) ? { bl: (Number(job.bl) || 0) + 1 } : {}), job._ut);
       if (!got) continue;
       await patchDoc(deps, 'studioServers', p.sid, Object.assign(seen, { job: job.id }));
       const dur = job.spec && job.spec.dur > 0 ? Math.round(job.spec.dur) : 0;
@@ -4386,7 +4393,7 @@ async function handler(req, res, deps = {}) {
       const job = { id: S.newJobId(), uid, kind: 'tr', state: 'new', created: now, updated: now, spec };
       if (spec.qu && spec.eng === 'api') job.qu = spec.qu;   // 19/11/2026: תור עבודות — שדה עליון, לשאילתה בלקיחה (spec נשמר כ־JSON)
       if (apiJob(job) && R2.config().ok) job.folder = SR.folderFor(job.id);   // ת4: עבודה במצב שרת — הקבצים ב־R2 (Routine נשאר ב־Drive)
-      if (dr) Object.assign(job, { dr: 1, dre: now + DR.DR_TTL }, fu ? { fu } : {});   // נשמרת יומיים מההוספה, ואז נמחקת עם הקבצים (drGc)
+      if (dr) Object.assign(job, { dr: 1, dre: now + DR.DR_TTL }, fu ? { fu } : {});   // נשמרת יום מההוספה, ואז נמחקת עם הקבצים (drGc)
       await patchJob(deps, job.id, job);
       // 25/10/2026: עבודה מקישור מתחילה כבר כאן — בלי לחכות שהטלפון יישאר פתוח עד op:'start' (באייפון Safari מקפיא את הדף
       // כשעוברים לאפליקציה אחרת, ופרק של משתמש חיכה כך שעתיים). סירוב — העבודה נשארת "חדשה", עם הקוד (sw)

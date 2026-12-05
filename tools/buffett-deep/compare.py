@@ -55,8 +55,10 @@ def main():
                 if (ka in ('e', 'pol') and va != vb) or (ka not in ('e', 'pol') and not same(va, vb)):
                     bad.append(('q%d.%s' % (j, ka), va, vb))
             n_val += 1
-            if not same(ra['hq']['a'], rb['y']):
-                bad.append(('q%d.y' % j, ra['hq']['a'], rb['y']))
+            # ריט על AFFO — רבעון בלי רחוב של Yahoo מותר (r10: ‏DLR, ‏MAA ‏9/2025)
+            ya = ra['hq']['a'] if ra.get('hq') else None
+            if not same(ya, rb['y']):
+                bad.append(('q%d.y' % j, ya, rb['y']))
         # גל 4: המכפיל הנורמלי (b.f — eps או why)
         fa, fb = ma.get('f') or {}, ib.get('f') or {}
         if (fa.get('why') or None) != (fb.get('why') or None):

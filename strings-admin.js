@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של admin (1703 מפתחות מתוך 7431) */
+/* המחרוזות של admin (1706 מפתחות מתוך 7435) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -858,6 +858,7 @@ he: {
   "admMmStTr": "בתמלול",
   "admMmStUp": "בהעלאה",
   "admMmTr": "תרגום",
+  "admMmTt": "זנב תרגום",
   "admMmVh": "ניתוח בעברית",
   "admMmVi": "ניתוח",
   "admModeJd": "שופט {v}",
@@ -1223,6 +1224,8 @@ he: {
   "admSvMem": "זיכרון",
   "admSvMm": "זיכרון שמור לשעת סרטון",
   "admSvMmPk": "שיאי זיכרון אחרונים",
+  "admSvMp": "סביבת הזיכרון",
+  "admSvMpCa": "מטמון קבצים {g}GB",
   "admSvNone": "אין שרתים רשומים",
   "admSvPause": "השהיה",
   "admSvPauseQ": "להשהות את {n}? הוא יסיים את העבודה הנוכחית ולא ייקח חדשות.",
@@ -2563,6 +2566,7 @@ en: {
   "admMmStTr": "in transcription",
   "admMmStUp": "while uploading",
   "admMmTr": "Translation",
+  "admMmTt": "Translation tail",
   "admMmVh": "Hebrew analysis",
   "admMmVi": "Analysis",
   "admModeJd": "judge {v}",
@@ -2928,6 +2932,8 @@ en: {
   "admSvMem": "Memory",
   "admSvMm": "Memory reserved per video hour",
   "admSvMmPk": "Recent memory peaks",
+  "admSvMp": "Memory environment",
+  "admSvMpCa": "File cache {g}GB",
   "admSvNone": "No servers registered",
   "admSvPause": "Pause",
   "admSvPauseQ": "Pause {n}? It finishes the current job and takes no new ones.",

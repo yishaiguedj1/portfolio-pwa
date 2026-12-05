@@ -78,6 +78,10 @@ ok(r.ae == null, 'רווח מותאם רק מטקסט רץ — בטבלה העמ
 r = C('adjusted funds from operations ( affo ) increased 3.7% to $1.12 per share. normalized ffo per share $ 1.10 $ 1.09 affo per share $ 1.12 $ 1.08. raising our 2026 affo per share guidance to $4.45-$4.46');
 ok(r.af === 1.12 && r.ae == null, 'AFFO למניה (Realty Income) — לא התחזית');
 /* בדיקת העומק r8 (30/11/2026) — B-055 עד B-057, ‏B-059: הנוסחים מההודעות עצמן */
+r = C('adjusted diluted earnings per share ("adjusted eps") of $1.60 in the current quarter compared to adjusted eps of $0.45 in the prior year quarter. diluted earnings per share of $0.76 in the current year; and adjusted eps of $3.31 in the current year compared to $2.59 in prior year.');
+ok(r.ae == null, 'B-070: "adjusted eps of $x in the current year" (MGM, רבעון 4) — של השנה, לא של הרבעון');
+r = C('adjusted eps of $1.21 for the full year 2025. adjusted eps of $0.40 in the current year quarter. adjusted eps was $0.40 for the quarter.');
+ok(r.ae === 0.4, 'B-070: "for the full year" לא נספר; "in the current year quarter" — כן');
 r = C('gaap and non-gaap diluted earnings per share of $0.80 and $0.87, respectively, compared to gaap and non-gaap diluted earnings per share of $0.64 and $0.66 in the first quarter of 2025.');
 ok(r.ae === 0.87, 'B-055: "gaap and non-gaap … $x and $y, respectively" — המספר השני (ANET), לא של אשתקד');
 r = C('q4 gaap and adjusted diluted eps grew to $1.72 and $3.96, respectively fy25 revenue of $21.8 billion');
@@ -516,6 +520,53 @@ ok(!X.classify(EMR.replace('(dollars in millions, unaudited)', '')).ex, 'בלי 
   ok(A.bufCalc(co) === null && co._bwhy === 'reit-affo', '§2ו.1 — ריט בלי AFFO: null עם סיבה (לא מסלול FFO)');
   ok(/co\._bwhy === 'reit-affo' \? T\('anBReitNoAffo'\)/.test(src) && /co\._bwhy === 'reit-affo' \? T\('anHBReit'\)/.test(src), '§2ו.1 — ההסבר בגיליון ובאריח');
 
+  /* ---------- B-014 (§2ו.2): מגישות 20-F/40-F — הרבעונים מההודעות ב־6-K ---------- */
+  {
+    // השרתון: pick — מגישת 20-F קוראת את כל ה־6-K (f6), מגישת 10-K — רק 8-K עם 2.02
+    const subOf = (rows) => ({ filings: { recent: { form: rows.map((x) => x[0]), items: rows.map((x) => x[2] || ''), filingDate: rows.map((x) => x[1]), accessionNumber: rows.map((x, i) => 'a' + i), primaryDocument: rows.map(() => 'd.htm') } } });
+    const p6 = X.pick(subOf([['6-K', '2026-11-04'], ['6-K', '2026-07-29'], ['20-F', '2026-05-26'], ['6-K', '2026-02-04'], ['10-Q', '2026-01-10']]), Date.parse('2026-12-04'));
+    ok(p6.length === 3 && p6.every((k) => k.f6 === 1), 'B-014 — pick: מגישת 20-F — כל ה־6-K, מסומנים f6');
+    const p8 = X.pick(subOf([['8-K', '2026-11-04', '2.02'], ['6-K', '2026-10-01'], ['10-K', '2026-02-20'], ['20-F', '2025-03-01']]), Date.parse('2026-12-04'));
+    ok(p8.length === 1 && !p8[0].f6, 'B-014 — pick: מגישת 10-K — בלי 6-K');
+    // ARM: גישור בעמודות — העמודה של התגמול לפי דוח התזרים (376 → 377), רווח GAAP ומניות מדוללות מההודעה
+    const ARM = 'arm holdings plc reports results for the second quarter. three months ended september 30, 2026. gaap fully diluted earnings per share ( eps ) was $0.12 compared with $0.22 in the same period a year ago. ' +
+      'non-gaap fully diluted eps was $0.46 compared with $0.39. non-gaap financial measures presented herein exclude acquisition related expenses, share-based compensation ( sbc ) cost associated with equity-classified awards and other items, which affects our non-gaap net income and per share results. ' +
+      'condensed consolidated statements of cash flows (in millions) cash flows from operating activities: net income 130 238 adjustments to reconcile net income to net cash provided by (used for) operating activities depreciation and amortization 81 55 share-based compensation cost 376 265 operating lease expense 16 14 . ' +
+      'reconciliation of gaap to non-gaap results three months ended september 30, 2026 (in millions, except per share amounts) gaap results acquisition-related expenses share-based compensation cost (equity settled) income tax effect on non-gaap adjustments non-gaap results total revenue $1,443 $- $- $- $1,443 ' +
+      'net income (loss) $130 $12 $377 $(21) $498 net income (loss) per share attributable to ordinary shareholders basic $0.12 $0.47 diluted $0.12 $0.46 weighted average ordinary shares outstanding basic 1,069 1,069 diluted 1,079 1,079';
+    let c6 = X.classify(ARM, '2026-11-04', 1);
+    ok(c6.er && c6.ex && c6.qe === '2026-09-30' && JSON.stringify(c6.g6) === JSON.stringify([0.12, 1079e6, 377e6]) && c6.sa[0] === 377, 'B-014 — ARM: רווח GAAP ‏0.12, מניות 1,079 מיליון, תגמול 377 מהעמודה בגישור');
+    ok(!X.classify(ARM, '2026-11-04').g6 && X.classify(ARM, '2026-11-04').sa == null, 'B-014 — 8-K: בלי g6 ובלי העמודה (ההתנהגות הקודמת)');
+    // CHKP: שורה בגישור, כותרת של שתי תקופות ("three months ended nine months ended september 30, september 30, 2026")
+    const CHKP = 'check point software reports its third quarter 2026 financial results. three months ended nine months ended september 30, september 30, 2026 2025 2026 2025 (in millions, except per share amounts) net income $ 185.2 $ 358.7 ' +
+      'diluted earnings per share $ 1.82 $ 3.28 number of shares used in computing diluted earnings per share 101.9 109.5 . reconciliation of gaap to non-gaap: gaap net income $ 185.2 $ 358.7 stock-based compensation (1) 54.8 62.1 170.5 149.2 non-gaap net income $ 253.8 $ 431.4 diluted gaap earnings per share $ 1.82 $ 3.28';
+    c6 = X.classify(CHKP, '2026-11-02', 1);
+    ok(c6.er && c6.ex && c6.qe === '2026-09-30' && JSON.stringify(c6.g6) === JSON.stringify([1.82, 101.9e6, 54.8e6]), 'B-014 — CHKP: ‏1.82, ‏101.9 מיליון מניות, תגמול 54.8 (העמודה הראשונה)');
+    ok(!X.classify(CHKP + ' http://fasb.org/us-gaap/2025#otherexpenses', '2025-12-02', 1).er, 'B-014 — דוחות כספיים מתויגים ב־6-K (תשעה חודשים) — לא הודעת תוצאות');
+    ok(!X.classify(ARM.replace(/non-gaap/g, 'other'), '2026-11-04', 1).er, 'B-014 — דוח ביניים בלי רווח מותאם (ARM) — לא הודעת תוצאות');
+    const fc = X.forClient({ a: { filed: '2026-11-04', er: true, ex: true, sv: X.SV, g6: [0.12, 1079e6, 377e6] }, b: { filed: '2026-08-04', er: true, ex: true, sv: X.SV } });
+    ok(fc[0].length === 20 && JSON.stringify(fc[1][20]) === JSON.stringify([0.12, 1079e6, 377e6]), 'B-014 — forClient: g6 ב־r[20], רק בהודעה מ־6-K');
+
+    // הלקוח: בלי רבעונים ב־XBRL (q ריק), 4 הודעות עם g6, רחוב ‏1.5 ברבעון, GAAP ‏1.0, תגמול 50 מיליון, מיליארד מניות (שנתי)
+    const e6 = ['2025-12-31', '2026-03-31', '2026-06-30', '2026-09-30'];
+    const r6 = (e, g6, tr = null, ex = 1) => { const r = [new Date(Date.parse(e) + 35 * 864e5).toISOString().slice(0, 10), ex, ex, 20000, tr, [50], 0, e, 6, 0, null, 0, null, 1e6, 1, null, null, null, null, 1]; r.push(g6); return r; };
+    const mk6 = (o) => mk({ q: [], Q: {}, hist: e6.map((e) => ({ q: e, a: 1.5, e: 1.4 })), sbcX: e6.map((e) => r6(e, [1.0, 1e9, 50e6])), ...o });
+    co = mk6({});
+    b = A.bufCalc(co);
+    ok(b && b.k6 && near(b.st, 6) && near(b.g, 4) && near(b.ded, 4 * 50e6 * 0.79 / 1e9) && b.ts === 'd' && b.asrc === 'pr', 'B-014 — 4 רבעונים מההודעות: הרחוב, GAAP והניכוי; ‏τ ‏21% (לא מהדוחות השנתיים)');
+    ok(A.bpeOf(co) > 0 && A.buOf(co) === null && b.f === null, 'B-014 — מכפיל באפט כן; דרך ב והמכפיל הנורמלי — לא (אין 12 חודשים מהדוחות)');
+    co = mk6({ sbcX: e6.map((e, j) => r6(e, [1.0, j === 3 ? 0.8e9 : null, 50e6], j === 0 ? 0.15 : null)) });
+    b = A.bufCalc(co);
+    ok(near(b.ded, 50e6 * 0.85 / 1e9 * 3 + 50e6 * 0.85 / 0.8e9) && b.ts === 'pr', 'B-014 — מניות מההודעה (אחרת השנתיות); ‏τ מההודעה הקרובה');
+    co = mk6({ sbcX: e6.slice(0, 3).map((e) => r6(e, [1.0, 1e9, 50e6])) });
+    ok(A.bufCalc(co) === null, 'B-014 — חסרה הודעה לרבעון — אין אריח');
+    co = mk6({ sbcX: e6.map((e) => r6(e, [1.0, 1e9, 50e6])).concat([r6('2026-12-31', [1.0, 1e9, 50e6])]) });
+    ok(A.bufCalc(co) === null, 'B-014 — הודעה חדשה מהרבעון האחרון של Yahoo — לא מחשבים על חלון ישן');
+    co = mk6({ sbcX: e6.map((e) => r6(e, [1.0, 1e9, null])) });
+    ok(A.bufCalc(co) === null, 'B-014 — מוציא בלי סכום תגמול — אין אריח (לא ניכוי אפס)');
+    ok(/if \(b\.k6 && !fwd\) bd\.append\(h\('p', \{ class: 'an-ex' \}, T\('anBK6'\)\)\)/.test(src), 'B-014 — הערה בגיליון: הרבעונים מההודעות');
+  }
+
   /* ---------- השרתון — תיקוני הנתונים של המכפיל הנורמלי (B-061, ‏B-062, ‏B-067; 1/12/2026) ---------- */
   {
     const FN = require(path.join(root, 'ibkr-proxy/lib/fundamentals.js'));
@@ -553,7 +604,7 @@ ok(!X.classify(EMR.replace('(dollars in millions, unaudited)', '')).ex, 'בלי 
   ok(/w === 'young' \? T\('anNepYoung'/.test(src) && /T\('anNepNote'\)/.test(src), 'הגיליון הנורמלי — הסיבה כשאין מכפיל, וההערה על הנוסחה');
   const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
   const keys = ['anFBpe', 'anFBfpe', 'anCmpFwd', 'anHFpeAdj', 'anHBpe', 'anHBfpe', 'anXFpeAdj', 'anXBpe', 'anXBfpe', 'anXBufNone', 'anBStreet', 'anBStreetS', 'anBSbc', 'anBSbcS',
-    'anBEps', 'anBReitNoAffo', 'anHBReit', 'anBMega', 'anBMultS', 'anNepM', 'anNepNow', 'anNepRev', 'anNepTax', 'anNepEps', 'anNepMultS', 'anNepNote', 'anNepTr', 'anNepYoung', 'anNepNeg', 'anNepReit', 'anBNoAdj', 'anBNeg', 'anBGaap', 'anBGaapS', 'anBPolEx', 'anBPolIn', 'anBPolMix', 'anBPolUnk', 'anBPolGaap', 'anBSbcSP', 'anBSbcSD', 'anBSbcSR', 'anBSbcSB', 'anBOth', 'anBPart', 'anFPebt', 'anHPebt', 'anHPebt0', 'anXPebt', 'anPtG', 'anPtGS', 'anPtIg', 'anPtIgS', 'anPtAm', 'anPtAmS',
+    'anBEps', 'anBReitNoAffo', 'anHBReit', 'anBMega', 'anBK6', 'anBMultS', 'anNepM', 'anNepNow', 'anNepRev', 'anNepTax', 'anNepEps', 'anNepMultS', 'anNepNote', 'anNepTr', 'anNepYoung', 'anNepNeg', 'anNepReit', 'anBNoAdj', 'anBNeg', 'anBGaap', 'anBGaapS', 'anBPolEx', 'anBPolIn', 'anBPolMix', 'anBPolUnk', 'anBPolGaap', 'anBSbcSP', 'anBSbcSD', 'anBSbcSR', 'anBSbcSB', 'anBOth', 'anBPart', 'anFPebt', 'anHPebt', 'anHPebt0', 'anXPebt', 'anPtG', 'anPtGS', 'anPtIg', 'anPtIgS', 'anPtAm', 'anPtAmS',
     'anPtRo', 'anPtRoS', 'anPtB', 'anPtES', 'anPtTx', 'anPtTxS', 'anPtBu', 'anBuHead', 'anYPre', 'anYAft', 'anYAftS', 'anYBond', 'anYBondIL', 'anYOver', 'anYUnder', 'anY10', 'anBuOk', 'anBuFlag', 'anBuNeg', 'anBuTax'];
   ok(keys.every((k) => (app.match(new RegExp('\\n  ' + k + ': ', 'g')) || []).length === 2), 'כל המחרוזות בעברית ובאנגלית');
   /* ---------- גל 3: דרך ב (מלמטה), ‏P/EBT, תשואת רווח מול האג"ח (docs/buffett-pe.md §2ג) ---------- */
