@@ -301,6 +301,7 @@ export function normJob(j) {
     btx: s.btx && num(s.btx.t) > 0 ? { t: num(s.btx.t), s: s.btx.s === 'job' ? 'job' : 'x' } : null,   // 4/11/2026: יצאה מתור החיסכון — מתי ומאיפה
     vw: s.vw === 1 || s.vw === true,   // 15/10/2026: מחכה לסרטון בתור — השרת פנוי בינתיים
     urt: normRate(s.urt),   // 25/10/2026: המשוב שלך על התרגום (👍/👎, סיבות, כתוביות שסימנת)
+    wpo: normWpo(s.wpo),    // 5/12/2026: "המשך צפייה" — הנקודה האחרונה בנגן (גם ממכשיר אחר)
     sw: typeof s.sw === 'string' ? s.sw.slice(0, 40) : '',   // 25/10/2026: למה העבודה לא התחילה (קוד הסירוב בשרתון — גם ממכשיר אחר)
     uw: s.uw === 1,   // 25/10/2026: בתור, והשרת מתחלף לגרסה חדשה של העובד (חלון העדכון — דקה־שתיים)
     ry: s.ry === 1, rc: num(s.rc),   // 24/10/2026: "המנוי שלי" דרך השרת — ומתי ה־Routine שלך התחבר (0 = עוד לא)
@@ -1055,7 +1056,7 @@ export function normStore(o) {
   // 29/10/2026 (S1 בסרטון): מצב השרת האחרון — הקפסולה בהדר נכונה כבר בציור הראשון ("שרת המערכת", לא "חיבור Claude" שמתחלף)
   const st = src.st && typeof src.st === 'object' ? { api: normApi(src.st.api), mf: src.st.mf === true, r2: src.st.r2 === true } : null;
   // 10/11/2026 (PR 1.5ב, V37): המקום בדף הניתוח לכל עבודה — מספרים ומזהי פרקים בלבד (studiovi.js)
-  return { sna: num(src.sna) || Date.now(), settings: migrateSettings(src.settings), drafts, jobs, conn: c, drive: d, sugx, amd, st, spkc: normSpkc(src.spkc), vip: normPlaces(src.vip), vsp: normVsp(src.vsp) };
+  return { sna: num(src.sna) || Date.now(), settings: migrateSettings(src.settings), drafts, jobs, conn: c, drive: d, sugx, amd, st, spkc: normSpkc(src.spkc), vip: normPlaces(src.vip), vsp: normVsp(src.vsp), wpos: normWpos(src.wpos) };
 }
 /* C3 (סבב 4 של השדרוג): הצבע שבחרת לכל שם דובר — { שם: 0–5 }, עד SPKC_MAX שמות (האחרונים) */
 export const SPKC_MAX = 100;
@@ -2984,6 +2985,97 @@ export function watchTrack(rec, v) {
     v.removeEventListener('timeupdate', tick); v.removeEventListener('play', onPlay);
     watchers.delete(w);
     w.report();
+  };
+}
+/* ---------------- "המשך צפייה" (5/12/2026, בקשת המשתמש) ----------------
+   "התחלתי לצפות עד 14:28 — להמשיך משם או מההתחלה, גם אחרי שיצאתי מהסרטון או מהאפליקציה, וגם ממכשיר אחר".
+   הנקודה נשמרת בטלפון (store.wpos — לפי העבודה; פריט בספרייה בלי עבודה — 'L:<מזהה>') ובשרתון (op:'wpos' → ‏job.wpo, חוזר
+   ברשימת העבודות לכל המכשירים); העדכנית מבין השתיים קובעת. רק אחרי ניגון אמיתי — פתיחה וסגירה לא דורסות. סוף הסרטון
+   (95%, או 20 השניות האחרונות) = 0: בפעם הבאה מההתחלה בלי לשאול. לשרתון — בהשהיה, ביציאה, בירידה לרקע וכל דקה בזמן ניגון.
+   **normWpo ו־WPO_MAX_SEC זהים בשרתון** (ibkr-proxy/lib/studio.js) — tests/studio-wpos.test.js */
+export const WPO_MAX_SEC = 48 * 3600;
+export const WPOS_MAX = 200, WPOS_MIN = 15, WPOS_END = 0.95, WPOS_TAIL = 20, WPOS_SEND_MS = 60e3, WPOS_SAVE_MS = 10e3;
+export function normWpo(o) {
+  if (!o || typeof o !== 'object') return null;
+  const t = Math.floor(+o.t), d = Math.floor(+o.d), at = Math.floor(+o.at);
+  if (!Number.isFinite(t) || !Number.isFinite(d) || !Number.isFinite(at) || t < 0 || d < 1 || d > WPO_MAX_SEC || t > d || at <= 0) return null;
+  return { t, d, at };
+}
+const WPOS_KEY_RE = /^(?:L:)?[A-Za-z0-9_-]{6,120}$/;
+/* הנקודות בטלפון: עד WPOS_MAX, האחרונות שנצפו */
+export function normWpos(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
+  const ents = Object.entries(o).filter(([k]) => WPOS_KEY_RE.test(k)).map(([k, v]) => [k, normWpo(v)]).filter((e) => e[1]);
+  ents.sort((a, b) => a[1].at - b[1].at);
+  return Object.fromEntries(ents.slice(-WPOS_MAX));
+}
+/* החדשה מבין הנקודה בטלפון והנקודה מהשרתון (מכשיר אחר) */
+export function wposPick(loc, srv) {
+  const a = normWpo(loc), b = normWpo(srv);
+  return !a ? b : !b ? a : b.at > a.at ? b : a;
+}
+/* מאיפה להציע להמשיך: 0 = מההתחלה בלי לשאול (כמעט לא התחלת, או שסיימת) */
+export function resumeOffer(p) {
+  const w = normWpo(p);
+  if (!w || w.t < WPOS_MIN || w.t >= w.d * WPOS_END || w.d - w.t < WPOS_TAIL) return 0;
+  return w.t;
+}
+/* הנקודה לשמירה מהנגן — בסוף הסרטון: 0 */
+export function wposAt(t, d, now) {
+  if (!(d > 0) || !isFinite(d)) return null;
+  let s = Math.max(0, Number(t) || 0);
+  if (s >= d * WPOS_END || d - s < WPOS_TAIL) s = 0;
+  return normWpo({ t: s, d, at: now });
+}
+const wposKeyLib = (it) => (it && it.m && JOB_RE.test(String(it.m.job || '')) ? it.m.job : it ? 'L:' + it.id : '');   // אותה נקודה כמו בדף הצפייה של העבודה
+function wposOf(key) {
+  const r = JOB_RE.test(key) ? jobRec(key) : null;
+  return wposPick(store.wpos && store.wpos[key], r && r.srv ? r.srv.wpo : null);
+}
+export function wposTrack(key, v) {
+  if (!key || !v || !v.addEventListener) return () => {};
+  let on = false, last = null, savedAt = 0, sentAt = 0, sentT = -1, busy = false;
+  const keep = () => {
+    if (!on) return null;
+    const w = wposAt(v.currentTime, v.duration, Date.now());
+    if (!w) return null;
+    last = w;
+    if (!store.wpos) store.wpos = {};
+    delete store.wpos[key]; store.wpos[key] = w;
+    if (Object.keys(store.wpos).length > WPOS_MAX) store.wpos = normWpos(store.wpos);
+    return w;
+  };
+  const send = () => {   // רק לעבודה שבשרתון; אותה נקודה — לא שוב
+    const r = JOB_RE.test(key) ? jobRec(key) : null;
+    if (!last || !r || !r.srv || busy || last.t === sentT) return;
+    const w = last;
+    busy = true; sentT = w.t; sentAt = Date.now();
+    net.api('wpos', { job: key, t: w.t, d: w.d }).then((j) => {
+      busy = false;
+      if (j && j.ok) { const x = jobRec(key); if (x && x.srv) x.srv.wpo = normWpo(j.wpo); } else sentT = -1;
+    }, () => { busy = false; sentT = -1; });
+  };
+  const flush = (cloud) => { if (keep()) { save(); savedAt = Date.now(); } if (cloud) send(); };
+  const onPlaying = () => { on = true; if (!sentAt) sentAt = Date.now(); };
+  const onTime = () => {
+    if (!on || v.seeking || !keep()) return;
+    const now = Date.now();
+    if (now - savedAt > WPOS_SAVE_MS) { save(); savedAt = now; }
+    if (!v.paused && now - sentAt > WPOS_SEND_MS) send();
+  };
+  const onPause = () => flush(true);
+  const onSeeked = () => { if (on) keep(); };
+  v.addEventListener('playing', onPlaying); v.addEventListener('timeupdate', onTime); v.addEventListener('pause', onPause);
+  v.addEventListener('ended', onPause); v.addEventListener('seeked', onSeeked);
+  const w = { report: () => flush(true) };   // watchFlush — בירידה לרקע וב־pagehide
+  watchers.add(w);
+  let done = false;
+  return () => {
+    if (done) return; done = true;
+    v.removeEventListener('playing', onPlaying); v.removeEventListener('timeupdate', onTime); v.removeEventListener('pause', onPause);
+    v.removeEventListener('ended', onPause); v.removeEventListener('seeked', onSeeked);
+    watchers.delete(w);
+    flush(true);
   };
 }
 /* סבב 1: שורת תוצר. 22/10/2026 (דיווח המשתמש: "חלון של Drive עם שגיאה ולא קורה כלום" — הקבצים ב־R2, והקישור היה תמיד ל־Drive):
@@ -7812,7 +7904,7 @@ async function lbFixSave() {
 }
 /* ---- פריט בספרייה (לפי הציור: פוסטר גדול, כותרת, ניגון + שיתוף + פתיחה בסטודיו, פרקים, קבצים, מצב השמירה) ---- */
 let lp = null;   // { id, st: 'load' | 'ok' | 'err', ctl, err, why } — הנגן בתוך הדף, כשאין עבודה לנגן ממנה
-function lpStop() { if (lp && lp.ctl) { lp.ctl.destroy(); lp.ctl = null; } lp = null; }
+function lpStop() { if (lp && lp.wp) { lp.wp(); lp.wp = null; } if (lp && lp.ctl) { lp.ctl.destroy(); lp.ctl = null; } lp = null; }
 const lbItem = (id) => lb.items.find((x) => x.id === id) || null;
 async function lpLoad(it) {
   const me = lp, m = it.m;
@@ -7830,14 +7922,17 @@ async function lpLoad(it) {
     const fail = () => {
       if (lp !== me) return;
       me.st = 'err'; me.err = 'play'; me.why = (b && net.mediaWhy(b.id)) || (v && net.mediaWhy(v.id)) || '';
+      if (me.wp) { me.wp(); me.wp = null; }
       if (me.ctl) { me.ctl.destroy(); me.ctl = null; }
       lbPaint();
     };
     const dead = (u) => !!net.mediaWhy(String(u || '').split('/').pop());
+    const rs = resumeOffer(wposOf(wposKeyLib(it)));
     me.ctl = createPlayer({ src: src || fb, fallback: src ? fb : '', burned: !src, cues, issues: [], T, onError: fail, dead,
-      chapters: normChapters(m.ch.map((c) => ({ t: c.t, title: c.n })), m.d), pref: store.settings.pt, onPref: ptSave });
+      chapters: normChapters(m.ch.map((c) => ({ t: c.t, title: c.n })), m.d), pref: store.settings.pt, onPref: ptSave, resume: rs });
+    me.wp = wposTrack(wposKeyLib(it), me.ctl.video);
     me.st = 'ok';
-    try { me.ctl.play(); } catch (e) {}
+    if (!rs) { try { me.ctl.play(); } catch (e) {} }   // 5/12/2026: יש ממה להמשיך — קודם הבחירה (המשך / מההתחלה)
   } catch (e) { if (lp !== me) return; me.st = 'err'; me.err = 'cues'; me.why = String((e && e.code) || ''); }
   lbPaint();
 }
@@ -9985,7 +10080,7 @@ async function smCleanRun() {
     sm.busy = true; render('none');
     const w = await net.api('smClean', { w: true }).catch(() => ({ ok: false, error: 'net' }));
     sm.busy = false;
-    flashSafe(w.ok ? T('studioSmCleanDone', { n: w.written, s: w.skipped }) : errText(w.error));
+    flashSafe(w.ok ? T('studioSmCleanDone', { n: w.written, s: w.skipped }) + (w.skipped && Array.isArray(w.codes) && w.codes.length ? ' (' + w.codes.join(', ') + ')' : '') : errText(w.error));
     smLoad();
   }, { ok: T('studioSmCleanGo') });
 }
@@ -10431,8 +10526,8 @@ async function playLoad(rec, phFile) {
       me.url = URL.createObjectURL(f);
       me.cues = cues; me.iss = issuesList(cues);
       me.ctl = createPlayer({ src: me.url, burned: true, localFile: f, decodeAudio: null, cues, issues: me.iss, chapters: rec.chap || [], T,
-        pref: store.settings.pt, onPref: ptSave, ...rateFlagOpts(rec), poster: thumbFor(rec, (u) => { if (pl === me && me.ctl) me.ctl.setPoster(u); }) });
-      me.wt = bothTrack(watchTrack(rec, me.ctl.video), playStats(rec, me.ctl));
+        pref: store.settings.pt, onPref: ptSave, ...rateFlagOpts(rec), resume: resumeOffer(wposOf(rec.id)), poster: thumbFor(rec, (u) => { if (pl === me && me.ctl) me.ctl.setPoster(u); }) });
+      me.wt = bothTrack(bothTrack(watchTrack(rec, me.ctl.video), playStats(rec, me.ctl)), wposTrack(rec.id, me.ctl.video));
       me.st = 'ok'; plPaint(); return;
     }
     const hp = hsPick(rec, rrJobs.get(rec.id));   // 16/11/2026: הכתוביות הצרובות הוסתרו בקובץ שנבדק — הוא, לא המקור עם שכבה מעליו
@@ -10444,8 +10539,9 @@ async function playLoad(rec, phFile) {
       ladder: src ? ladderOf(rec) : null, alt: src ? altOf(rec) : null, pq: store.settings.pq, onPq: pqSave,   // איכויות לפי ת־נגן
       pref: store.settings.pt, onPref: ptSave,   // 23/10/2026: קול וכתוביות — אוטומטי, או מה שנבחר ידנית
       ...rateFlagOpts(rec),   // 25/10/2026: דגל — סימון הכתובית שעל המסך (המשוב שלך)
+      resume: resumeOffer(wposOf(rec.id)),   // 5/12/2026: "המשך מ־14:28" או "מההתחלה"
       poster: thumbFor(rec, (u) => { if (pl === me && me.ctl) me.ctl.setPoster(u); }) });   // 21/10/2026: התמונה לפני הניגון
-    me.wt = bothTrack(watchTrack(rec, me.ctl.video), playStats(rec, me.ctl));   // מ׳3: כמה מהסרטון נצפה · 25/10/2026: ואיך ניגן
+    me.wt = bothTrack(bothTrack(watchTrack(rec, me.ctl.video), playStats(rec, me.ctl)), wposTrack(rec.id, me.ctl.video));   // 5/12/2026: והנקודה להמשך · מ׳3: כמה מהסרטון נצפה · 25/10/2026: ואיך ניגן
     me.st = 'ok';
   } catch (e) {
     if (pl !== me) return;

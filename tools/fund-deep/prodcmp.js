@@ -40,7 +40,7 @@ for (const [sym, c] of rows) {
   if (pf && fs.existsSync(pf)) facts = F.mergeFacts(gz(pf), facts);
   if (XB) {
     const sf = path.join(W, 'debt', cik + '.sub.json.gz');
-    if (fs.existsSync(sf)) facts = (await require(path.join(path.dirname(path.resolve(FS)), 'secxbrl')).patchFacts(facts, gz(sf), cik, { merge: F.mergeFacts,
+    if (fs.existsSync(sf)) facts = (await require(path.join(path.dirname(path.resolve(FS)), 'secxbrl')).patchFacts(facts, gz(sf), cik, { merge: F.addFacts,
       getText: net, getJson: async (u) => JSON.parse(await net(u)) }).catch(() => ({ facts }))).facts;
   }
   const rf = (k) => { const ff = path.join(W, 'debt', k + '.face.json'), f0 = fs.existsSync(ff) ? JSON.parse(fs.readFileSync(ff)) : null; return f0 && !f0.err ? f0 : null; };

@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2715 מפתחות מתוך 7452) */
+/* המחרוזות של studio (2717 מפתחות מתוך 7455) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -1634,6 +1634,8 @@ he: {
   "studioPlPhWrong": "זה לא הסרטון של הצריבה האחרונה — בחרו את הקובץ מ־Movies/Studio",
   "studioPlPlay": "ניגון",
   "studioPlQuality": "איכות",
+  "studioPlRsmGo": "המשך מ־{t}",
+  "studioPlRsmStart": "מההתחלה",
   "studioPlSec": "שנ׳",
   "studioPlSeek": "מיקום בסרטון",
   "studioPlSettings": "הגדרות",
@@ -4351,6 +4353,8 @@ en: {
   "studioPlPhWrong": "This is not the video from the last burn — pick the file in Movies/Studio",
   "studioPlPlay": "Play",
   "studioPlQuality": "Quality",
+  "studioPlRsmGo": "Resume from {t}",
+  "studioPlRsmStart": "Start over",
   "studioPlSec": "s",
   "studioPlSeek": "Position in video",
   "studioPlSettings": "Settings",

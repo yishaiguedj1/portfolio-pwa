@@ -4153,7 +4153,7 @@ async function handler(req, res, deps = {}) {
       const w = body.w === true, ln = [];
       const r = await SMC.run(c, r2deps(deps), { write: w, log: (s) => { if (ln.length < 60) ln.push(s); } }).catch(() => null);
       if (!r) return res.status(503).json({ ok: false, error: 'sm_read' });
-      return res.status(200).json({ ok: true, w, files: r.files, changed: r.changed, written: r.written, skipped: r.skipped, tot: r.tot, bak: r.bak, ln });
+      return res.status(200).json({ ok: true, w, files: r.files, changed: r.changed, written: r.written, skipped: r.skipped, codes: r.codes.slice(0, 6), tot: r.tot, bak: r.bak, ln });
     }
     if (op === 'smGet' || op === 'smEdit' || op === 'smAlias') {
       // A1 (1/11/2026): כרטיס הסדרה בטלפון — sm/<uid>.json ב־R2 (רק שמות, מונחים ומגדר; טקסט הכתוביות לא עובר כאן — התיקון
@@ -4544,6 +4544,15 @@ async function handler(req, res, deps = {}) {
     if (op === 'job' && await autoRecover(deps, uid, [job], now)) job = await readJob(deps, job.id);   // v368
     const st = S.effState(job, now).state;
     if (op === 'job') return res.status(200).json({ ok: true, job: view(job), now });
+    if (op === 'wpos') {
+      // 5/12/2026 (בקשת המשתמש): "המשך צפייה" — הנקודה האחרונה בנגן, כדי שמכשיר אחר יציע להמשיך ממנה. מספרים בלבד.
+      // הטלפון שולח רק בהשהיה, ביציאה וכל דקה בזמן ניגון — המגבלה רק נגד לולאה
+      if (limited('wp:' + uid, 20)) return res.status(429).json({ ok: false, error: 'rate' });
+      const wpo = S.normWpo({ t: body.t, d: body.d, at: now });
+      if (!wpo) return res.status(400).json({ ok: false, error: 'bad_params' });
+      await patchJob(deps, job.id, { wpo });
+      return res.status(200).json({ ok: true, wpo });
+    }
     if (op === 'gold') {
       // v387: לסמן עבודה שהסתיימה כ"זהב" עם תרגום אנושי לייחוס (הקובץ כבר בתיקיית העבודה ב־Drive), או להסיר (ref: null)
       if (job.kind !== 'tr' || st !== 'done' || job.gs || !S.FILE_ID_RE.test(String(job.folder || ''))) return res.status(409).json({ ok: false, error: 'state' });
