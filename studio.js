@@ -9784,7 +9784,7 @@ async function smCleanRun() {
     sm.busy = true; render('none');
     const w = await net.api('smClean', { w: true }).catch(() => ({ ok: false, error: 'net' }));
     sm.busy = false;
-    flashSafe(w.ok ? T('studioSmCleanDone', { n: w.written, s: w.skipped }) : errText(w.error));
+    flashSafe(w.ok ? T('studioSmCleanDone', { n: w.written, s: w.skipped }) + (w.skipped && Array.isArray(w.codes) && w.codes.length ? ' (' + w.codes.join(', ') + ')' : '') : errText(w.error));
     smLoad();
   }, { ok: T('studioSmCleanGo') });
 }

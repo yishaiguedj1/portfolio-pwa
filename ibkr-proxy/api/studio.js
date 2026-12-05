@@ -4153,7 +4153,7 @@ async function handler(req, res, deps = {}) {
       const w = body.w === true, ln = [];
       const r = await SMC.run(c, r2deps(deps), { write: w, log: (s) => { if (ln.length < 60) ln.push(s); } }).catch(() => null);
       if (!r) return res.status(503).json({ ok: false, error: 'sm_read' });
-      return res.status(200).json({ ok: true, w, files: r.files, changed: r.changed, written: r.written, skipped: r.skipped, tot: r.tot, bak: r.bak, ln });
+      return res.status(200).json({ ok: true, w, files: r.files, changed: r.changed, written: r.written, skipped: r.skipped, codes: r.codes.slice(0, 6), tot: r.tot, bak: r.bak, ln });
     }
     if (op === 'smGet' || op === 'smEdit' || op === 'smAlias') {
       // A1 (1/11/2026): כרטיס הסדרה בטלפון — sm/<uid>.json ב־R2 (רק שמות, מונחים ומגדר; טקסט הכתוביות לא עובר כאן — התיקון
