@@ -1117,6 +1117,7 @@ he: {
   anBReitNoAffo: 'אין AFFO בהודעות של הקרן, ו־FFO לא מנכה השקעות תחזוקה. באפט סופר כל פחת כהוצאה אמיתית, ולכן אין כאן מכפיל.',
   anHBReit: 'אין AFFO בהודעות',
   anBMega: 'מענק חריג — נפרס על 3 שנים: התגמול ב־12 החודשים {f}, והניכוי לפי הממוצע השנתי {a}.',
+  anBK6: 'החברה מגישה דוח שנתי של חברה זרה, בלי דוחות רבעוניים מתויגים. ארבעת הרבעונים נלקחו מההודעות לעיתונות שלה (רווח למניה, מניות ותגמול במניות).',
   anBStreet: 'רווח מותאם',
   anBStreetS: '4 הרבעונים האחרונים, כפי שהאנליסטים סופרים',
   anBSbc: 'פחות תגמול במניות',
@@ -3152,6 +3153,7 @@ en: {
   anBReitNoAffo: 'The REIT reports no AFFO, and FFO does not deduct maintenance capex. Buffett counts all depreciation as a real cost, so there is no multiple here.',
   anHBReit: 'No AFFO reported',
   anBMega: 'Unusual grant — spread over 3 years: stock pay in the last 12 months {f}, deducted at the yearly average {a}.',
+  anBK6: 'A foreign filer with no tagged quarterly reports. The four quarters come from its earnings releases (EPS, shares and stock pay).',
   anBStreet: 'Adjusted profit',
   anBStreetS: 'Last 4 quarters, as analysts count it',
   anBSbc: 'Less stock-based pay',
@@ -8502,8 +8504,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.216.1';
-const APP_VERSION = 'v907';
+const APP_RELEASE = '2.217.0';
+const APP_VERSION = 'v908';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');

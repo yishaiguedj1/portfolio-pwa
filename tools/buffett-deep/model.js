@@ -81,13 +81,16 @@ function model(sb, d, mac, fx, pxk) {
   if (!b) return out;
   // השורות לפי רבעון — מ־bufCalc עצמו (עותק מתועד של הפונקציה ב־vm, ראו bufRec): אותו קוד בדיוק, ושום שיקוף שיכול לסטות מהייצור.
   // ליד כל שורה — מה שהיומן צריך בנוסף: ההודעה שקבעה (polBy), המניות, הסכום ומקורו, Yahoo (hq)
-  const R = sb.bufRec(co);
-  if (!R) { out.agree = false; out.why = 'rec-null'; return out; }
-  const n = co.q.length, L = n - 1, hist = (co.hist || []).filter((x) => x && x.q && x.a != null && isFinite(x.a)), rows = [];
+  // B-014: מגישת 20-F/40-F — הרבעונים מההודעות ב־6-K (q6Co, החברה ה"וירטואלית" שעליה bufCalc רץ)
+  const cm = b.k6 ? A.q6Co(co) : co;
+  out.k6 = !!b.k6;
+  const R = cm ? sb.bufRec(cm) : null;
+  if (!R || !R.rows) { out.agree = false; out.why = 'rec-null'; return out; }
+  const n = cm.q.length, L = n - 1, hist = (co.hist || []).filter((x) => x && x.q && x.a != null && isFinite(x.a)), rows = [];
   for (let j = 0; j < R.rows.length; j++) {
-    const i = L - 3 + j, e = co.q[i], r = R.rows[j], hq = hist.find((x) => Math.abs(Date.parse(x.q) - Date.parse(e)) <= 20 * D864);
-    const pr = polRec(A, co, e), sh = co.Q.sh[i];
-    rows.push({ e, hq: hq ? { q: hq.q, a: hq.a, est: hq.e } : null, s: r.s, rep: r.rep || null, g: r.g, sbc: co.Q.sbc ? co.Q.sbc[i] : null, sh,
+    const i = L - 3 + j, e = cm.q[i], r = R.rows[j], hq = hist.find((x) => Math.abs(Date.parse(x.q) - Date.parse(e)) <= 20 * D864);
+    const pr = polRec(A, co, e), sh = cm.Q.sh[i];
+    rows.push({ e, hq: hq ? { q: hq.q, a: hq.a, est: hq.e } : null, s: r.s, rep: r.rep || null, g: r.g, sbc: cm.Q.sbc ? cm.Q.sbc[i] : null, sh,
       ns: r.ns, amt: r.amv, t: r.t, ts: r.ts, as: r.as, oth: !!r.oth, sbAt: r.sb, pre: r.pre,
       so: r.so, ra: r.ra, rx: !!r.rx, amz: r.amz, pol: r.pol, adj: r.adj, ded: r.ded,
       polBy: pr ? { how: pr.how, filed: pr.r[0], ex: pr.r[1], fut: pr.r[2], n: pr.r[3], k: pr.r[8] || 0, pp: pr.r[11] ? 1 : 0 } : null });
@@ -101,7 +104,7 @@ function model(sb, d, mac, fx, pxk) {
   // ההערה בגיליון (bufSheet)
   const same = Math.abs(b.gap) <= 0.02 * Math.max(Math.abs(b.st), 0.05);
   out.note = same ? 'anBPolGaap' : ({ ex: 'anBPolEx', in: 'anBPolIn', mix: 'anBPolMix' }[b.pol] || 'anBPolUnk');
-  out.qL = co.Q.sh[L];
+  out.qL = cm.Q.sh[L];
   return out;
 }
 
