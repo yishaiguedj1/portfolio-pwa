@@ -1347,7 +1347,7 @@ function normXe(x) {
 /* 02/11/2026 (תוכנית איכות התרגום, PR1 1.8): דגלי ניסוי — רשימה סגורה, **= XF_KEYS ב־translator/xflags.py**. העובד: דגלים =
    XF_DEFAULT ∪ spec.xf; '-שם' מכבה דגל שכבר הופעל כברירת מחדל. רק מ־goldRun עם arms (מנהל) — לא מהטופס. עבודה עם xf לא מלמדת
    את הצפי ואת נורמת העלות, ומסומנת במאגר הלמידה */
-const XF_KEYS = ['smf', 'gq', 'qskip', 'rvs60', 'vwin'], XF_MAX = 8;   // PR 1.6: v… = דגלי הניתוח (התוכנית 6.6)
+const XF_KEYS = ['smf', 'gq', 'qskip', 'rvs60', 'vwin', 'lng1', 'fxs', 'nvf', 'qc195'], XF_MAX = 8;   // PR 1.6: v… = דגלי הניתוח (התוכנית 6.6)
 function normXf(x) {
   if (!Array.isArray(x)) return null;
   const o = Array.from(new Set(x.map(String).filter((f) => XF_KEYS.includes(f.replace(/^-/, ''))))).slice(0, XF_MAX).sort();

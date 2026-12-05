@@ -918,6 +918,22 @@ _NUM_RE = re.compile(r'\d+(?:[.,]\d+)*')
 CPS_FIX_MIN = 1.15
 
 
+# 05/12/2026 (בדיקת העומק, גל 2 — המלצה 9; דגל ניסוי fxs): תיקון רך. בסדרה ב׳ תיקון·cps הוריד 6.3 chrF בלוק בממוצע
+# (83 קירבו / 232 הרחיקו גם אחרי CPS_FIX_MIN), "לשקול" חזר עד 5 סבבים, ו־[hdg] התנהג כחובה ("לדעתי" ב־56–58% מ־"I think"
+# מול 16% אצל האדם). בדגל: hdg לא נשלח לתיקון (נשאר לביקורת ולשופט); "לשקול" רק בסבב הראשון; ו־cps לא נשלח לתיקון
+# שלפני הבנייה (fixes.txt) — הבקרה על הזמן האמיתי (qc_round) היא שלב הקיצור. FIX_TASK בלי "מחזירים אותה במילה אחת".
+FXS_SKIP = frozenset(('hdg',))
+FXS_TL_SKIP = frozenset(('cps', 'cur'))
+_FIX_HDG = ' הערה "הסתייגות" — מחזירים אותה במילה אחת.'
+
+
+def fix_skip(fname: str, fxs: bool) -> frozenset:
+    """הקודים שלא נשלחים למתקן בסבב הזה — FIX_SKIP, ובדגל fxs גם hdg (ו־cps/cur לפני הבנייה)"""
+    if not fxs:
+        return FIX_SKIP
+    return FIX_SKIP | FXS_SKIP | (FXS_TL_SKIP if fname == 'fixes.txt' else frozenset())
+
+
 def cps_mild(msg: str) -> bool:
     """הערת [cps] שהחריגה בה קטנה מ־CPS_FIX_MIN מהתקציב — לא נשלחת לתיקון לפני הבנייה"""
     if issue_code(msg) != 'cps':
@@ -1100,6 +1116,19 @@ QC_TASK = """תיקון כתוביות שהבקרה על המסך (אחרי הת
 לא `=` ולא `∅` (התזמון כבר נקבע). `לפני:` / `אחרי:` = הכתוביות השכנות — רק להקשר. כתובית שאי אפשר לקצר בלי לפגוע
 במשמעות — מחזירים את הנוסח הקיים כמו שהוא. הסתייגות (אולי, כנראה, לדעתי, בערך) נשארת — מקצרים משהו אחר."""
 QC_CPS = 17.0                         # היעד בתקציב (כמו cps_max של vt); השגיאה מעל 20
+# 05/12/2026 (בדיקת העומק, גל 2 — המלצה 14; דגל ניסוי qc195): כתובית ב־21 תו/שנ׳ התבקשה לרדת ל־17 (~19%) כשמספיק לחזור
+# מתחת לשגיאה, והקבלה הייתה רק "קצר יותר בתווים" (כולל '|' — תשובה שרק הורידה שבירה "קיצרה"), בלי fix_ok. בסדרה ב׳:
+# 21 קירבו / 43 הרחיקו, 133 מ־136 קיצורים. בדגל: יעד 19.5, קבלה דרך fix_ok (מספר שנעלם, חיתוך עמוק — בלי '|')
+# ולא מתחת ל־QC_FLOOR מהיעד, ו־QC_TASK מזהיר מפני השמטת "עדיין/גם/שוב/רק" (כמו FIX_TASK)
+QC_CPS_X = 19.5
+QC_FLOOR = 0.85
+QC_KEEP = '\nלא משמיטים "עדיין", "גם", "שוב", "רק" — הם חלק מהמשמעות. מקצרים רק עד התקציב, לא הרבה מתחתיו.'
+
+
+def qc_ok(old: str, new: str, n: int, en: str = '') -> bool:
+    """qc195: קיצור אמיתי (fix_ok של קצב — בלי '|', עד 45% חיתוך, מספר שנשאר) ולא מתחת ל־QC_FLOOR מהיעד"""
+    sq = lambda t: re.sub(r'\s+', ' ', (t or '').replace('|', ' ')).strip()     # noqa: E731 — '|' = שבירה = רווח
+    return fix_ok(sq(old), sq(new), ['[cps] '], en) and len(sq(new)) >= QC_FLOOR * n
 QC_KINDS = ('קצב קריאה', 'שורה של', 'רחבה מהמסך', 'שורות')   # מה שמתקנים בטקסט (חפיפה / מרווח / משך — בתזמון, לא כאן)
 _QC_ERR_RE = re.compile(r'^- #(\d+) `[^`]*`: (.*)$')
 LB_SPEC = ('anthropic', 'claude-haiku-5-5', 'low')     # 25/10/2026: בחירה מתוך רשימה — מאמץ נמוך מספיק
@@ -1779,6 +1808,8 @@ class Pipeline:
         soft_only = הערות "לשקול" רק לכתוביות האלה (בתיקון האחרון — רק מה שהביקורת שינתה);
         keep = {מספר: הנוסח שלפני הביקורת} — תשובה שמחזירה אותו נזרקת (התיקון האחרון ביטל שינויים של הביקורת)."""
         cs = CK_STAGE.get(fname, '')
+        fxs = xflags.on(getattr(self.ctx, 'st', None), 'fxs')     # 05/12/2026 (המלצה 9): תיקון רך — דגל ניסוי
+        skip = fix_skip(fname, fxs)
         hard, soft, n_err = self.check(cs + '0' if cs else '')
         r, best = 0, n_err
         try:
@@ -1788,8 +1819,8 @@ class Pipeline:
         while r < rounds:
             r += 1
             todo = dict(hard)
-            sf = {kk: [m for m in v if issue_code(m) not in FIX_SKIP and not cps_mild(m)]
-                  for kk, v in soft.items() if soft_only is None or kk in soft_only}
+            sf = {kk: [m for m in v if issue_code(m) not in skip and not cps_mild(m)]
+                  for kk, v in soft.items() if (soft_only is None or kk in soft_only) and not (fxs and r > 1)}
             sf = {kk: v for kk, v in sf.items() if v}
             for kk in soft_order(sf)[:max(0, soft_cap(self.pd) - len(todo))]:
                 todo.setdefault(kk, []).extend(sf[kk])
@@ -1798,7 +1829,7 @@ class Pipeline:
             cur = self.current()
             order = sorted(cur, key=int)
             got = {}
-            task = FIX_TASK + ('\n' + note if note else '')
+            task = (FIX_TASK.replace(_FIX_HDG, '') if fxs else FIX_TASK) + ('\n' + note if note else '')
             for fixed_g, ids_all in (fixed(set(todo)) if callable(fixed) else [(fixed, set(todo))]):
                 srt = sorted(ids_all, key=int)
                 # 11/10/2026: במנות — עשרות כתוביות + חשיבה במאמץ גבוה עברו את תקרת ה־16K בבקשה אחת
@@ -2048,8 +2079,12 @@ class Pipeline:
             print('✓ הצופה המדומה הבין הכל')
             return {}
         got = {}
-        fixed = self.tl_fixer()
-        for fixed_g, ids_g in (fixed(set(seen)) if callable(fixed) else [(fixed, set(seen))]):
+        # 05/12/2026 (בדיקת העומק, גל 2 — המלצה 10; דגל ניסוי nvf): בלי תיקון אוטומטי אחרי הצופה. בסדרה ב׳ התיקון (VF) קירב
+        # 126 והרחיק 268 (305 הארכות מעל 15%): המתקן "מסביר" בדיחה/אליפסה, בלי RULES ובלי גבול אורך, ומספריו נכנסו
+        # ל־changed/keep של התיקון האחרון. בדגל — מה שלא הובן נשאר רק כסימון v לבדיקה שלך (ולא נכנס ל־changed/keep)
+        nvf = xflags.on(getattr(self.ctx, 'st', None), 'nvf')
+        fixed = None if nvf else self.tl_fixer()
+        for fixed_g, ids_g in ([] if nvf else fixed(set(seen)) if callable(fixed) else [(fixed, set(seen))]):
             req = '\n'.join(f'#{kk} [לא הובן: {seen[kk][1]}] מקור: {en.get(kk, "")} · נוכחי: {cur.get(kk, "")}' + neighbors(order, cur, kk, 2)
                             for kk in sorted(ids_g, key=int))
             try:
@@ -2094,6 +2129,7 @@ class Pipeline:
             return {}
         cur = self.current()
         out = {}
+        cps_t = QC_CPS_X if xflags.on(getattr(self.ctx, 'st', None), 'qc195') else QC_CPS
         for c in final if isinstance(final, list) else []:
             k = str(c.get('id'))
             if k not in errs or k not in cur:
@@ -2105,7 +2141,7 @@ class Pipeline:
             if dur <= 0:
                 continue
             text = ' '.join([cur[k]] + [cur[x] for x in rest]).strip()
-            out[k] = {'why': errs[k], 'rest': rest, 'text': text, 'n': max(8, min(84, int(QC_CPS * dur))), 'dur': round(dur, 2)}
+            out[k] = {'why': errs[k], 'rest': rest, 'text': text, 'n': max(8, min(84, int(cps_t * dur))), 'dur': round(dur, 2)}
         return out
 
     def qc_round(self) -> dict:
@@ -2128,6 +2164,14 @@ class Pipeline:
         order = sorted(cur, key=int)
         fx = self.tl_fixer()
         got: dict[str, str] = {}
+        q195 = xflags.on(getattr(ctx, 'st', None), 'qc195')
+        en = {}
+        if q195:
+            try:
+                en = {str(c['id']): str(c.get('en') or '') for c in json.loads((self.pd / 'cues.en.json').read_text(encoding='utf-8'))}
+            except (OSError, ValueError, KeyError, TypeError):
+                en = {}
+        task = QC_TASK + (QC_KEEP if q195 else '')
         for fixed_g, ids_all in (fx(set(tg)) if callable(fx) else [(fx, set(tg))]):
             srt = sorted(ids_all, key=int)
             for b in range(0, len(srt), FIX_BATCH):
@@ -2135,7 +2179,7 @@ class Pipeline:
                 req = '\n'.join(f'#{kk} ≤{tg[kk]["n"]} [{"; ".join(tg[kk]["why"])} · על המסך {tg[kk]["dur"]} שנ׳] '
                                 f'נוכחי: {tg[kk]["text"]}' + neighbors(order, cur, kk, 1) for kk in sorted(ids_g, key=int))
                 try:
-                    res = self.eng.complete('rv', fixed_g, QC_TASK + '\n\n' + block('to_fix', req), max_tokens=32000, partial_ok=True)
+                    res = self.eng.complete('rv', fixed_g, task + '\n\n' + block('to_fix', req), max_tokens=32000, partial_ok=True)
                 except llm.LLMError as e:
                     if e.code in ('sub_limit', 'budget_cap'):
                         raise
@@ -2144,7 +2188,10 @@ class Pipeline:
                 self.save_usage()
                 for kk, v in answer_lines(kept_text(res), ids_g).items():
                     v = clean_answer(v)
-                    if v and v not in ('=', '∅') and len(v) < len(tg[kk]['text']):
+                    old = tg[kk]['text']
+                    ok = (qc_ok(old, v, tg[kk]['n'], ' '.join(en.get(x, '') for x in [kk] + tg[kk]['rest'])) if q195
+                          else len(v) < len(old))
+                    if v and v not in ('=', '∅') and ok:
                         got[kk] = v
                     elif v and v not in ('=', '∅'):
                         rej_record(self.pd / 'tr', 'q', {kk: v}, 'qs')

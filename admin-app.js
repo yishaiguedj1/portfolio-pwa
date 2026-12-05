@@ -1331,7 +1331,7 @@ page('gold', { tab: 'imp', parent: 'imp', title: () => t('admGoldT'), render(p) 
 } });
 /* ---- "הרץ גל" (02/11/2026, תוכנית איכות התרגום 1.8): עד 3 זרועות (מצב + דגלי xf) × כל עבודות הזהב, בקריאת goldRun אחת
    משולבת; רק SRT. הניתוח (זוגות עיוורים, MQM) — tools/quality-bench.py מחוץ לטלפון. מנהל בלבד (השרתון אוכף) ---- */
-const XF_KEYS = ['smf', 'gq', 'qskip', 'rvs60', 'vwin'], GOLD_ARMS = 4;   // = S.XF_KEYS / S.GOLD_ARMS בשרתון ו־translator/xflags.py
+const XF_KEYS = ['smf', 'gq', 'qskip', 'rvs60', 'vwin', 'lng1', 'fxs', 'nvf', 'qc195'], GOLD_ARMS = 4;   // = S.XF_KEYS / S.GOLD_ARMS בשרתון ו־translator/xflags.py
 function paintWave(p, jobs, srcs, vi) {
   // PR 1.6: גם לניתוח (vi) — מצב נפרד, דגלי v… בלבד, והתוצאות רק של הגל מאותו סוג
   const W = vi ? (D.vwv || (D.vwv = {})) : (D.trw || (D.trw = {})), XK = XF_KEYS.filter((k) => (k[0] === 'v') === !!vi);
