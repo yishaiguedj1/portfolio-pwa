@@ -139,7 +139,7 @@ function row(o) {
   const ic = h('span', 'adm-ic', o.ic || ''); ic.style.background = COL[o.c] || o.c || COL.gray; ic.setAttribute('aria-hidden', 'true');
   const m = h('span', 'adm-m'), tx = h('span', 'adm-tx');
   tx.append(h('b', null, o.t));
-  if (o.s) { const sm = h('small'); if (typeof o.s === 'string') sm.textContent = o.s; else sm.append(o.s); tx.append(sm); }
+  if (o.s) { const sm = h('small', o.wrap ? 'adm-swrap' : null); if (typeof o.s === 'string') sm.textContent = o.s; else sm.append(o.s); tx.append(sm); }
   else if (o.s === '') tx.append(h('small', null, '\u00a0'));   // 28/10/2026: שורת משנה שמגיעה אחר כך — המקום שמור, השורה לא גדלה
   if (o.meter) { const mt = h('span', 'adm-mtr'), mi = h('i', o.meter[1] || ''); mi.style.width = Math.max(0, Math.min(100, o.meter[0])) + '%'; mt.append(mi); tx.append(mt); }
   m.append(tx);
@@ -508,14 +508,16 @@ page('servers', { tab: 'apps', parent: 'studio', title: () => t('admStudioSrv'),
     // 18/11/2026: השריון של כל מסלול לשעת סרטון והשיאים האחרונים (ובאיזה שלב) — למה עבודה מחכה לזיכרון (agent.py — mem_view)
     if (hb.mm) {
       const mmL = MM_K.filter((k) => hb.mm[k]).map((k) => MM_N[k]() + ' ' + mmGb(hb.mm[k][0]) + 'GB');
-      if (mmL.length) rows.push(row({ c: 'gray', ic: '▥', t: t('admSvMm'), s: mmL.join(' · ') }));
+      if (mmL.length) rows.push(row({ c: 'gray', ic: '▥', t: t('admSvMm'), s: mmL.join(' · '), wrap: 1 }));
       if (hb.mm.pk) rows.push(row({ c: 'gray', ic: '▲', t: t('admSvMmPk'), s: hb.mm.pk.slice().reverse().map((x) => fmt(t('admMmPkI'),
-        { k: (MM_N[x[0]] || (() => x[0]))(), d: x[1], g: mmGb(x[2]), s: MM_ST[x[3]] ? MM_ST[x[3]]() : '' }).trim()).join(' · ') }));
+        { k: (MM_N[x[0]] || (() => x[0]))(), d: x[1], g: mmGb(x[2]), s: MM_ST[x[3]] ? MM_ST[x[3]]() : '' }).trim()).join(' · '), wrap: 1 }));
     }
     if (hb.load != null) rows.push(row({ c: 'gray', ic: '∿', t: t('admSvLoad'), s: hb.up != null ? fmt(t('admSvUp'), { a: upTxt(hb.up) }) : '', v: hb.load }));
     // 4/12/2026 (גל 1 של מנהל העבודות): מה הסביבה נותנת למנהל הזיכרון — PSI, ‏memory.stat, ‏RLIMIT_AS, מטמון הקבצים (agent.py — mem_probe)
+    // 4/12/2026: כל פריט בבידוד LTR (‏\u2066…\u2069) — בלעדיו הדפדפן מסדר את "שם ✓" בתוך שורה עברית כך שהסימן של RLIMIT_AS
+    // נראה ליד PSI (צילום של המשתמש: "✓ PSI" כשאין PSI); wrap — ערכי הזנב והמטמון בסוף השורה לא נחתכים
     if (hb.mp) rows.push(row({ c: 'gray', ic: '⚙', t: t('admSvMp'), s: [['PSI', hb.mp.p], ['memory.stat', hb.mp.s], ['RLIMIT_AS', hb.mp.a]]
-      .filter((x) => x[1] != null).map((x) => x[0] + ' ' + (x[1] ? '✓' : '✗')).concat(hb.mp.ca != null ? [fmt(t('admSvMpCa'), { g: mmGb(hb.mp.ca) })] : []).join(' · ') }));
+      .filter((x) => x[1] != null).map((x) => '\u2066' + x[0] + ' ' + (x[1] ? '✓' : '✗') + '\u2069').concat(hb.mp.ca != null ? [fmt(t('admSvMpCa'), { g: mmGb(hb.mp.ca) })] : []).join(' · '), wrap: 1 }));
     if (hb.iso) rows.push(row({ c: hb.iso === 'g' ? 'green' : 'orange', ic: '⛨', t: hb.iso === 'g' ? t('studioIsoG') : (ISO[hb.iw] || (() => t('studioIsoR')))(), s: hb.al === 'o' ? t('admSvAlO') : hb.al === 't' ? t('admSvAlT') : '' }));
     // 2/11/2026: תור החיסכון — רק כשיש בו משהו או כשהוא נכשל (בקשות שמחכות לשליחה, batches בדרך ומאז מתי, תקלה)
     if (hb.be || hb.bp || hb.bf) rows.push(row({ c: hb.be ? 'red' : 'gray', ic: '⧗', t: t('admSvBt'),
