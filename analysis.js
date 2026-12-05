@@ -448,11 +448,39 @@ function megaSbc(co, L) {
   const sum = (v) => v.reduce((t, x) => t + x, 0), s4 = sum(a.slice(12)), p3 = sum(a.slice(0, 12)) / 3, avg = sum(a.slice(4)) / 3;
   return p3 > 0 && s4 >= 5 * p3 ? { k: avg / s4, full: s4, avg } : null;
 }
+/* B-014 (§2ו.2 — באפט קורא את הדוח שהחברה מפרסמת, לא רק את מה שמסומן ב־XBRL): מגישה 20-F/40-F (ARM, ‏CHKP) — אין 4 רבעונים ב־XBRL.
+   הרבעונים נבנים מההודעות ב־6-K (r[20] = [GAAP מדולל למניה, מניות מדוללות, תגמול בדולרים], lib/secsbc.js): 4 הרבעונים האחרונים של
+   Yahoo, לכל אחד ההודעה שלו. המניות — מההודעה, ואם אין (או רחוקות מפי 2 מהשנתיות) — המדוללות של השנה האחרונה. τ — מההודעה, אחרת 21%
+   (לא מהדוחות השנתיים — §2ו.2). חברה "וירטואלית" (Object.create) עם q ו־Q של 4 הרבעונים; את השאר היא יורשת. null — אין */
+function q6Co(co) {
+  const X = Array.isArray(co.sbcX) ? co.sbcX : [];
+  if (co.k6 || !X.some((r) => Array.isArray(r[20]))) return null;
+  const hq = (co.hist || []).filter((x) => x && x.q && x.a != null && isFinite(x.a)).sort((a, b) => (a.q < b.q ? -1 : 1)).slice(-4);
+  if (hq.length < 4) return null;
+  const q = hq.map((x) => x.q), shA = ((co.A && co.A.sh) || []).filter((v) => v > 0).slice(-1)[0];
+  // ההודעה האחרונה לא חדשה מהרבעון האחרון של Yahoo (אחרת החלון של 4 הרבעונים ישן)
+  const last = X.filter((r) => Array.isArray(r[20]) && r[7]).map((r) => r[7]).sort().pop();
+  if (!last || Date.parse(last) - Date.parse(q[3]) > 10 * D864) return null;
+  const eps = [], sh = [], sbc = [];
+  for (const e of q) {
+    const r = sbcRel(co, e), g = r && r[20];
+    if (!inWin(r, e) || !Array.isArray(g) || g[0] == null || !isFinite(g[0])) return null;
+    const s1 = g[1] > 0 && !(shA > 0 && (g[1] / shA < 0.5 || g[1] / shA > 2)) ? g[1] : shA;
+    if (!(s1 > 0) || (r[1] && !(g[2] > 0))) return null;
+    eps.push(g[0]); sh.push(s1); sbc.push(g[2] > 0 ? g[2] : null);
+  }
+  const v = Object.assign(Object.create(co), { q, Q: { eps, sh, sbc }, bx: null, T: null, k6: 1, _bwhy: null });
+  return qRun(v, 0, 3) && hasTTM(v) ? v : null;
+}
 function bufCalc(co) {
   if (!co || co.fxMix || co.fxNote || !co.q || !co.Q) return null;
   co._bwhy = null;
   const n = co.q.length, L = n - 1, p = nowP(co);
-  if (n < 4 || !p || Math.abs(Date.parse(co.q[L]) - Date.parse(p.end)) > 5 * D864 || !qRun(co, L - 3, L)) return null;
+  if (n < 4 || !p || Math.abs(Date.parse(co.q[L]) - Date.parse(p.end)) > 5 * D864 || !qRun(co, L - 3, L)) {
+    const v = q6Co(co), b = v ? bufCalc(v) : null;
+    if (v && v._bwhy) co._bwhy = v._bwhy;
+    return b;
+  }
   const hist = (co.hist || []).filter((x) => x && x.q && x.a != null && isFinite(x.a));
   const c = ctx(co, p), Q = co.Q;
   // שיעור המס בדוחות: 12 החודשים, ואם חסר רבעון — השנה האחרונה (§13.13), בתחום 10%–30%
@@ -461,7 +489,7 @@ function bufCalc(co) {
   const ptOf = (q) => { const v = raw(co, 'pretax', q); if (v != null && isFinite(v)) return v; const ni = raw(co, 'ni', q), t = raw(co, 'tax', q); return ni != null && t != null && isFinite(ni + t) ? ni + t : null; };
   let pt = ptOf(p), tx = raw(co, 'tax', p);
   if (!(pt > 0 && tx != null) && fy) { pt = ptOf(fy); tx = raw(co, 'tax', fy); }
-  const xt = pt > 0 && tx != null && TAU_OK(tx / pt) ? tx / pt : null;
+  const xt = !co.k6 && pt > 0 && tx != null && TAU_OK(tx / pt) ? tx / pt : null;
   // ריט על AFFO — רק כשההודעות כבר נקראו בגרסה 6 (יש בהן שדות גל 2); עד הקריאה מחדש בעבודת הרקע — החישוב של גל 1
   const reit = !!co.reit && (Array.isArray(co.sbcX) ? co.sbcX : []).some((r) => r.length > 12);
   const rows = [], w2 = wave2(co, L);
@@ -528,7 +556,7 @@ function bufCalc(co) {
   const out = { st, g, gap: st - g, ded, eps: st - ded - ra, sbcAt, ra, raOne, so, nAe: rows.filter((r) => r.rep === 'ae').length,
     nG: rows.filter((r) => r.rep === 'g').length, gY: rows.filter((r) => r.rep === 'g').reduce((t, r) => t + r.s0, 0), ig: rows.filter((r) => r.rep === 'ig').reduce((t, r) => t + (r.s0 - r.s), 0),
     reit: !!reit, t: pre > 0 ? 1 - sbcAt / pre : last.t, ts: last.ts, asrc: last.as, oth: rows.some((r) => r.oth && r.pol === 1), pp: rows.some((r) => r.as === 'pp' && r.pol === 1),
-    yGaap, pol: p1 && p0 ? 'mix' : p1 ? 'ex' : p0 ? 'in' : '?', f: null, tl: last.t, raOneP: raOne > 0 ? w2.raLast : 0, mega: mg && ded > 0 ? mg : null };
+    yGaap, pol: p1 && p0 ? 'mix' : p1 ? 'ex' : p0 ? 'in' : '?', f: null, tl: last.t, raOneP: raOne > 0 ? w2.raLast : 0, mega: mg && ded > 0 ? mg : null, k6: !!co.k6 };
   out.f = nepCalc(co, out, c);
   return out;
 }
@@ -539,7 +567,8 @@ const bufEps = (co) => (!co ? null : '_buf' in co ? co._buf : (co._buf = bufCalc
    רק SEC (ב־IFRS אין bx), לא ריט (τ=0 וה־AFFO הוא הבסיס), ורק כשדרך א חושבה (אותם 4 רבעונים) */
 function bufBU(co) {
   const b = bufEps(co);
-  if (!b || b.reit || !co.bx || !co.Q || !co.Q.sh) return null;
+  // B-014 (6-K): אין רבעונים מהדוחות — אין דרך ב
+  if (!b || b.reit || b.k6 || !co.bx || !co.Q || !co.Q.sh) return null;
   const L = co.q.length - 1, D = co.Q.sh[L], P = nowP(co), ni = raw(co, 'ni', P), tx0 = raw(co, 'tax', P);
   // בלי תגית לפני מס ב־10-Q (Marvell, ‏Flex — רק בשנתי): רווח נקי + מס
   let pt = raw(co, 'pretax', P);
@@ -2353,6 +2382,7 @@ function bufSheet(key) {
     if (b.oth && b.ded > 0) bd.append(h('p', { class: 'an-ex' }, T('anBOth')));
     if (b.pp && b.ded > 0) bd.append(h('p', { class: 'an-ex' }, T('anBPart')));
     if (b.so > 0) bd.append(h('p', { class: 'an-ex' }, T('anBSo')));
+    if (b.k6 && !fwd) bd.append(h('p', { class: 'an-ex' }, T('anBK6')));
     if (b.mega) bd.append(h('p', { class: 'an-ex' }, T('anBMega', { f: strip(fmt(b.mega.full, 'money', co)), a: strip(fmt(b.mega.avg, 'money', co)) })));
     if (b.nAe > 0) bd.append(h('p', { class: 'an-ex' }, T('anBAe')));
     if (b.nG > 0) bd.append(h('p', { class: 'an-ex' }, T('anBNoAdj', { n: b.nG })));
@@ -2423,5 +2453,5 @@ function estSheet() {
 }
 
 /* בדיקות (node) — הפונקציות הטהורות */
-export const _test = { bufCalc, bufEps, bpeOf, bfpeOf, bufBU, buOf, pebtOf, ebtPs, bondFor, sbcPol, sbcRel, bufTau, sbcAmt, isAdj, r40Of, multAvg, calcDefaults, calcRun, calcMults, irr, estGrowth, qRun, qBack, ttmPoints, cmpPrev, restated, cagrBetween, growthOf, finInputs, riValue, impliedRoe, reitInputs, lossView, fairOf, flagsAt, srcDef, rawName, RAWK, OWN_TAG, prep, indFix, pickPeers, peerRow, ctx, periodList, hasTTM, raw, multHist, autoInputs, dcf, scenarios, reverseG, multModel, uncertainty, checks, piotroski, altman, fmt, sgn, cagrN, epsPath, setPx, real, pxReal, MED, metNow, pxFrom, canEdM, medTxt, medVal, medHist,
+export const _test = { bufCalc, q6Co, bufEps, bpeOf, bfpeOf, bufBU, buOf, pebtOf, ebtPs, bondFor, sbcPol, sbcRel, bufTau, sbcAmt, isAdj, r40Of, multAvg, calcDefaults, calcRun, calcMults, irr, estGrowth, qRun, qBack, ttmPoints, cmpPrev, restated, cagrBetween, growthOf, finInputs, riValue, impliedRoe, reitInputs, lossView, fairOf, flagsAt, srcDef, rawName, RAWK, OWN_TAG, prep, indFix, pickPeers, peerRow, ctx, periodList, hasTTM, raw, multHist, autoInputs, dcf, scenarios, reverseG, multModel, uncertainty, checks, piotroski, altman, fmt, sgn, cagrN, epsPath, setPx, real, pxReal, MED, metNow, pxFrom, canEdM, medTxt, medVal, medHist,
   setEnv: (e) => { E = e; } };

@@ -238,6 +238,7 @@ a.st-row { color: inherit; text-decoration: none; -webkit-tap-highlight-color: t
 .st-filecard .st-l b { font-size: 15px; line-height: 1.3; }
 .st-l small.st-ok { color: var(--st-ok-ink); font-weight: 600; }
 .st-l small.st-warn { color: var(--st-amber); font-weight: 600; }
+.st-l small.st-qk { font-variant-numeric: tabular-nums; }   /* 5/12/2026: טיוטה בתור — מצב הקובץ ועד מתי נשמרת */
 /* v356: פרטים לתמיכה בהפעלה שנכשלה (HTTP 500 · api_error · req_…) — שורה משלה, נשברת גם באמצע מזהה ארוך */
 .st-l small.st-ecode { display: block; margin-top: 4px; font-size: 12px; opacity: .85; overflow-wrap: anywhere; }
 .st-linkish { color: var(--primary); font-weight: 600; }
@@ -813,6 +814,16 @@ button.st-fnd:active { background: var(--st-fill); }
   font-size: 13.5px; font-weight: 700; background: rgba(0, 0, 0, .38); -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%);
   box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .16); pointer-events: none; white-space: nowrap; }
 .st-pl-fast[hidden] { display: none; }
+/* 5/12/2026 (בקשת המשתמש): "המשך צפייה" — לפני הניגון, במקום כפתורי האמצע: המשך מהנקודה (לבן) או מההתחלה (זכוכית) */
+.st-pl.rsm .st-pl-mid { visibility: hidden; }
+.st-pl-rsm { position: absolute; inset: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; gap: 10px; padding: 12px; pointer-events: none; }
+.st-pl-rb { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 46px; padding-inline: 14px 18px; border: 0; border-radius: var(--pill);
+  font: inherit; font-size: 15.5px; font-weight: 700; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.st-pl-rb svg { width: 24px; height: 24px; flex: none; }
+.st-pl-rb span { font-variant-numeric: tabular-nums; }
+.st-pl-rb.go { background: #fff; color: #000; }
+.st-pl-rb.st { color: #fff; background: rgba(0, 0, 0, .38); -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .16); }
+.st-pl-rb:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .st-pl { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .st-pl-err[hidden] { display: none; }
 .st-pl-err { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, .7); font-size: 15px; padding: 16px; text-align: center; }
@@ -1571,6 +1582,12 @@ html.st-dock .toast { bottom: calc(var(--dock-pad, var(--dock-h, 120px)) + 12px 
 .st-qgo-r span,.st-qgo-t span{font-size:.88em;color:var(--on-surface-var)}
 .st-qgo-t{display:flex;flex-direction:column;gap:3px;padding-top:10px;color:var(--on-surface)}
 .st-qgo-t .st-qgo-over{color:var(--loss)}
+/* 5/12/2026: חלון האישור הוא קפסולה כהה גם במצב בהיר (styles.css) — התוכן בצבעי הקפסולה, לא בצבעי הערכה */
+.dlg .st-qgo-r{border-bottom-color:rgba(255,255,255,.14)}
+.dlg .st-qgo-r b,.dlg .st-qgo-t{color:#fff}
+.dlg .st-qgo-r span,.dlg .st-qgo-t span{color:rgba(235,235,245,.72)}
+.dlg .st-qgo-t .st-qgo-over{color:#ff6961}
+html.studio-open .dlg .dlg-ok{--gb-ontx:#fff}   /* הזכוכית האדומה מתכהה על הקפסולה — טקסט לבן כמו בכפתור ההרסני */
 /* 23/11/2026: שלד הספרייה בפתיחה הראשונה (בלי תמונת מצב) — באותן מידות של הכרטיס, בלי קפיצה כשהרשת מגיעה */
 .st-lsk .st-lp { animation: st-lsk 1.4s ease-in-out infinite; }
 .st-lsk-t, .st-lsk-m { display: block; margin-top: 8px; block-size: 12px; inline-size: 85%; border-radius: var(--radius-xs); background: var(--gl-fill); }

@@ -827,7 +827,7 @@ export function createNet(env) {
     for (let a = 0; a < 2; a++) { try {
       // 25/10/2026: learnUx נשלח גם כשהדף נסגר (pagehide) — keepalive כדי שהבקשה לא תבוטל עם הדף (גוף קטן, ≤64KB)
       r = await E.fetch(E.base() + (path || '/api/studio'), Object.assign({ method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, E.headers ? E.headers() : {}),
-        body: JSON.stringify(Object.assign({}, body || {}, { op, idToken: tk })) }, op === 'learnUx' || op === 'fnl' ? { keepalive: true } : {}));
+        body: JSON.stringify(Object.assign({}, body || {}, { op, idToken: tk })) }, op === 'learnUx' || op === 'fnl' || op === 'wpos' ? { keepalive: true } : {}));
       ne = null; break;
     } catch (e) { ne = e; if (a === 0 && op === 'drive') await E.sleep(700); else break; } }   // 17/11/2026: הספרייה — ניסיון שני לגישה ל־Drive
     if (ne) return { ok: false, error: 'net', detail: String((ne && ne.name) || '') + ':' + String((ne && ne.message) || '').slice(0, 60) };
@@ -907,7 +907,7 @@ export function createNet(env) {
     const parent = o.meta && Array.isArray(o.meta.parents) ? o.meta.parents[0] : '';
     if (isR2Folder(parent)) {   // ת4: עבודה במצב שרת — ל־R2 (st = מצב ההעלאה השמור, להמשך אחרי רענון)
       return r2Upload({ api, job: r2JobOf(parent), name: (o.meta && o.meta.name) || '', blob: o.blob, size: o.size, mime: o.mime,
-        signal: o.signal, gate: o.gate, onProgress: o.onProgress, onWait: o.onWait, onState: o.onR2, st: o.r2, onProto: o.onProto },
+        signal: o.signal, gate: o.gate, onProgress: o.onProgress, onWait: o.onWait, onState: o.onR2, st: o.r2, onProto: o.onProto, fp: o.fp || '' },
       { put: E.put, sleep: E.sleep, now: E.now, online: E.online });
     }
     const size = o.size, mime = o.mime || 'application/octet-stream';

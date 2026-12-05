@@ -606,7 +606,33 @@ export function createPlayer(opts) {
   const err = el('div', 'st-pl-err'); err.hidden = true;
   // לחיצה ארוכה = ניגון מהיר כל עוד האצבע על המסך (לפי ת־נגן); התווית בראש התמונה
   const fastL = el('div', 'st-pl-fast'); fastL.hidden = true; fastL.dir = 'auto'; fastL.textContent = T('studioPlFast', { x: FAST_RATE });
+  /* 5/12/2026 (בקשת המשתמש): "המשך צפייה" — opts.resume = השנייה שבה עצרת בפעם הקודמת (הדף כבר בדק שיש ממה להמשיך —
+     resumeOffer). לפני הניגון, במקום כפתורי האמצע: "המשך מ־14:28" או "מההתחלה". ניגון בדרך אחרת (מקש, לחיצה ארוכה) = המשך */
+  let rsm = null;
+  const rsmT = Number(opts.resume) > 0 ? Number(opts.resume) : 0;
+  function rsmGo(cont, go) {
+    if (!rsm) return;
+    rsm.remove(); rsm = null; wrap.classList.remove('rsm');
+    if (cont) {
+      const at = () => { v.currentTime = rsmT; paintBar(); paintSub(); paintChap(); };
+      if (v.readyState >= 1) at();
+      else { const once = () => { v.removeEventListener('loadedmetadata', once); at(); }; v.addEventListener('loadedmetadata', once); }
+    }
+    if (go) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+  }
+  if (rsmT) {
+    rsm = el('div', 'st-pl-rsm');
+    rsm.dir = (typeof document !== 'undefined' && document.documentElement.dir) || 'rtl';
+    const rb = (cls, k, txt, cont) => {
+      const b = el('button', 'st-pl-rb ' + cls); b.type = 'button'; b.append(icon(k), el('span', null, txt));
+      b.addEventListener('click', (e) => { e.stopPropagation(); rsmGo(cont, true); });
+      return b;
+    };
+    rsm.append(rb('go', 'play', T('studioPlRsmGo', { t: fmtT(rsmT) }), true), rb('st', 'back', T('studioPlRsmStart'), false));
+    wrap.classList.add('rsm');
+  }
   wrap.append(v, sub, rl, rr, ui, fToast, fastL, err);
+  if (rsm) wrap.append(rsm);
 
   /* ---- איכות: hls.js על הקבצים שהעובד ארז (opts.ladder), ברירת מחדל = המקור ---- */
   let pq = normPq(opts.pq), hls = null, levels = [], autoNow = -1, mode = 'file', altsNow = [], fbOn = !opts.src;   // fbOn — כבר מנגנים את החלופי
@@ -950,7 +976,7 @@ export function createPlayer(opts) {
     fSay(T(on ? 'studioPlFlagged' : 'studioPlUnflagged', { t: fmtT(c.s) }), () => { setFlag(c.i, !on); fToast.hidden = true; });
     poke();
   }
-  function seekTo(t) { v.currentTime = Math.max(0, t || 0); paintBar(); paintSub(); paintChap(); poke(); }
+  function seekTo(t) { if (rsm) rsmGo(false, false); v.currentTime = Math.max(0, t || 0); paintBar(); paintSub(); paintChap(); poke(); }
   function paintPlay() {
     playB.replaceChildren(icon(v.paused ? 'play' : 'pause'));
     playB.setAttribute('aria-label', v.paused ? T('studioPlPlay') : T('studioPlPause'));
@@ -966,6 +992,7 @@ export function createPlayer(opts) {
   // 1/11/2026 (בקשת המשתמש — לפי ת־נגן): דילוג בהקשה כפולה = 5 שנ׳, וכל הקשה נוספת ברצף באותו צד מוסיפה עוד 5 (התווית מציגה את הסכום)
   let runSide = 0, runSum = 0, runT = 0, ripT = 0;
   function jump(dt, label) {
+    if (rsm) rsmGo(false, false);   // קפיצה / גרירה לפני הבחירה — המקום שבחרת, לא ההמשך
     const d = v.duration || 0;
     v.currentTime = Math.max(0, Math.min(d > 0 ? d - 0.05 : Infinity, (v.currentTime || 0) + dt));
     const sum = label || dt, r = sum < 0 ? rl : rr;
@@ -983,13 +1010,14 @@ export function createPlayer(opts) {
   function seekX(x) {
     const r = bar.getBoundingClientRect(), d = v.duration || 0;
     if (!(r.width > 0) || !(d > 0)) return;
+    if (rsm) rsmGo(false, false);
     v.currentTime = Math.max(0, Math.min(1, (x - r.left) / r.width)) * d;
     paintBar(); paintSub();
   }
   // נגיעה: אחת = הצגה/הסתרה של הפקדים; כפולה בשליש הימני/השמאלי = ±5, ועוד הקשות ברצף = עוד 5 כל אחת (לפי ת־נגן; לפי הצד הפיזי, גם ב־RTL)
   wrap.addEventListener('click', (e) => {
     if (held) { held = false; return; }   // סוף לחיצה ארוכה — לא הקשה
-    if (e.target.closest && e.target.closest('.st-pl-b, .st-pl-bar, .st-pl-chb')) return;
+    if (e.target.closest && e.target.closest('.st-pl-b, .st-pl-bar, .st-pl-chb, .st-pl-rsm')) return;
     const now = Date.now(), r = wrap.getBoundingClientRect(), x = (e.clientX - r.left) / Math.max(1, r.width);
     const side = x < 0.35 ? -1 : x > 0.65 ? 1 : 0;
     if (side && runSide === side) { clearTimeout(tapT); lastTap = 0; tapSeek(side); return; }
@@ -1000,7 +1028,7 @@ export function createPlayer(opts) {
   });
   // לחיצה ארוכה על התמונה = מהירות ×2 עד שהאצבע עוזבת (לפי ת־נגן); זזה — זו גלילה, לא לחיצה
   let holdT = 0, held = false, holding = false, holdX = 0, holdY = 0, rate0 = 1;
-  const holdOn = (e) => !(e.target.closest && e.target.closest('.st-pl-b, .st-pl-bar, .st-pl-chb, .st-pl-menu, .st-pl-ftoast'));
+  const holdOn = (e) => !(e.target.closest && e.target.closest('.st-pl-b, .st-pl-bar, .st-pl-chb, .st-pl-menu, .st-pl-ftoast, .st-pl-rsm'));
   wrap.addEventListener('pointerdown', (e) => {
     if (e.button > 0 || !holdOn(e)) return;
     holdX = e.clientX; holdY = e.clientY; clearTimeout(holdT);
@@ -1061,7 +1089,7 @@ export function createPlayer(opts) {
     };
     stallT = setTimeout(tick, 1500);
   };
-  v.addEventListener('play', () => { paintPlay(); poke(); if (v.readyState < 1) stallArm(); });
+  v.addEventListener('play', () => { if (rsm) rsmGo(true, false); paintPlay(); poke(); if (v.readyState < 1) stallArm(); });   // ניגון בלי לבחור — ממשיכים
   v.addEventListener('pause', () => { paintPlay(); poke(); });
   v.addEventListener('loadedmetadata', () => clearTimeout(stallT));
   /* 18/11/2026: עד היום הבדיקה "כבר בחלופי?" הייתה v.src.indexOf(opts.fallback) — v.src כתובת מלאה ו־fallback יחסית

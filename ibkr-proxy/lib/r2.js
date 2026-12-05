@@ -149,24 +149,28 @@ async function head(c, deps, key) {
 async function putCond(c, deps, key, body, o = {}) {
   if (!okKey(key)) throw new Error('bad_key');
   const headers = { 'content-type': o.type || 'application/octet-stream' };
-  if (o.ifMatch) headers['if-match'] = '"' + String(o.ifMatch).replace(/"/g, '') + '"';
+  if (o.ifMatch) headers['if-match'] = '"' + etagOf(o.ifMatch) + '"';
   if (o.ifNoneMatch) headers['if-none-match'] = o.ifNoneMatch;
   for (const k of Object.keys(o.meta || {})) if (/^[a-z0-9-]{1,20}$/.test(k)) headers['x-amz-meta-' + k] = String(o.meta[k]).replace(/[^\x20-\x7e]/g, '').slice(0, 200);
   const r = await raw(c, deps, { method: 'PUT', key, body, headers });
   if (r.status === 412 || r.status === 429) return { status: r.status };
   if (r.status !== 200) await fail(r, 'put');
-  return { status: 200, etag: String(r.headers.get('etag') || '').replace(/"/g, '') };
+  return { status: 200, etag: etagOf(r.headers.get('etag')) };
 }
+/* 5/12/2026: ETag בלי מירכאות ובלי W/ — Cloudflare דוחס JSON גדול (Accept-Encoding של fetch) ומחזיר ETag חלש W/"…";
+   ב־If-Match הוא לא תאם אף פעם → 412 בכל כתיבה מותנית (הניקוי של זיכרון הסדרה: "דולגו 1 (412, 412, 412)") */
+const etagOf = (h) => String(h || '').trim().replace(/^W\//i, '').replace(/"/g, '');
 /* קריאה מותנית: etag שכבר יש לנו → 304 בלי גוף. מחזיר { status: 200|304|404, buf, etag, v } */
 async function getCond(c, deps, key, max = 8 * 1024 * 1024, etag = '') {
   if (!okKey(key)) throw new Error('bad_key');
-  const r = await raw(c, deps, { method: 'GET', key, headers: etag ? { 'if-none-match': '"' + String(etag).replace(/"/g, '') + '"' } : {} });
+  const r = await raw(c, deps, { method: 'GET', key, headers: etag ? { 'if-none-match': '"' + String(etag).replace(/"/g, '') + '"' } : {},
+    unsigned: { 'accept-encoding': 'identity' } });   // בלי דחיסה — ETag חזק, כמו ב־HEAD
   if (r.status === 304) return { status: 304, etag };
   if (r.status === 404) return { status: 404 };
   if (r.status !== 200) await fail(r, 'get');
   const buf = Buffer.from(await r.arrayBuffer());
   if (buf.length > max) throw new Error('r2_too_large');
-  return { status: 200, buf, etag: String(r.headers.get('etag') || '').replace(/"/g, ''), v: String(r.headers.get('x-amz-meta-v') || '').slice(0, 20) };
+  return { status: 200, buf, etag: etagOf(r.headers.get('etag')), v: String(r.headers.get('x-amz-meta-v') || '').slice(0, 20) };
 }
 /* טווח בתים (זיהוי סוג הקובץ לפי 64KB ראשונים) */
 async function getRange(c, deps, key, start, end) {
