@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של admin (1706 מפתחות מתוך 7437) */
+/* המחרוזות של admin (1706 מפתחות מתוך 7455) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",

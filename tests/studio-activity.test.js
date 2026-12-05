@@ -28,7 +28,7 @@ ok(/else if \(ui\.view === 'act'\) pageAct\(p\);/.test(st), 'הציור');
 ok(/x === 'tower' \|\| x === 'act' \|\| x === 'lib' \|\| x === 'home'/.test(st), 'ההורה — עמוד הבית ("חזור")');
 ok(/if \(o\.act\) stDialJ = rec\.id; go\('job', rec\.id\);/.test(st), 'לחיצה על שורה — דף העבודה, שנשאר תחת "פעילה"');
 ok(/if \(ui\.view === 'act'\) return 'act\|'/.test(st), 'עבודה עברה מהתור לריצה — העמוד נבנה מחדש');
-ok(/ui\.view === 'home' \|\| ui\.view === 'vi' \|\| ui\.view === 'act'\) ms = /.test(st) && /\} else if \(ui\.view === 'home' \|\| ui\.view === 'vi' \|\| ui\.view === 'act'\) \{/.test(st), 'מתעדכן כמו הבית (אותו קצב, אותן קריאות)');
+ok(/ui\.view === 'home' \|\| ui\.view === 'vi' \|\| ui\.view === 'act'\) ms = /.test(st) && /\} else if \(ui\.view === 'home' \|\| ui\.view === 'vi' \|\| ui\.view === 'act' \|\| ui\.view === 'qnew'\) \{/.test(st), 'מתעדכן כמו הבית (אותו קצב, אותן קריאות)');
 ok(/: o\.act && ph === 'queued' \? nowLine\(rec, run, ph\)/.test(st), 'בתור — למה היא מחכה');
 ok(/const rows = jobs\.map\(\(rec\) => projRow\(rec\)\);/.test(st), 'הבית — אותה שורה (projRow)');
 ok(/qup \|\| qrd \|\| \(\(o\.act \|\| o\.qu\) && ph === 'queued'\) \? \['amber', T\('studioBQueued'\)\]/.test(st) && /rec\.spec\.vi && \(ph === 'running' \|\| ph === 'queued'\) \? \['green', T\('studioBViRun'\)\]/.test(st), 'התגית: "בתור" בפעילות; ניתוח — "בניתוח", לא "בתרגום"');

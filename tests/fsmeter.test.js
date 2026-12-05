@@ -59,7 +59,7 @@ const FSM = require(path.join(root, 'ibkr-proxy/lib/fsmeter.js'));
   const st = fs.readFileSync(path.join(root, 'studio.js'), 'utf8');
   const fm = /const JOBS_FULL_MS = (\d+) \* 60e3/.exec(st);
   ok(fm && +fm[1] >= 5, 'JOBS_FULL_MS — לפחות 5 דקות');
-  const home = st.slice(st.indexOf("} else if (ui.view === 'home' || ui.view === 'vi' || ui.view === 'act') {", st.indexOf('async function pollNow')), st.indexOf("else if (ui.view === 'server') await refreshServers();", st.indexOf('async function pollNow')));
+  const home = st.slice(st.indexOf("} else if (ui.view === 'home' || ui.view === 'vi' || ui.view === 'act' || ui.view === 'qnew') {", st.indexOf('async function pollNow')), st.indexOf("else if (ui.view === 'server') await refreshServers();", st.indexOf('async function pollNow')));
   ok(/net\.api\('job'/.test(home) && /JOBS_FULL_MS/.test(home), 'pollNow בבית — עבודה בודדת, לא כל הרשימה בכל טיק');
   const sp = /else if \(ui\.view === 'home' \|\| ui\.view === 'vi' \|\| ui\.view === 'act'\) ms = [^;]*\? (\d+) :/.exec(st);
   ok(sp && +sp[1] >= 15000, 'קצב הריענון בבית — לא מתחת ל־15 שנ׳');
