@@ -238,6 +238,7 @@ a.st-row { color: inherit; text-decoration: none; -webkit-tap-highlight-color: t
 .st-filecard .st-l b { font-size: 15px; line-height: 1.3; }
 .st-l small.st-ok { color: var(--st-ok-ink); font-weight: 600; }
 .st-l small.st-warn { color: var(--st-amber); font-weight: 600; }
+.st-l small.st-qk { font-variant-numeric: tabular-nums; }   /* 5/12/2026: טיוטה בתור — מצב הקובץ ועד מתי נשמרת */
 /* v356: פרטים לתמיכה בהפעלה שנכשלה (HTTP 500 · api_error · req_…) — שורה משלה, נשברת גם באמצע מזהה ארוך */
 .st-l small.st-ecode { display: block; margin-top: 4px; font-size: 12px; opacity: .85; overflow-wrap: anywhere; }
 .st-linkish { color: var(--primary); font-weight: 600; }
@@ -1581,6 +1582,12 @@ html.st-dock .toast { bottom: calc(var(--dock-pad, var(--dock-h, 120px)) + 12px 
 .st-qgo-r span,.st-qgo-t span{font-size:.88em;color:var(--on-surface-var)}
 .st-qgo-t{display:flex;flex-direction:column;gap:3px;padding-top:10px;color:var(--on-surface)}
 .st-qgo-t .st-qgo-over{color:var(--loss)}
+/* 5/12/2026: חלון האישור הוא קפסולה כהה גם במצב בהיר (styles.css) — התוכן בצבעי הקפסולה, לא בצבעי הערכה */
+.dlg .st-qgo-r{border-bottom-color:rgba(255,255,255,.14)}
+.dlg .st-qgo-r b,.dlg .st-qgo-t{color:#fff}
+.dlg .st-qgo-r span,.dlg .st-qgo-t span{color:rgba(235,235,245,.72)}
+.dlg .st-qgo-t .st-qgo-over{color:#ff6961}
+html.studio-open .dlg .dlg-ok{--gb-ontx:#fff}   /* הזכוכית האדומה מתכהה על הקפסולה — טקסט לבן כמו בכפתור ההרסני */
 /* 23/11/2026: שלד הספרייה בפתיחה הראשונה (בלי תמונת מצב) — באותן מידות של הכרטיס, בלי קפיצה כשהרשת מגיעה */
 .st-lsk .st-lp { animation: st-lsk 1.4s ease-in-out infinite; }
 .st-lsk-t, .st-lsk-m { display: block; margin-top: 8px; block-size: 12px; inline-size: 85%; border-radius: var(--radius-xs); background: var(--gl-fill); }
