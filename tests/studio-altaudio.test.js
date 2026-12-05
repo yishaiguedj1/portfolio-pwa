@@ -89,8 +89,10 @@ function traf(id, off) { return box('traf', box('tfhd', u32(0x020000), u32(id)),
   const full = fs.readFileSync(path.join(root, 'vendor/hls/hls.min.js'));
   ok(read('vendor/hls/VERSION').includes(crypto.createHash('sha256').update(full).digest('hex')), 'hls.js המלא = הגרסה שנבדקה (sha256 ב־VERSION)');
   const pl = read('studioplay.js');
-  ok(/const full = '\.\/vendor\/hls\/hls\.min\.js'/.test(pl) && /!audioPlayable\(ladder\[0\]\.c, isType\)/.test(pl), 'המלא נטען רק כשהקול המקורי לא מתנגן בטלפון ויש עותק');
-  ok(/frag\.sn === 'initSegment'/.test(pl) && /stripFragAudio\(r\.data/.test(pl) && /frag\.type === 'main'/.test(pl), 'הסרת הקול — רק בקטעי הווידאו (main), לא ברצועת הקול');
+  ok(/const full = '\.\/vendor\/hls\/hls\.min\.js'/.test(pl) && /const altLikely = alts0\.length > 1 \|\| \(alts0\.length > 0 && !\(L\[0\]\.c && audioPlayable\(L\[0\]\.c, isType\)\)\)/.test(pl) && /import\(altLikely \? full :/.test(pl), 'המלא נטען רק כשהקול המקורי לא מתנגן בטלפון ויש עותק');
+  // 5/12/2026: הטוען שלנו — ההסרה לפי הקובץ (addFile(..., strip)): הקובץ הראשי כשיש עותקים, אף פעם לא עותק הקול
+  ok(/frag\.sn === 'initSegment'/.test(pl) && /if \(f\.ids\.length\) d = stripFragAudio\(d, f\.ids\)/.test(pl) && /addFile\(l\.url, h, !!alts\)/.test(pl) && /addFile\(a\.url, ahs\[i\], false\)/.test(pl)
+    && /drop: f\.ids/.test(pl), 'הסרת הקול — רק בקובץ הראשי (וגם בפיצול), לא בעותק הקול');
 
   /* ---------- העובד והשרתון ---------- */
   const lad = read('translator/ladder.py');

@@ -64,10 +64,18 @@ class TestPlan(unittest.TestCase):
         self.assertIn('delay_moov', c[c.index('-movflags') + 1], 'בלי delay_moov ffmpeg לא כותב E-AC3 ל־MP4 מקוטע')
         self.assertNotIn('delay_moov', ' '.join(L.remux_cmd('in.mp4', 'top.mp4', sm())), 'קול רגיל — בלי שינוי')
         self.assertEqual([L.alt_layout(c) for c in (1, 2, 6, 8, 3)], [('mono', 64), ('stereo', 128), ('5.1', 320), ('7.1', 448), ('5.1', 320)])
-        a = L.alt_cmd('in.mkv', 'alt.mp4', sm(a='eac3', ch=6))
-        self.assertEqual((a[a.index('-c:a') + 1], a[a.index('-af') + 1], a[a.index('-mapping_family') + 1]), ('libopus', 'aformat=channel_layouts=5.1', '1'))
-        self.assertNotIn('-mapping_family', L.alt_cmd('in.mkv', 'alt.mp4', sm(a='ac3', ch=2)))
+        a = L.alt_cmd('top.mp4', 'alt.mp4', sm(a='eac3', ch=6))
+        self.assertEqual((a[a.index('-c:a') + 1], a[a.index('-af') + 1], a[a.index('-mapping_family') + 1]),
+                         ('libopus', 'aresample=async=1:min_hard_comp=0.02:first_pts=0,aformat=channel_layouts=5.1', '1'))
+        self.assertNotIn('-mapping_family', L.alt_cmd('top.mp4', 'alt.mp4', sm(a='ac3', ch=2)))
         self.assertIn('-vn', a)
+        # 5/12/2026: העותק מהקובץ הארוז (ההשהיה נשמרת) + הסימון לנגן — אחרי ‎-map_metadata -1 (אחרת נמחק)
+        self.assertEqual(a[a.index('-i') + 1], 'top.mp4')
+        self.assertEqual(a[a.index('-metadata:s:a:0') + 1], 'handler_name=snb-sync1')
+        self.assertLess(a.index('-map_metadata'), a.index('-metadata:s:a:0'))
+        with open(os.path.join(os.path.dirname(__file__), '..', '..', 'studioplay.js'), encoding='utf-8') as f:
+            js = f.read()
+        self.assertIn("ALT_SYNC = '%s'" % L.ALT_SYNC, js, 'אותו סימון בעובד ובנגן')
 
     def test_summarize_rotation(self):
         info = {'streams': [{'codec_type': 'video', 'codec_name': 'hevc', 'width': 1920, 'height': 1080,
@@ -175,6 +183,33 @@ class TestBuild(unittest.TestCase):
         self.assertAlmostEqual(float(j['format']['duration']), 8.0, delta=0.1)
         self.assertTrue(L.sidx_index(L.head(alt['f'])), 'עם אינדקס — הנגן בונה ממנו רשימת קטעים')
         self.assertLess(Path(alt['f']).stat().st_size, top.stat().st_size / 3)
+
+    def test_alt_sync(self):
+        # 5/12/2026: קול שמתחיל 0.25 שנ׳ אחרי הווידאו (E-AC3 → עותק Opus) — העותק נבנה מהקובץ הארוז ושומר את ההשהיה.
+        # עותק מהמקור (לפני התיקון) איבד אותה: הצפצוף בעותק הגיע 0.25 שנ׳ לפני הצפצוף בקובץ הארוז
+        if not self.ok:
+            self.skipTest('ffmpeg בלי libx264')
+        src = self.tmp / 'delay.mkv'
+        r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(self.src), '-itsoffset', '0.25', '-f', 'lavfi', '-i',
+                            "aevalsrc='if(between(t,1,1.3),sin(2*PI*440*t),0)':d=6:s=48000",
+                            '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'eac3', str(src)], capture_output=True)
+        if r.returncode:
+            self.skipTest('ffmpeg בלי מקודד eac3')
+        res = L.build(src, self.tmp / 'out6', log=lambda m: None)
+        self.assertTrue(res['ok'], res)
+
+        def onset(p):   # הדגימה הראשונה של הצפצוף, בשניות על הציר של הקובץ (0 = תחילת הקובץ, עם ההשהיות)
+            raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(p), '-map', '0:a:0', '-af', 'aresample=async=1:min_hard_comp=0.001:first_pts=0',
+                                  '-ac', '1', '-ar', '8000', '-f', 's16le', '-'], capture_output=True).stdout
+            import array
+            a = array.array('h', raw[:len(raw) // 2 * 2])
+            return next((i for i, x in enumerate(a) if abs(x) > 3000), -1) / 8000.0
+        t_top, t_alt = onset(res['top']['f']), onset(res['alt']['f'])
+        self.assertGreater(t_top, 1.2, 'ההשהיה נשמרה בקובץ הארוז')
+        self.assertAlmostEqual(t_alt, t_top, delta=0.015)
+        tag = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream_tags=handler_name', '-of', 'csv=p=0', res['alt']['f']],
+                             capture_output=True, text=True).stdout.strip()
+        self.assertEqual(tag, L.ALT_SYNC, 'הסימון לנגן: העותק כבר מסונכרן')
 
     def test_multi_audio(self):
         # 23/10/2026: שתי רצועות קול (AAC אנגלית + E-AC3 עברית, ברירת המחדל) — כולן נשארות במקור בבייטים, ועותק Opus לכל אחת

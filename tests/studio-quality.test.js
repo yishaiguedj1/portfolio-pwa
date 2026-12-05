@@ -42,12 +42,13 @@ function sidx(refs, ts, ver = 0, fo = 0) {
   /* ---------- קיבוץ ורשימות ---------- */
   const many = Array.from({ length: 20 }, (_, i) => ({ o: 1000 + i * 500, s: 500, d: 0.5 }));
   const g = P.groupSegs(many);
-  ok(g.length === 2 && g[0].d === 6 && g[0].s === 6000 && g[1].o === 1000 + 12 * 500, 'מפתח כל חצי שנייה → קטעים של ~6 שנ׳ (לא אלפי בקשות)');
+  // 5/12/2026: היעד 2 שנ׳ (היה 6) — דילוג ופתיחה מבקשים פחות בתים; הטעינה מראש והזרם מכסים את מספר הבקשות
+  ok(g.length === 5 && g[0].d === 2 && g[0].s === 2000 && g[1].o === 1000 + 4 * 500 && P.SEG_TARGET === 2, 'מפתח כל חצי שנייה → קטעים של ~2 שנ׳ (לא אלפי בקשות)');
   ok(P.groupSegs([{ o: 0, s: 20e6, d: 2 }, { o: 20e6, s: 10e6, d: 2 }]).length === 2, 'קטע לא עובר את SEG_MAX_BYTES (תקרת הטווח המפורש ב־sw.js)');
   const U = 'https://yishaiguedj1.github.io/portfolio-pwa/studio-media/abcdefghij12';
   const mp = P.mediaPlaylist(U, 328, g);
-  ok(/^#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:6\n#EXT-X-PLAYLIST-TYPE:VOD/.test(mp) && mp.includes('#EXT-X-MAP:URI="' + U + '",BYTERANGE="328@0"')
-    && mp.includes('#EXTINF:6.000,\n#EXT-X-BYTERANGE:6000@1000\n' + U) && mp.trim().endsWith('#EXT-X-ENDLIST'), 'רשימת איכות: אתחול + טווחי בתים לאותו קובץ');
+  ok(/^#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-PLAYLIST-TYPE:VOD/.test(mp) && mp.includes('#EXT-X-MAP:URI="' + U + '",BYTERANGE="328@0"')
+    && mp.includes('#EXTINF:2.000,\n#EXT-X-BYTERANGE:2000@1000\n' + U) && mp.trim().endsWith('#EXT-X-ENDLIST'), 'רשימת איכות: אתחול + טווחי בתים לאותו קובץ');
   const lv = [{ w: 1920, h: 1080, bw: 6e6, abw: 5e6, c: 'avc1.640028,mp4a.40.2', uri: 'a/0.m3u8' }, { w: 1280, h: 720, bw: 1.6e6, abw: 1.1e6, c: 'avc1.64001f,mp4a.40.2', uri: 'a/1.m3u8' }];
   const ms = P.masterPlaylist(lv);
   ok(ms.includes('#EXT-X-STREAM-INF:BANDWIDTH=6000000,AVERAGE-BANDWIDTH=5000000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2"\na/0.m3u8'), 'רשימה ראשית: קצב, מידות, קודקים (hls.js מסנן מה שהטלפון לא מנגן)');
@@ -84,7 +85,7 @@ function sidx(refs, ts, ver = 0, fo = 0) {
   const js = fs.readFileSync(path.join(root, 'vendor/hls/hls.light.min.js'));
   const ver = read('vendor/hls/VERSION');
   ok(ver.includes(crypto.createHash('sha256').update(js).digest('hex')) && /Apache License/.test(read('vendor/hls/LICENSE')), 'hls.js המוטמע = הגרסה שנבדקה (sha256) + הרישיון (Apache-2.0)');
-  ok(/import\(alt \? full : \(opts\.hlsUrl \|\| '\.\/vendor\/hls\/hls\.light\.min\.js'\)\)/.test(pl), 'נטען רק כשיש איכויות (import דינמי מהעותק בריפו — script-src self; המלא רק עם עותק קול לנגן)');
+  ok(/import\(altLikely \? full : \(opts\.hlsUrl \|\| '\.\/vendor\/hls\/hls\.light\.min\.js'\)\)/.test(pl), 'נטען רק כשיש איכויות (import דינמי מהעותק בריפו — script-src self; המלא רק עם עותק קול לנגן)');
 
   /* ---------- sw.js: טווח מפורש שלם (שלב ה־sw בפרוטוקול) ---------- */
   const sw = read('sw.js');

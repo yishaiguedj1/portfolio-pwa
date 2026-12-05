@@ -36,6 +36,30 @@ const R = 'R2_jLIBjobAAAAAAAAAAAAAA';
   ok(mt.k === 'tr' && mt.fr === '' && mt.to.join() === 'he' && mt.d === 91 && mt.ch[0].t === 12 && mt.ch[0].n === 'פרק', 'libMeta: שפה "auto" לא נשלחת, פרקים בשניות שלמות');
   ok(/const LIB_MAX = 16/.test(srv) && /LIB_MAX = 16/.test(py) && /slice\(0, 16\)/.test(sj), 'עד 16 קבצים — בטלפון, בשרתון ובעובד');
 
+  /* ---------- 2א. 5/12/2026: הניגון בספרייה — עותקי הקול ומידע הניגון (pl) ---------- */
+  ok(!('pl' in mt), 'libMeta: מקור לא ארוז — בלי pl (הקובץ כמו שהוא)');
+  const A1 = R + '_a1a1a1a1a1a1', A2 = R + '_a2a2a2a2a2a2';
+  const rp = Object.assign({}, rec, { srv: Object.assign({}, rec.srv, { hl: [{ id: R + '_ffffffffffff' }], hla: [{ id: A1, c: 'opus', l: 'eng' }, { id: A2, c: 'opus', l: 'heb', d: 1 }] }) });
+  const ip = st.libItems(rp);
+  ok(ip.length === 5 && ip[0].id === R + '_ffffffffffff' && ip[1].id === A1 && ip[2].id === A2 && /studioLibRa 1\)\.mp4$/.test(ip[1].n), 'libItems: עותקי הקול מיד אחרי המקור, באותו סדר (לא נחתכים ב־16)');
+  const mp = st.libMeta(rp);
+  ok(JSON.stringify(mp.pl) === JSON.stringify({ a: [{ l: 'eng', d: 0 }, { l: 'heb', d: 1 }] }), 'libMeta: pl — שפה וברירת מחדל לכל עותק, בסדר של הקבצים');
+  ok(JSON.stringify(st.libMeta(Object.assign({}, rp, { srv: Object.assign({}, rp.srv, { hla: null }) })).pl) === '{"a":[]}', 'libMeta: ארוז בלי עותקים — pl עם רשימה ריקה');
+  ok(!('pl' in st.libMeta(Object.assign({}, rp, { spec: Object.assign({}, rp.spec, { edl: [1] }) }))) && st.libItems(Object.assign({}, rp, { spec: Object.assign({}, rp.spec, { edl: [1] }) })).length === 3, 'libMeta/libItems: עבודה עם עריכה (edl) — לא הקובץ של האיכויות');
+  ok(!('pl' in st.libMeta(Object.assign({}, rp, { srv: Object.assign({}, rp.srv, { hl: [{ id: R + '_cccccccccccc' }] }) }))), 'libMeta: האיכויות של קובץ אחר — בלי pl');
+  ok(JSON.stringify(st.normLibMan(Object.assign({}, man, { pl: { a: [{ l: 'heb', d: 1 }, { l: 'x y', d: 2 }] } })).pl) === JSON.stringify({ a: [{ l: 'heb', d: 1 }, { l: '', d: 0 }] }), 'normLibMan: pl מנורמל');
+  ok(st.normLibMan(man).pl === null && st.normLibMan(Object.assign({}, man, { pl: { a: [{}, {}, {}, {}, {}] } })).pl === null && st.normLibMan(Object.assign({}, man, { pl: [1] })).pl === null, 'normLibMan: בלי pl / יותר מדי עותקים / לא אובייקט — null');
+  const PP = await import(path.join(root, 'studioplay.js'));
+  ok(st.LIB_A_MAX === PP.ALT_MAX && /^A_MAX = 4$/m.test(read('translator/ladder.py')) && /const LIB_A_MAX = 4;/.test(srv) && PP.ALT_MAX === 4, 'עד 4 עותקי קול — בטלפון, בנגן, בשרתון ובעובד');
+  const SS = require(path.join(root, 'ibkr-proxy/lib/studio.js'));
+  ok(JSON.stringify(SS.normLibMeta({ t: 'x', pl: { a: [{ l: 'heb', d: 1 }, { l: 'bad lang', d: 3 }] } }).pl) === JSON.stringify({ a: [{ l: 'heb', d: 1 }, { l: '', d: 0 }] }) &&
+    !('pl' in SS.normLibMeta({ t: 'x', pl: { a: [1, 2, 3, 4, 5] } })) && !('pl' in SS.normLibMeta({ t: 'x', pl: 'z' })) && !('pl' in SS.normLibMeta({ t: 'x' })), 'השרתון: pl מנורמל כמו בטלפון (עד 4 עותקים)');
+  ok(/function libPl\(p\)/.test(srv) && /\.\.\.\(libPl\(m\.pl\) \? \{ pl: libPl\(m\.pl\) \} : \{\}\)/.test(srv) && /out\['pl'\] = \{'a': /.test(py), 'pl עובר: הטלפון → השרתון (libPl) → המניפסט של העובד');
+  const lpb = sj.slice(sj.indexOf('async function lpLoad'), sj.indexOf('function lpErr'));
+  ok(/const ladder = src && m\.pl \?/.test(lpb) && /ladder, alt, pq: store\.settings\.pq/.test(lpb) && /cl\.then\(\(c\) => \{ if \(lp === me && me\.ctl && c\.length\) me\.ctl\.setCues\(c\)/.test(lpb) && !/await net\.driveJson/.test(lpb), 'נגן הספרייה: המקור הארוז בנגן המהיר, עותקי הקול, והכתוביות במקביל (לא לפני)');
+  const plb = sj.slice(sj.indexOf('async function playLoad'), sj.indexOf('/* ---------------- שיתוף בקישור'));
+  ok(/const cl = pre\.length \? null : cuesLoad\(co, so\)/.test(plb) && !/await net\.driveJson/.test(plb) && (plb.match(/cuesIn\(\)/g) || []).length === 2, 'נגן העבודה: הכתוביות במקביל לסרטון (בשני המסלולים)');
+
   const sn = read('studionet.js'), lbody = sn.slice(sn.indexOf('async function libList'), sn.indexOf('async function libThumbs'));
   ok(/e\.status !== 400/.test(lbody) && /qs\.delete\('orderBy'\)/.test(lbody) && /lb\.err = /.test(sj) && /'st-lib-errc'/.test(sj), 'הטעינה: 400 מ־Drive — ניסיון בלי orderBy, וקוד השגיאה על המסך');
 
@@ -108,7 +132,7 @@ const R = 'R2_jLIBjobAAAAAAAAAAAAAA';
   ok(st.libSrc('tr', '') === 'en' && st.libSrc('tr', 'ru') === 'ru' && st.libSrc('vi', '') === '' && st.libSrc('ka', '') === '' && /fr: libSrc\(m\.k, m\.fr\)/.test(sj)
     && /spec\.get\('from'\) not in \('auto', 'en', None\)/.test(py), 'תרגום ממקור אוטומטי = אנגלית — כל עוד העובד מתרגם רק מאנגלית (אחרת: לדווח את השפה שזוהתה)');
   ok(st.viTr({ vi: 1, vt: 1 }) && !st.viTr({ vi: 1 }) && !st.viTr({ vt: 1 }), 'viTr: ניתוח שגם תרגם');
-  ok(/ch, \.\.\.\(m\.tv === 1 && m\.k === 'vi' \? \{ tv: 1 \} : \{\}\) \};/.test(srv) && /if m\.get\('tv'\) == 1:\n\s+out\['tv'\] = 1/.test(py), 'tv עובר בשרתון ובעובד');
+  ok(/ch, \.\.\.\(m\.tv === 1 && m\.k === 'vi' \? \{ tv: 1 \} : \{\}\),/.test(srv) && /if m\.get\('tv'\) == 1:\n\s+out\['tv'\] = 1/.test(py), 'tv עובר בשרתון ובעובד');
   // 23/11/2026: פתיחה מיידית — תמונת מצב ב־IndexedDB, תמונות שלנו לתמיד, חימום במנוחה (רק המסך הראשון)
   {
     const s2 = read('studio.js');

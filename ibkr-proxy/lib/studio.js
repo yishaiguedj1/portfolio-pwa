@@ -1153,7 +1153,15 @@ function normLibMeta(m) {
   }
   const lang = (x) => (/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(String(x || '')) ? String(x) : '');
   return { t: dxName(m.t).slice(0, 120), k: ['tr', 'ka', 'vi'].includes(m.k) ? m.k : 'tr', fr: lang(m.fr), to: (Array.isArray(m.to) ? m.to : []).map(lang).filter(Boolean).slice(0, 4),
-    d: Math.max(0, Math.min(86400, Math.round(Number(m.d) || 0))), ch, ...(m.tv === 1 && m.k === 'vi' ? { tv: 1 } : {}) };   // tv: ניתוח שגם תורגם (18/11/2026)
+    d: Math.max(0, Math.min(86400, Math.round(Number(m.d) || 0))), ch, ...(m.tv === 1 && m.k === 'vi' ? { tv: 1 } : {}),   // tv: ניתוח שגם תורגם (18/11/2026)
+    ...(libPl(m.pl) ? { pl: libPl(m.pl) } : {}) };
+}
+/* 5/12/2026: מידע הניגון בספרייה — המקור ארוז, ושפה/ברירת מחדל לכל עותק קול בסדר של קבצי a (= normLibPl בטלפון) */
+const LIB_A_MAX = 4;   // = ALT_MAX בנגן ו־A_MAX ב־translator/ladder.py
+function libPl(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p) || !Array.isArray(p.a) || p.a.length > LIB_A_MAX) return null;
+  const lang = (x) => (/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(String(x || '')) ? String(x) : '');
+  return { a: p.a.map((x) => ({ l: lang(x && x.l), d: x && x.d === 1 ? 1 : 0 })) };
 }
 function normLibDx(o, job) {
   if (!o || typeof o !== 'object' || !FILE_ID_RE.test(String(o.f || '')) || String(o.f).startsWith('R2_')) return null;

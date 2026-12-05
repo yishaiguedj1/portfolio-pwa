@@ -5204,6 +5204,10 @@ def lib_manifest(job, dx, files, now=None):
            'at': int((now if now is not None else time.time()) * 1000), 'f': files}
     if m.get('tv') == 1:
         out['tv'] = 1   # 18/11/2026: ניתוח שגם תורגם — בספרייה גם סמל התרגום (= normLibMeta בשרתון, normLibMan בטלפון)
+    pl = m.get('pl')
+    if isinstance(pl, dict) and isinstance(pl.get('a'), list):
+        # 5/12/2026: מידע הניגון — המקור ארוז, ושפה/ברירת מחדל לכל עותק קול בסדר של קבצי a (השרתון כבר בדק: libPl)
+        out['pl'] = {'a': [{'l': str(x.get('l') or ''), 'd': 1 if x.get('d') == 1 else 0} for x in pl['a'][:4] if isinstance(x, dict)]}
     return out
 
 

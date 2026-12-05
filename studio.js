@@ -7450,7 +7450,13 @@ export function normLibMan(m) {
   return { job: JOB_RE.test(String(m.job || '')) ? String(m.job) : '', t: String(m.t || '').slice(0, 120), k: LIB_KINDS.includes(m.k) && m.k ? m.k : 'tr',
     fr: lang(m.fr), to: (Array.isArray(m.to) ? m.to : []).map(lang).filter(Boolean).slice(0, 4), tv: m.tv === 1 && m.k === 'vi' ? 1 : 0, d: Math.max(0, Math.min(86400, num(m.d))),
     ch: (Array.isArray(m.ch) ? m.ch.slice(0, 60) : []).filter((c) => c && Number(c.t) >= 0 && Number(c.t) <= 86400 && typeof c.n === 'string' && c.n).map((c) => ({ t: num(c.t), n: c.n.slice(0, 100) })),
-    at: num(m.at), f };
+    at: num(m.at), f, pl: normLibPl(m.pl) };
+}
+/* 5/12/2026: מידע הניגון (libMeta) — null: הקובץ כמו שהוא */
+export function normLibPl(p) {
+  if (!p || typeof p !== 'object' || !Array.isArray(p.a) || p.a.length > LIB_A_MAX) return null;
+  const lang = (x) => (/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(String(x || '')) ? String(x) : '');
+  return { a: p.a.map((x) => ({ l: lang(x && x.l), d: x && x.d === 1 ? 1 : 0 })) };
 }
 async function lbLoad() {
   const seq = ++lb.seq;
@@ -7711,9 +7717,8 @@ async function lpLoad(it) {
     const of = (r, k) => m.f.find((x) => x.r === r && (!k || x.k === k));
     const v = of('v'), b = of('b', 'compact') || of('b', 'same') || of('b', 'small') || of('b');
     const co = of('s', 'cues'), so = of('s', 'srt');
-    let cues = co ? normCues(await net.driveJson(co.id).catch(() => null)) : [];
-    if (!cues.length && so) cues = normCues(parseSrt(await net.driveText(so.id)));
-    if (lp !== me) return;
+    const cl = cuesLoad(co, so);   // 5/12/2026: במקביל לסרטון (כמו playLoad) — קודם בקשה שלמה ל־Drive לפני שהסרטון התחיל
+    cl.catch(() => {});
     const src = v ? net.mediaUrl(v.id) : '', fb = b ? net.mediaUrl(b.id) : '';
     if (!src && !fb) { me.st = 'err'; me.err = 'nosw'; lbPaint(); return; }
     /* 18/11/2026 (בקשת המשתמש: "אחרי שעושים play לא קורה כלום"): הסרטון לא נטען — במקום מסך שחור, ההודעה עם הסיבה
@@ -7727,10 +7732,18 @@ async function lpLoad(it) {
     };
     const dead = (u) => !!net.mediaWhy(String(u || '').split('/').pop());
     const rs = resumeOffer(wposOf(wposKeyLib(it)));
-    me.ctl = createPlayer({ src: src || fb, fallback: src ? fb : '', burned: !src, cues, issues: [], T, onError: fail, dead,
-      chapters: normChapters(m.ch.map((c) => ({ t: c.t, title: c.n })), m.d), pref: store.settings.pt, onPref: ptSave, resume: rs });
+    /* 5/12/2026: המקור הארוז (pl במניפסט) — בנגן המהיר, כמו בעבודה: טווחים, פיצול תוך כדי הגעה, דילוג מאוחד ועותקי הקול
+       (מ־Drive דרך אותו נתיב של ה־SW). קודם: הקובץ כמו שהוא ב־<video> — פתיחה של ~3.8 שנ׳ ודילוג של 6–12 שנ׳ ב־Drive (נמדד) */
+    const abs = (u) => new URL(u, location.href).href, aud = m.f.filter((x) => x.r === 'a');
+    const ladder = src && m.pl ? [{ id: v.id, url: abs(src) }] : null;
+    const alt = ladder && aud.length && aud.length === m.pl.a.length && aud.every((x) => net.mediaUrl(x.id))
+      ? aud.map((x, i) => Object.assign({ id: x.id, url: abs(net.mediaUrl(x.id)) }, m.pl.a[i].l ? { l: m.pl.a[i].l } : {}, m.pl.a[i].d ? { d: 1 } : {})) : null;
+    me.ctl = createPlayer({ src: src || fb, fallback: src ? fb : '', burned: !src, cues: [], issues: [], T, onError: fail, dead,
+      chapters: normChapters(m.ch.map((c) => ({ t: c.t, title: c.n })), m.d), pref: store.settings.pt, onPref: ptSave, resume: rs,
+      ladder, alt, pq: store.settings.pq, onPq: pqSave });
     me.wp = wposTrack(wposKeyLib(it), me.ctl.video);
     me.st = 'ok';
+    cl.then((c) => { if (lp === me && me.ctl && c.length) me.ctl.setCues(c); }, () => { if (lp === me) flashSafe(T('studioPlLoadErr')); });
     if (!rs) { try { me.ctl.play(); } catch (e) {} }   // 5/12/2026: יש ממה להמשיך — קודם הבחירה (המשך / מההתחלה)
   } catch (e) { if (lp !== me) return; me.st = 'err'; me.err = 'cues'; me.why = String((e && e.code) || ''); }
   lbPaint();
@@ -7823,8 +7836,24 @@ export function libItems(rec) {
   const outs = ((rec && rec.srv && rec.srv.out) || []).filter((o) => isR2Id(o.id));
   const it = outs.map((o) => ({ id: o.id, n: OUT_MAIN.includes(o.k) ? outDlName(rec, o) : (fileTitle(rec.spec.name) || 'video') + '.' + o.k + '.json' }));
   const fv = rec && rec.srv && rec.srv.fv;
-  if (fv && isR2Id(fv) && !srcGone(rec)) it.unshift({ id: fv, n: (fileTitle(rec.spec.name) || 'video') + ' (' + T('studioLibRv') + ')' + ((/\.[A-Za-z0-9]{2,4}$/.exec(rec.spec.name || '') || ['.mp4'])[0]) });
+  if (fv && isR2Id(fv) && !srcGone(rec)) {
+    /* 5/12/2026: ועותקי הקול לנגן (Opus — כשהקול המקורי לא מתנגן בטלפון, או כמה רצועות) מיד אחרי המקור, באותו סדר — הספרייה
+       מנגנת כמו העבודה (pl במניפסט). קודם נשמר רק המקור, וסרטון עם Dolby/DTS נוגן בספרייה בלי קול בטלפונים בלי מפענח */
+    const al = libAlts(rec);
+    it.unshift({ id: fv, n: (fileTitle(rec.spec.name) || 'video') + ' (' + T('studioLibRv') + ')' + ((/\.[A-Za-z0-9]{2,4}$/.exec(rec.spec.name || '') || ['.mp4'])[0]) },
+      ...al.map((a, i) => ({ id: a.id, n: (fileTitle(rec.spec.name) || 'video') + ' (' + T('studioLibRa') + (al.length > 1 ? ' ' + (i + 1) : '') + ').mp4' })));
+  }
   return it.slice(0, 16);
+}
+/* המקור הארוז (top של האיכויות — MP4 מקוטע עם אינדקס) ועותקי הקול שלו: כמו ladderOf/altOf, רק ב־R2 (הספרייה מעתיקה מ־R2) */
+export const LIB_A_MAX = 4;   // = ALT_MAX בנגן (studioplay.js) ו־A_MAX ב־translator/ladder.py — הבדיקה משווה
+function libPk(rec) {
+  const s = rec && rec.srv, hl = s && s.hl;
+  return !!(hl && hl.length && s.fv && hl[0].id === s.fv && isR2Id(s.fv) && !(rec.spec && rec.spec.edl) && !srcGone(rec));
+}
+function libAlts(rec) {
+  const a = libPk(rec) && Array.isArray(rec.srv.hla) ? rec.srv.hla : [];
+  return a.length <= LIB_A_MAX && a.every((x) => x && isR2Id(x.id)) ? a : [];
 }
 /* 18/11/2026: ניתוח שגם תרגם את הסרטון — בספרייה גם סמל התרגום (tv במניפסט: libMeta → normLibMeta בשרתון → lib_manifest
    בעובד → normLibMan). ניתוח לבד תמיד בעברית, גם מסרטון באנגלית — לכן לא לפי "מקור ≠ יעד". הדגל של התרגום בניתוח: spec.vt */
@@ -7835,7 +7864,10 @@ export const viTr = (sp) => !!(sp && sp.vi === 1 && sp.vt === 1);
 export function libMeta(rec) {
   const sp = rec.spec || {};
   return { t: (fileTitle(sp.name) || '').slice(0, 120), k: sp.ka ? 'ka' : sp.vi ? 'vi' : 'tr', fr: libLang(sp.from), to: (sp.to || []).map(libLang).filter(Boolean).slice(0, 4),
-    ...(viTr(sp) ? { tv: 1 } : {}), d: Math.max(0, Math.round(Number(sp.dur) || 0)), ch: (rec.chap || []).slice(0, 60).map((c) => ({ t: Math.max(0, Math.round(Number(c.t) || 0)), n: String(c.title || '').slice(0, 100) })).filter((c) => c.n) };
+    ...(viTr(sp) ? { tv: 1 } : {}), d: Math.max(0, Math.round(Number(sp.dur) || 0)), ch: (rec.chap || []).slice(0, 60).map((c) => ({ t: Math.max(0, Math.round(Number(c.t) || 0)), n: String(c.title || '').slice(0, 100) })).filter((c) => c.n),
+    /* 5/12/2026: הניגון בספרייה — המקור ארוז (הנגן המהיר: MSE עם טווחים, פיצול תוך כדי הגעה) ושפה/ברירת מחדל לכל עותק קול,
+       בסדר של קבצי ה־a במניפסט (= libItems). בלי pl — הקובץ מתנגן כמו שהוא. = normLibMeta בשרתון, lib_manifest, normLibMan */
+    ...(libPk(rec) ? { pl: { a: libAlts(rec).map((a) => ({ l: libLang(a.l), d: a.d ? 1 : 0 })) } } : {}) };
 }
 async function libAdd(rec) {
   if (libBusy === rec.id || (rec.up.dx && rec.up.dx.st === 'run')) return;
@@ -10309,14 +10341,29 @@ async function phPickPlay(rec) {
   pickInput((f) => use(f, null));
 }
 const plPaint = () => queueMicrotask(() => { if (shapeKey() !== lastShape) render('none'); });   // מ9: גם כשהטעינה מיידית (מהעורך) — בלי ציור מקונן
+/* 5/12/2026 (בקשת המשתמש: "שהכל יעבוד חלק ומהיר"): הכתוביות נטענות במקביל לסרטון — הנגן נפתח מיד וטוען את הסרטון, והכתוביות
+   נכנסות כשהן מגיעות (setCues — ברירת המחדל של הכתוביות מחושבת מחדש). קודם: בקשה ל־Drive/R2 שלמה לפני שהסרטון התחיל לרדת.
+   כתוביות שלא נטענו — הסרטון ממשיך, והודעה קצרה (קודם: מסך שגיאה בלי סרטון) */
+function cuesLoad(co, so) {
+  return (async () => {
+    let c = co ? normCues(await net.driveJson(co.id)) : [];
+    if (!c.length && so) c = normCues(parseSrt(await net.driveText(so.id)));
+    return c;
+  })();
+}
 async function playLoad(rec, phFile) {
   const me = pl;
   try {
     const co = outOf(rec, 'cues'), so = outOf(rec, 'srt');
-    let cues = se && se.id === rec.id && se.ed ? se.ed.cues() : [];   // מ9: כבר בעורך — בלי טעינה (ובלי מסך "טוען" שמהבהב)
-    if (!cues.length && co) cues = normCues(await net.driveJson(co.id));
-    if (!cues.length && so) cues = normCues(parseSrt(await net.driveText(so.id)));
-    if (pl !== me) return;
+    const pre = se && se.id === rec.id && se.ed ? se.ed.cues() : [];   // מ9: כבר בעורך — בלי טעינה (ובלי מסך "טוען" שמהבהב)
+    const cl = pre.length ? null : cuesLoad(co, so);
+    if (cl) cl.catch(() => {});
+    const cuesIn = () => {
+      if (!cl) return;
+      cl.then((c) => { if (pl !== me || !me.ctl || !c.length) return; me.cues = c; me.iss = issuesList(c); me.ctl.setCues(c, me.iss); plPaint(); },
+        (e) => { if (pl === me) flashSafe(errText((e && e.code) || 'drive')); });
+    };
+    const cues = pre;
     const srcId = srcVid(rec), bo = burnedOut(rec);
     if (!srcId && !bo && phLocal(rec)) {   // 25/10/2026: הסרטון שנצרב בטלפון — מהקובץ שבטלפון
       const f = phFile || await phFileSaved(rec, false);
@@ -10327,7 +10374,7 @@ async function playLoad(rec, phFile) {
       me.ctl = createPlayer({ src: me.url, burned: true, localFile: f, decodeAudio: null, cues, issues: me.iss, chapters: rec.chap || [], T,
         pref: store.settings.pt, onPref: ptSave, ...rateFlagOpts(rec), resume: resumeOffer(wposOf(rec.id)), poster: thumbFor(rec, (u) => { if (pl === me && me.ctl) me.ctl.setPoster(u); }) });
       me.wt = bothTrack(bothTrack(watchTrack(rec, me.ctl.video), playStats(rec, me.ctl)), wposTrack(rec.id, me.ctl.video));
-      me.st = 'ok'; plPaint(); return;
+      me.st = 'ok'; plPaint(); cuesIn(); return;
     }
     const hp = hsPick(rec, rrJobs.get(rec.id));   // 16/11/2026: הכתוביות הצרובות הוסתרו בקובץ שנבדק — הוא, לא המקור עם שכבה מעליו
     const hb = hp === 'rr' ? burnedOut(rrJobs.get(rec.id)) : hp === 'self' ? bo : null;   // 17/11/2026: גם של ההפקה מחדש
@@ -10342,6 +10389,7 @@ async function playLoad(rec, phFile) {
       poster: thumbFor(rec, (u) => { if (pl === me && me.ctl) me.ctl.setPoster(u); }) });   // 21/10/2026: התמונה לפני הניגון
     me.wt = bothTrack(bothTrack(watchTrack(rec, me.ctl.video), playStats(rec, me.ctl)), wposTrack(rec.id, me.ctl.video));   // 5/12/2026: והנקודה להמשך · מ׳3: כמה מהסרטון נצפה · 25/10/2026: ואיך ניגן
     me.st = 'ok';
+    cuesIn();
   } catch (e) {
     if (pl !== me) return;
     me.st = 'err'; me.err = (e && e.code) || 'drive';

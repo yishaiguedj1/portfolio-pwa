@@ -169,14 +169,25 @@ def alt_layout(ch):
     return '5.1', 320
 
 
-def alt_cmd(src, out, sm, ffmpeg='ffmpeg', i=0):
-    """עותק הקול לנגן (רצועה i): Opus ב־MP4 מקוטע עם sidx (קטעים של 6 שנ׳) — רצועת קול חלופית של HLS, בלי וידאו."""
+# 5/12/2026 (סנכרון): העותק נבנה מהקובץ הארוז (top.mp4), על הציר שלו — ההשהיה של הקול מול הווידאו נשמרת כשקט בתחילת
+# העותק. במקור ffmpeg שומר השהיה כ־edit list או כ"דגימה ראשונה מתוחה" (פער אחרי הדגימה הראשונה); עותק שנבנה מהמקור איבד
+# אותה (נמדד: 0.27–0.29 שנ׳ מוקדם). first_pts=0 — מתחילים בזמן 0 של top; min_hard_comp=0.02 — גם פער של 0.06 שנ׳ (מתחת
+# לברירת המחדל של ffmpeg, 0.1) מתמלא בשקט. נמדד מול top: ‎+6.5ms קבוע (ה־pre-skip של Opus). הסימון ב־handler_name אומר
+# לנגן שהעותק כבר מסונכרן (studioplay.js, ALT_SYNC) — עותק בלי הסימון מתוקן בנגן לפי תחילת הרצועות.
+ALT_AF = 'aresample=async=1:min_hard_comp=0.02:first_pts=0'
+ALT_SYNC = 'snb-sync1'
+
+
+def alt_cmd(top, out, sm, ffmpeg='ffmpeg', i=0):
+    """עותק הקול לנגן (רצועה i של הקובץ הארוז): Opus ב־MP4 מקוטע עם sidx (קטעים של 6 שנ׳) — רצועת קול חלופית של HLS,
+    בלי וידאו, על ציר הזמן של top (ראו ALT_AF)."""
     tr = _tracks_of(sm)
     lay, kbps = alt_layout(tr[i]['ch'] if i < len(tr) else sm.get('ch'))
-    return [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', str(src), '-map', '0:a:%d' % i, '-vn', '-sn', '-dn',
-            '-af', 'aformat=channel_layouts=' + lay, '-c:a', 'libopus', '-b:a', '%dk' % kbps] + \
+    return [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', str(top), '-map', '0:a:%d' % i, '-vn', '-sn', '-dn',
+            '-af', ALT_AF + ',aformat=channel_layouts=' + lay, '-c:a', 'libopus', '-b:a', '%dk' % kbps] + \
            (['-mapping_family', '1'] if lay not in ('mono', 'stereo') else []) + \
-           ['-map_metadata', '-1', '-map_chapters', '-1', '-frag_duration', '6000000', '-movflags', MOVFLAGS, '-f', 'mp4', str(out)]
+           ['-map_metadata', '-1', '-map_chapters', '-1', '-metadata:s:a:0', 'handler_name=' + ALT_SYNC,
+            '-frag_duration', '6000000', '-movflags', MOVFLAGS, '-f', 'mp4', str(out)]
 
 
 def low_cmd(src, outdir, rungs, has_audio, ffmpeg='ffmpeg'):
@@ -450,7 +461,7 @@ def build(src, outdir, edl=False, ffmpeg='ffmpeg', ffprobe='ffprobe', log=print,
         log('איכויות: עותק קול לנגן (Opus%s) — הקול המקורי נשאר בקובץ' % ('' if sm['na'] < 2 else ', %d רצועות' % sm['na']))
         for i in range(sm['na']):
             p = outdir / ('alt.mp4' if i == 0 else 'alt%d.mp4' % i)
-            if subprocess.run(alt_cmd(src, p, sm, ffmpeg, i)).returncode != 0 or not p.exists():
+            if subprocess.run(alt_cmd(top, p, sm, ffmpeg, i)).returncode != 0 or not p.exists():
                 return {'ok': False, 'why': 'alt'}
             alts.append(p)
     if pl['rungs']:                              # 17/11/2026: בלי נמוכות — אין קידוד ואין למה לחכות לצריבה
