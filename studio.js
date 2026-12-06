@@ -3475,12 +3475,25 @@ function nowLine(rec, run, ph) {
   if (ph === 'queued') return rec.srv && rec.srv.vw ? (rec.spec.ph ? T('studioPhWaitM') : T('studioNowParked')) : rec.srv && rec.srv.uw ? T('studioNowSrvUpd') : rec.srv && rec.srv.eng === 'api' ? queuedApiLine(rec) : T('studioNowQueued');
   if (ph === 'running' && ryWaiting(rec, Date.now())) return T('studioNowRyWait');
   // 31/10/2026: בקריוקי אין מודל שפה — "Claude עובד על הסרטון" הטעה
+  if (ph === 'running' && rwLine(rec)) return rwLine(rec);
   if (ph === 'running') return (rec.srv && rec.srv.prog && rec.srv.prog.msg) || (rec.spec && rec.spec.vi ? T('studioNowRunningVi') : rec.spec && rec.spec.ka ? T('studioNowRunningKa') : T('studioNowRunning'));
   if (ph === 'done') return T('studioNowDone');
   // 21/10/2026: נפילה של השרת (לרוב זיכרון ביישור) הוצגה כ"הקשר עם האחסון או עם הרשת נקטע" — מטעה; לכשל כזה ההודעה שלו
   if (ph === 'failed') return recovering(rec) ? (SRV_DIED.has(rec.srv && rec.srv.err) ? errText(rec.srv.err) : rec.srv.err === 'url_blocked' ? T('studioRecBlk') : T('studioRecLine')) : cardMsg(rec, ph) || errText(rec.srv && rec.srv.err);
   if (ph === 'stuck') return T('studioNowStuck');
   return rec.srv && rec.srv.err === 'halted' ? T('studioErrHalted') : T('studioNowCancelled');
+}
+/* 6/12/2026 (גל 3 של מנהל העבודות — docs/studio-scheduler-research.md 4.7): השלב הכבד מחכה לתורו במנהל המשאבים של השרת
+   ("ממתינה לתורה ביישור (1 לפניה)"), או רץ וחולק את השרת ("יישור · חולקת את השרת עם 2 עבודות") — במקום "ממתינה לזיכרון".
+   k = RW_K ב־ibkr-proxy/lib/studio.js (= RM_KIND ב־translator/job.py) */
+const RW_K = ['asr', 'spk', 'lid', 'al', 'rd', 'ocr', 'x'];
+function rwLine(rec) {
+  const w = rec && rec.srv && rec.srv.prog && rec.srv.prog.rw;
+  if (!w || typeof w !== 'object' || !RW_K.includes(w.k)) return '';
+  const s = T({ asr: 'studioRwKasr', spk: 'studioRwKspk', lid: 'studioRwKlid', al: 'studioRwKal', rd: 'studioRwKrd', ocr: 'studioRwKocr', x: 'studioRwKx' }[w.k]);
+  if (w.w === 'q' && +w.q >= 1) return +w.q > 1 ? T('studioRwQ', { s, n: Math.round(+w.q) - 1 }) : T('studioRwQ0', { s });
+  if (w.w === 's' && +w.n >= 1) return +w.n > 1 ? T('studioRwS', { s, n: Math.round(+w.n) }) : T('studioRwS1', { s });
+  return '';
 }
 /* 1/11/2026 (צילום מהטלפון: "בתור לשרת" דקות ארוכות, וההתראה מראה עבודה אחרת ב"בודקים ומתקנים"): עבודה ישנה שחודשה
    ("המשך" אוטומטי) רצה בשרת ונמצאת עמוק ברשימה — "בתור לשרת" לבד נראה כמו תקיעה. אומרים מה רץ עכשיו (17/11: לא "מסיים קודם" — השרת מריץ כמה במקביל) */

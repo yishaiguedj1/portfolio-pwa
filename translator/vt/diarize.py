@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .rmc import cpu
 from .util import log
 
 MODEL_NAME = "voxceleb_resnet34_LM.onnx"
@@ -117,7 +118,9 @@ class Embedder:
         for ix_all in groups.values():
             for k in range(0, len(ix_all), batch):
                 ix = ix_all[k:k + batch]
-                e = self.s.run(None, {"feats": np.stack([fix(xs[i]) for i in ix])})[0]
+                feats = np.stack([fix(xs[i]) for i in ix])
+                with cpu():                       # 6/12/2026 (גל 3): אסימון מעבד למנה
+                    e = self.s.run(None, {"feats": feats})[0]
                 out[ix] = e / (np.linalg.norm(e, axis=1, keepdims=True) + 1e-9)
         return out
 

@@ -138,7 +138,9 @@ def _asr_run(pr, engine: str, fp32: bool = False, num_speakers=None) -> dict:
     n_spk = num_speakers or meta.get("settings", {}).get("num_speakers")
     if engine == "parakeet":
         from . import asr_parakeet
-        res = asr_parakeet.transcribe(str(pr.p("audio16k.wav")), quantization=None if fp32 else "int8")
+        # 6/12/2026 (גל 3 של מנהל העבודות, שכבה 5): נקודת שמירה לכל מנה — רק כשמנהל המשאבים דולק (SNB_RM)
+        part = str(pr.p("asr.part.json")) if os.environ.get("SNB_RM_SOCK") else None
+        res = asr_parakeet.transcribe(str(pr.p("audio16k.wav")), quantization=None if fp32 else "int8", cache=part)
     elif engine == "elevenlabs":
         from . import asr_api
         res = asr_api.elevenlabs(_api_audio(pr), terms, n_spk)
