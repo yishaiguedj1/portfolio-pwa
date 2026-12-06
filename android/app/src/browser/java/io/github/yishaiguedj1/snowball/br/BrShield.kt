@@ -79,13 +79,17 @@ object BrShield {
     data class SiteRule(val host: String, val shield: Boolean = true, val cam: Int = 0, val mic: Int = 0, val loc: Int = 0, val speed: Int = 100,
                         val js: Boolean = true, val mute: Boolean = false,
                         /** הגל השלישי (42, 44): תמונות, חלונות קופצים (BrDev.popupOk: 0 רק אחרי נגיעה, 1 מותר, ‎-1 חסום), הפניות לאתר אחר, כהה בכוח */
-                        val img: Boolean = true, val pop: Int = 0, val redir: Boolean = true, val dark: Boolean = false) {
-        val empty get() = shield && cam == 0 && mic == 0 && loc == 0 && speed == 100 && js && !mute && img && pop == 0 && redir && !dark
+                        val img: Boolean = true, val pop: Int = 0, val redir: Boolean = true, val dark: Boolean = false,
+                        /** 05/12/2026 (הרשימה הלבנה): דפים באתר הזה שבהם לא חוסמים — נתיב בלי שאילתה ועוגן (pathOf) */
+                        val pages: List<String> = emptyList()) {
+        val empty get() = shield && cam == 0 && mic == 0 && loc == 0 && speed == 100 && js && !mute && img && pop == 0 && redir && !dark && pages.isEmpty()
     }
 
-    /** "host|s|c|m|l|v|j|u|i|p|r|d" בכל שורה — בלי JSON (נבדק ב־JVM בלי אנדרואיד); שדה חסר בשורה ישנה = ברירת המחדל */
+    /** "host|s|c|m|l|v|j|u|i|p|r|d|דפים" בכל שורה — בלי JSON (נבדק ב־JVM בלי אנדרואיד); שדה חסר בשורה ישנה = ברירת המחדל.
+     *  הדפים מופרדים ברווח, וכל נתיב מקודד (pageEnc) — כך שאין בו רווח, "|" או שורה חדשה */
     fun encode(rules: Collection<SiteRule>): String = rules.filter { !it.empty && ok(it.host) }
-        .joinToString("\n") { "${it.host}|${if (it.shield) 1 else 0}|${it.cam}|${it.mic}|${it.loc}|${it.speed}|${if (it.js) 1 else 0}|${if (it.mute) 1 else 0}|${if (it.img) 1 else 0}|${it.pop}|${if (it.redir) 1 else 0}|${if (it.dark) 1 else 0}" }
+        .joinToString("\n") { "${it.host}|${if (it.shield) 1 else 0}|${it.cam}|${it.mic}|${it.loc}|${it.speed}|${if (it.js) 1 else 0}|${if (it.mute) 1 else 0}|${if (it.img) 1 else 0}|${it.pop}|${if (it.redir) 1 else 0}|${if (it.dark) 1 else 0}" +
+            (if (it.pages.isEmpty()) "" else "|" + it.pages.joinToString(" ") { pg -> pageEnc(pg) }) }
 
     fun decode(s: String): Map<String, SiteRule> {
         val out = LinkedHashMap<String, SiteRule>()
@@ -95,13 +99,71 @@ object BrShield {
             fun tri(x: String) = (x.toIntOrNull() ?: 0).coerceIn(-1, 1)
             val r = SiteRule(p[0], p[1] != "0", tri(p[2]), tri(p[3]), tri(p[4]), (p.getOrNull(5)?.toIntOrNull() ?: 100).let { if (it in SPEEDS) it else 100 },
                 js = p.getOrNull(6) != "0", mute = p.getOrNull(7) == "1",
-                img = p.getOrNull(8) != "0", pop = tri(p.getOrNull(9) ?: "0"), redir = p.getOrNull(10) != "0", dark = p.getOrNull(11) == "1")
+                img = p.getOrNull(8) != "0", pop = tri(p.getOrNull(9) ?: "0"), redir = p.getOrNull(10) != "0", dark = p.getOrNull(11) == "1",
+                pages = (p.getOrNull(12) ?: "").split(' ').map { pageDec(it) }.filter { it.startsWith("/") && it.length <= MAX_PATH }.distinct().take(MAX_PAGES))
             if (!r.empty) out[r.host] = r
         }
         return out
     }
 
     private fun ok(h: String) = h.isNotEmpty() && h.length <= 253 && h.all { it.isLetterOrDigit() || it == '.' || it == '-' }
+
+    /* ---------- הרשימה הלבנה (05/12/2026, בקשת המשתמש: "לבטל חסימה באתר או בעמוד מסוים, כמו בחוסמי הפרסומות") ---------- */
+
+    /** תקרות — שורה אחת לאתר נשמרת ומסונכרנת כולה */
+    const val MAX_PAGES = 200
+    const val MAX_PATH = 1024
+
+    private fun pageEnc(s: String) = s.replace("%", "%25").replace(" ", "%20").replace("|", "%7C").replace("\n", "%0A").replace("\r", "%0D")
+    private fun pageDec(s: String) = s.replace("%0D", "\r").replace("%0A", "\n").replace("%7C", "|").replace("%20", " ").replace("%25", "%")
+
+    /** השרת בצורה שבה נשמרות ההגדרות: אותיות קטנות, בלי www ובלי נקודה בסוף */
+    fun hostKey(host: String) = host.lowercase().trimEnd('.').removePrefix("www.")
+
+    /** הנתיב של הדף לרשימה הלבנה: בלי פרוטוקול, שרת, פורט, שאילתה ועוגן, ובלי "/" בסוף (דף הבית = "/") */
+    fun pathOf(url: String): String {
+        var u = url.substringBefore('#').substringBefore('?')
+        val i = u.indexOf("://")
+        if (i >= 0) u = u.substring(i + 3)
+        val slash = u.indexOf('/')
+        val path = if (slash < 0) "/" else u.substring(slash)
+        return path.trimEnd('/').ifEmpty { "/" }
+    }
+
+    /** האתר ברשימה הלבנה? השרת עצמו או אחד מהשרתים שמעליו (ynet.co.il מכסה גם את news.ynet.co.il) */
+    fun siteAllowed(rules: Map<String, SiteRule>, host: String): Boolean = allowedAt(rules, host) != null
+
+    /** איפה האתר ברשימה הלבנה — השרת עצמו או זה שמעליו (כדי שהדלקה מחדש תמחק את הנכון), או null */
+    fun allowedAt(rules: Map<String, SiteRule>, host: String): String? {
+        var d = hostKey(host)
+        if (d.isEmpty()) return null
+        while (true) {
+            if (rules[d]?.shield == false) return d
+            val i = d.indexOf('.')
+            if (i < 0 || d.indexOf('.', i + 1) < 0) return null   // לא עולים עד סיומת בודדת ("com")
+            d = d.substring(i + 1)
+        }
+    }
+
+    /** הדף הזה ברשימה הלבנה? (רק אותו שרת ואותו נתיב) */
+    fun pageAllowed(rules: Map<String, SiteRule>, host: String, url: String): Boolean =
+        rules[hostKey(host)]?.pages?.let { it.isNotEmpty() && pathOf(url) in it } == true
+
+    /** לא חוסמים כאן? האתר או הדף ברשימה הלבנה */
+    fun allowed(rules: Map<String, SiteRule>, host: String, url: String) = siteAllowed(rules, host) || pageAllowed(rules, host, url)
+
+    /** מה שהוקלד ב"הוספה לרשימה": שרת ("ynet.co.il") = כל האתר, כתובת עם נתיב = הדף הזה. null = לא כתובת */
+    fun parseAllow(input: String): Pair<String, String?>? {
+        val s = input.trim()
+        if (s.isEmpty() || s.any { it.isWhitespace() }) return null
+        val rest = if ("://" in s) s.substringAfter("://") else s
+        val hostPort = rest.substringBefore('/').substringBefore('?').substringBefore('#').substringAfter('@')
+        val h = hostKey(hostPort.substringBefore(':'))
+        if (!ok(h) || '.' !in h || h.startsWith('.') || h.endsWith('.') || ".." in h) return null
+        val p = pathOf("x://$rest")
+        if (p.length > MAX_PATH) return null
+        return h to (if (p == "/" && !rest.substringBefore('?').substringBefore('#').trimEnd('/').contains('/')) null else p)
+    }
 
     /** מהירויות הווידאו (באחוזים) — לפי ת־נגן */
     val SPEEDS = listOf(50, 75, 100, 125, 150, 175, 200)
