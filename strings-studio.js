@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2717 מפתחות מתוך 7458) */
+/* המחרוזות של studio (2721 מפתחות מתוך 7462) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -384,6 +384,8 @@ he: {
   "studioBenchCopy": "העתקת נתוני המדידה",
   "studioBgNote": "ממשיך גם כשסוגרים את Studio",
   "studioBgSlow": "כשהמסך כבוי ההעלאה כמעט נעצרת ({v} לשנייה) — כדאי להשאיר את המסך דלוק עד שהסרטון עולה",
+  "studioBgSlowAnd": "באפליקציה Studio לאנדרואיד ההעלאה ממשיכה ברקע במהירות מלאה, גם כשהמסך כבוי.",
+  "studioBgSlowApp": "בפעם הבאה — \"בחירת סרטון\" או שיתוף ל־Studio: האפליקציה מעלה ברקע במהירות מלאה, גם כשהמסך כבוי.",
   "studioBgSlowIos": "בקובץ גדול — אפשר להעלות אותו ל־Google Drive ולבחור משם (\"מ־Google Drive\").",
   "studioBgTitle": "Studio — מעלה את הסרטון",
   "studioBtLeft": "יצאה מתור החיסכון",
@@ -1279,6 +1281,7 @@ he: {
   "studioLinkFrom": "מ־",
   "studioLinkFromPage": "נמצא בדפדפן הציד, בדף ב־{h} — השרת יוריד אותו כאילו מהדף הזה",
   "studioLinkGot": "הסרטון ירד לטלפון — ממשיכים",
+  "studioLinkGotNu": "הסרטון ירד לטלפון — נגיעה ב\"התחלת התרגום\" והאפליקציה מעלה אותו ברקע, גם כשהמסך כבוי",
   "studioLinkHow1": "שיתוף ← Studio",
   "studioLinkHow1S": "מכל אפליקציה: \"שיתוף\" ובוחרים Studio",
   "studioLinkHow2": "העתקה והדבקה",
@@ -1546,6 +1549,7 @@ he: {
   "studioPhEModels": "הורדת המודלים נכשלה — נסו שוב",
   "studioPhENoAudio": "אין קול בסרטון",
   "studioPhENoSpeech": "לא נמצא דיבור בסרטון",
+  "studioPhENuweb": "Studio לא מחובר כרגע — שתפו את הסרטון שוב בעוד כמה דקות",
   "studioPhEProbe": "לא הצלחנו לקרוא את הסרטון",
   "studioPhESpace": "אין מספיק מקום בטלפון (צריך בערך פי 2 מגודל הסרטון)",
   "studioPhEWifi": "צריך Wi‑Fi להורדת המודלים בפעם הראשונה (כ־1.8GB) — התחברו ונסו שוב",
@@ -3103,6 +3107,8 @@ en: {
   "studioBenchCopy": "Copy measurement data",
   "studioBgNote": "continues even if you close Studio",
   "studioBgSlow": "With the screen off the upload nearly stops ({v}/s) — keep the screen on until the video is up",
+  "studioBgSlowAnd": "In the Studio Android app the upload keeps going in the background at full speed, even with the screen off.",
+  "studioBgSlowApp": "Next time — \"Choose a video\" or share to Studio: the app uploads in the background at full speed, even with the screen off.",
   "studioBgSlowIos": "For a large file — upload it to Google Drive and pick it from there (\"From Google Drive\").",
   "studioBgTitle": "Studio — uploading the video",
   "studioBtLeft": "Left the savings queue",
@@ -3998,6 +4004,7 @@ en: {
   "studioLinkFrom": "From",
   "studioLinkFromPage": "Found in the hunting browser on {h} — the server downloads it as if from that page",
   "studioLinkGot": "The video is on your phone — continuing",
+  "studioLinkGotNu": "The video is on your phone — tap \"Start translating\" and the app uploads it in the background, even with the screen off",
   "studioLinkHow1": "Share → Studio",
   "studioLinkHow1S": "From any app: \"Share\" and pick Studio",
   "studioLinkHow2": "Copy and paste",
@@ -4265,6 +4272,7 @@ en: {
   "studioPhEModels": "The model download failed — try again",
   "studioPhENoAudio": "The video has no audio",
   "studioPhENoSpeech": "No speech was found in the video",
+  "studioPhENuweb": "Studio isn’t connected right now — share the video again in a few minutes",
   "studioPhEProbe": "Couldn't read the video",
   "studioPhESpace": "Not enough space on the phone (about twice the video size is needed)",
   "studioPhEWifi": "Wi‑Fi is needed to download the models the first time (~1.8GB) — connect and try again",

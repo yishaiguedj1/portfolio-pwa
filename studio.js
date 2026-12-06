@@ -213,7 +213,9 @@ export function parsePhPick(arg) {
   return { pid: k[1], name: String(o.name || 'video.mp4').replace(/[\u0000-\u001f]/g, '').slice(0, 200) || 'video.mp4', size,
     dur: dur > 0 && dur < 86400 ? dur : 0, w: Math.max(0, Math.floor(Number(o.w) || 0)), h: Math.max(0, Math.floor(Number(o.h) || 0)),
     cap: Math.max(0, Math.min(99, Math.floor(Number(o.cap) || 0))),   // 25/10/2026: מה Studio הזה יודע (PH_CAP_PT = גם שלבי הטקסט)
-    oh: /^[0-9a-f]{16}$/.test(String(o.oh || '')) ? o.oh : '', z: k[3] || '', nu: o.nu === 1 };   // nu — 1/11/2026: נבחר לתרגום רגיל בשרת, בלי עותק   // 30/10/2026: טביעת האצבע (osHash) והכתוביות — מהאפליקציה
+    oh: /^[0-9a-f]{16}$/.test(String(o.oh || '')) ? o.oh : '', z: k[3] || '', nu: o.nu === 1,
+    // 6/12/2026: sh — סרטון ששותף ל־Studio (phshare) ולא נבחר כאן; dl — ההורדה בטלפון שהסתיימה (הטופס שלה ממשיך)
+    sh: o.sh === 1, dl: /^snbdl:[A-Za-z0-9_-]{1,64}$/.test(String(o.t || '')) ? String(o.t).slice(6) : '' };   // nu — 1/11/2026: נבחר לתרגום רגיל בשרת, בלי עותק   // 30/10/2026: טביעת האצבע (osHash) והכתוביות — מהאפליקציה
 }
 /* 25/10/2026 (שלב 3): Studio לאנדרואיד שיודע להריץ גם את שלבי הטקסט (vt בפייתון של האפליקציה) מדווח cap ≥ 3 בבחירה.
    ישן — בלי pt (אחרת העבודה הייתה מחכה בתור לטלפון שלא יודע לקחת אותה) */
@@ -6645,24 +6647,34 @@ async function gotFile(key) {
   const e = await inboxOp('get', key);
   if (!e || !e.f || !(e.f instanceof Blob)) return false;
   const file = e.f.name ? e.f : new File([e.f], 'video.mp4', { type: e.f.type || 'video/mp4' });
-  if (/^snbpv:/.test(String(e.t || ''))) return pvGot(key, file, e.t);   // 5/11/2026: הסרטון של nu לתצוגה בעורך — לא בחירה חדשה
-  let pend = null;
-  try { pend = JSON.parse(sessionStorage.getItem(DLP_KEY) || 'null'); } catch (x) {}
-  const mine = pend && /^snbdl:/.test(String(e.t || '')) && String(e.t).slice(6) === pend.n;
-  if (!mine) pend = null;
-  try { if (mine) sessionStorage.removeItem(DLP_KEY); } catch (x) {}
+  const et = String(e.t || '').replace(/^snbweb:/, '');   // 6/12/2026: snbweb: — האפליקציה החזירה את השיתוף לדף (phshare / phweb)
+  if (/^snbpv:/.test(et)) return pvGot(key, file, et);   // 5/11/2026: הסרטון של nu לתצוגה בעורך — לא בחירה חדשה
+  const pend = dlPend(et), mine = !!pend;
   ui.dlWait = '';
   form = freshForm(null);
   const f = form;
-  if (pend && pend.f) for (const k of ['from', 'to', 'mode', 'out', 'style', 'sty', 'terms']) if (pend.f[k] != null) f[k] = k === 'sty' ? normSty(pend.f[k]) : pend.f[k];
-  if (pend && pend.f && pend.f.ka === true) Object.assign(f, { ka: true, lyr: kaLyr(pend.f.lyr), al: KA_AL.includes(pend.f.al) ? pend.f.al : undefined, bv: pend.f.bv === true, gv: KA_GV.includes(pend.f.gv) ? pend.f.gv : 0 });   // 30/10/2026
-  if (pend && pend.f && typeof pend.f.qu === 'string' && WL_RE.test(pend.f.qu)) Object.assign(f, { qd: 1, qu: pend.f.qu, qn: String(pend.f.qn || '').slice(0, 60) });   // 20/11/2026: מהתור
+  if (pend) pendApply(f, pend);
   f.fileObj = file; f.handle = { inbox: key }; f.drive = null; f.file = { name: file.name, size: file.size, type: file.type || '' };
-  f.dl = pend ? { t: pend.t, ch: pend.ch || [], th: pend.th || '', u: pend.u || '' } : null;   // u — לשם האתר במקור (org)
+  f.dl = pend ? pend.dl : null;
   inspectFor(f, file); if (!f.ka && !f.vi) tracksFor(f, file);
   if (root) { if (ui.view !== 'new') go('new', f.ka ? 'ka' : f.vi ? 'vi' : null, 'none'); else render('none'); }
   if (mine) { flashSafe(T('studioLinkGot')); f.estOk = true; startFromForm(); }
   return true;
+}
+/* הטופס של ההורדה בטלפון (DLP_KEY) — רק אם הטקסט של הקובץ שהגיע (snbdl:<n>) הוא שלו; נמחק כשנלקח */
+function dlPend(t, keep) {
+  let pend = null;
+  try { pend = JSON.parse(sessionStorage.getItem(DLP_KEY) || 'null'); } catch (x) {}
+  if (!pend || !/^snbdl:/.test(String(t || '')) || String(t).slice(6) !== pend.n) return null;
+  try { if (!keep) sessionStorage.removeItem(DLP_KEY); } catch (x) {}
+  pend.dl = { t: pend.t, ch: pend.ch || [], th: pend.th || '', u: pend.u || '' };   // u — לשם האתר במקור (org)
+  return pend;
+}
+function pendApply(f, pend) {
+  if (!pend || !pend.f) return;
+  for (const k of ['from', 'to', 'mode', 'out', 'style', 'sty', 'terms']) if (pend.f[k] != null) f[k] = k === 'sty' ? normSty(pend.f[k]) : pend.f[k];
+  if (pend.f.ka === true) Object.assign(f, { ka: true, lyr: kaLyr(pend.f.lyr), al: KA_AL.includes(pend.f.al) ? pend.f.al : undefined, bv: pend.f.bv === true, gv: KA_GV.includes(pend.f.gv) ? pend.f.gv : 0 });   // 30/10/2026
+  if (typeof pend.f.qu === 'string' && WL_RE.test(pend.f.qu)) Object.assign(f, { qd: 1, qu: pend.f.qu, qn: String(pend.f.qn || '').slice(0, 60) });   // 20/11/2026: מהתור
 }
 /* תיבת הקבצים שהגיעו מ־/share-file (sw.js כותב, הדף קורא) — מסד נפרד, בלי תלות בגרסה של snb-studio */
 function inboxOp(mode, key) {
@@ -6771,11 +6783,21 @@ export function studioPhPick(arg) {
   try { ask = sessionStorage.getItem(NU_ASK) === '1'; sessionStorage.removeItem(NU_ASK); } catch (e) {}
   f.ph = { pid: r.pid, w: r.w, h: r.h, dur: r.dur, cap: r.cap };   // 30/10/2026: cap נשמר — בלעדיו גם pt (שלב 3) לא הופעל אף פעם
   if (r.nu || ask) f.ph.nu = 1;   // 1/11/2026: תרגום רגיל בשרת — האפליקציה רק מעלה
+  if (r.sh) f.ph.sh = 1;   // 6/12/2026: שותף ל־Studio — אם אי אפשר דרך האפליקציה, הסרטון חוזר לדף (startPhone → phweb)
   if (f.pvKey) inboxOp('del', f.pvKey);   // pv — התצוגה בעורך שייכת לסרטון הקודם
   f.fileObj = null; f.handle = null; f.drive = null; f.link = null; f.linkOk = false; f.edl = null; f.pv = null; f.pvKey = null;
   f.phArg = String(arg);   // 5/11/2026: לשחזור הטופס אחרי החזרה מ־phpv (הדף נטען מחדש — POST ל־/share-file)
   f.file = { name: r.name, size: r.size, type: 'video/*' }; f.dur = r.dur;
   phTracks(f, r);
+  // 6/12/2026: ההורדה בטלפון הסתיימה ועברה לאפליקציה (phshare) — ההגדרות מטופס ההורדה. בלי התחלה אוטומטית: את האפליקציה
+  // אפשר לפתוח רק מנגיעה, אז נגיעה אחת ב"להתחיל"
+  // קריוקי / ניתוח — לא דרך האפליקציה: הטופס נשאר שמור, ו"להתחיל" מחזיר את הסרטון לדף (phweb), שם הוא ממשיך כמו קודם
+  const pend = r.dl ? dlPend('snbdl:' + r.dl, true) : null;
+  if (pend) {
+    pendApply(f, pend); f.dl = pend.dl;
+    if (!f.ka && !f.vi) { try { sessionStorage.removeItem(DLP_KEY); } catch (x) {} }
+    flashSafe(T('studioLinkGotNu'));
+  }
   if (root) { if (ui.view !== 'new') go('new', null, 'none'); else render('none'); }
   return true;
 }
@@ -6819,6 +6841,7 @@ function phErrText(c) {
     case 'models_sha': case 'models_net': case 'models_io': return T('studioPhEModels');
     case 'no_speech': return T('studioPhENoSpeech');
     case 'space': return T('studioPhESpace');
+    case 'nuweb': return T('studioPhENuweb');
     case 'no_audio': return T('studioPhENoAudio');
     case 'no_video': case 'probe': return T('studioPhEProbe');
     case 'noapp': return T('studioLinkEApp');
@@ -6858,6 +6881,9 @@ function startPhone(f) {
   const P = f.ph;
   if (!P || ui.starting) return;
   if (ui.access === 'signin' || ui.access === 'denied') { flashSafe(ui.access === 'signin' ? T('studioErrSignin') : T('studioErrDenied')); return; }
+  // 6/12/2026: שותף ל־Studio ואי אפשר דרך האפליקציה (לא מחובר כרגע, או קריוקי / ניתוח) — הסרטון חוזר לדף ועולה ממנו.
+  // הנגיעה הזו היא שפותחת את האפליקציה
+  if (P.nu && P.sh && devDl() && (!phOk() || f.ka || f.vi)) { location.href = phIntent('phweb', { pid: P.pid }); return; }
   if (!phOk()) { flashSafe(T('studioLinkApiOnly')); return; }
   if (!langReady(f.from, f.to)) { flashSafe(errText('lang_unsupported')); return; }
   ui.starting = true; render('none');
@@ -12047,7 +12073,9 @@ function pageJob(p) {
     const up = ph === 'extract' || ph === 'audio' || ph === 'video';
     const slow = ph === 'video' && run && run.active && run.bgSlow;   // 1/11/2026: ברקע ההעלאה כמעט נעצרה
     nw.hidden = !slow;
-    if (slow) nw.textContent = T('studioBgSlow', { v: fmtSize(run.bgSlow.r) }) + (isIOS() ? ' ' + T('studioBgSlowIos') : '');
+    // 6/12/2026: באנדרואיד — הדרך שממשיכה גם כשהמסך כבוי: בתוך Studio — "בחירת סרטון" או שיתוף (האפליקציה מעלה, UIDT);
+    // בדפדפן — האפליקציה Studio לאנדרואיד
+    if (slow) nw.textContent = T('studioBgSlow', { v: fmtSize(run.bgSlow.r) }) + (isIOS() ? ' ' + T('studioBgSlowIos') : devDl() ? ' ' + T('studioBgSlowApp') : isAndroid() ? ' ' + T('studioBgSlowAnd') : '');
     npb.hidden = !up;
     if (up) npi.style.width = Math.round(100 * (run.p || 0)) + '%';
   });
