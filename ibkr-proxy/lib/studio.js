@@ -986,7 +986,7 @@ function publicJob(job, now) {
     nt: noteView(job),                              // v382: הערה לעובד — מחכה לנקודת השמירה הבאה / נקראה
     bwt: bwSec(job, now),                           // 21/11/2026: שניות בתור החיסכון (נצבר + החנייה הנוכחית)
     sla: SLA.slaView(job, now),                     // v377: יעד זמן ותקציב (השעון עוצר כשמחכים לך)
-    gd: normGd(job.gd), vg: isViGold(job) ? 1 : 0, vq: job.gs ? VI.normVq(job.vq) : null, gs: JOB_RE.test(String(job.gs || '')) ? job.gs : '', gq: normGq(job.gq), sm: job.sm ? 1 : 0, wa: Number.isInteger(job.wa) && job.wa >= 0 && job.wa < GOLD_ARMS ? job.wa : -1,   // v387: סט הזהב — ייחוס, מקור ההרצה, הציון
+    gd: normGd(job.gd), vg: isViGold(job) ? 1 : 0, vq: job.gs ? VI.normVq(job.vq) : null, gs: JOB_RE.test(String(job.gs || '')) ? job.gs : '', gq: normGq(job.gq), sm: job.sm ? 1 : 0, wa: Number.isInteger(job.wa) && job.wa >= 0 && job.wa < GOLD_ARMS ? job.wa : -1, ws: isWaveSrc(job) && !isGold(job) ? 1 : 0,   // v387: סט הזהב — ייחוס, מקור ההרצה, הציון
     hl: normHl(job.hl, job.fv && job.fv.id),       // איכויות הצפייה (הראשונה = המקור עצמו)
     hla: normHl(job.hl, job.fv && job.fv.id) ? normHla(job.hla) : null,   // 22/10/2026: עותק הקול לנגן (הקול המקורי נשאר במקור)
     pbn: normPbn(job.pbn, job.pbn && job.pbn.at),   // 24/10/2026: הצריבה בטלפון (תרגום בטלפון)
@@ -1023,6 +1023,17 @@ const isViGold = (j) => !!(j && j.spec && j.spec.vi === 1 && j.spec.dry !== 1 &&
 const isGold = (j) => !!(j && (normGd(j.gd) || isViGold(j)));
 /* עבודות שבסט הזהב (שהסתיימו, עם ייחוס וקבצים) */
 const goldSources = (jobs) => (Array.isArray(jobs) ? jobs : []).filter((j) => j && j.kind === 'tr' && j.state === 'done' && isGold(j) && (j.fa || j.fv) && !(j.sx > 0) && FILE_ID_RE.test(String(j.folder || '')));
+/* 6/12/2026 (בדיקת העומק, גל 2 — המדידה): מקור ל"הרץ גל" בלי ייחוס — עבודת תרגום שהסתיימה, עם המקור והתיקייה, לא ניתוח, לא
+   עותק של גל ולא עבודת בדיקה. ההשוואה מול התרגום האנושי נעשית מחוץ לאפליקציה (tools/learn-vs-human.py --cmp), ולכן אין צורך
+   בקובץ ייחוס; העובד בלי gref פשוט לא מחשב ציון. מנהל בלבד (goldRun עם nr) */
+const isWaveSrc = (j) => !!(j && j.kind === 'tr' && j.state === 'done' && !j.gs && !j.sm && !(j.spec && (j.spec.vi === 1 || j.spec.dry === 1))
+  && (j.fa || j.fv) && !(j.sx > 0) && FILE_ID_RE.test(String(j.folder || '')));
+/* מה נמחק כשעוברים את התקרה (keep עבודות שהסתיימו נשארות): קודם עותקי גל (gs), הישנים קודם, ואחריהם עבודות אמיתיות, הישנות קודם */
+function trimOrder(fin, keep) {
+  const n = Math.max(0, fin.length - Math.max(0, keep)), by = (a, b) => (a.created || 0) - (b.created || 0);
+  return fin.filter((j) => j.gs).sort(by).concat(fin.filter((j) => !j.gs).sort(by)).slice(0, n);
+}
+const waveSources = (jobs, nr) => (nr ? (Array.isArray(jobs) ? jobs : []).filter(isWaveSrc) : goldSources(jobs));
 /* הרצה חוזרת של עבודת זהב — עבודה חדשה עם אותו מקור (אותם קבצים ותיקייה), "חדשה" עד שמתחילים אותה */
 /* ---------- מ2 (10/10/2026): עורך הכתוביות והפקה מחדש ----------
    הגרסה הערוכה = קובץ cues חדש (JSON, אותו פורמט של cues.final.json) + SRT בתיקיית העבודה; העבודה מחליפה אליהם את
@@ -2229,7 +2240,7 @@ function fromFields(f) {
 module.exports = { GR_ERRS, grOk, smView, smEdit, smClean, smName, smNorm, smGlHe, SM_EDIT_MAX, SM_X, UP_STALL_MS, upStallStep, normVcp, bxOk, RATE_WHY, RATE_FLAG_MAX, normRate, normWpo, WPO_MAX_SEC, START_RETRY, startDue, useAdd, PH_BURN, PH_META_MAX, PH_WORDS_MAX, PH_UP_MAX, MAX_SIZE, normPbn, normPpr, PPR_S, SUBS_MAX, SUBS_FPS, MAX_ACTIVE_ADMIN, maxActive, UTL_KEYS, normUtl, crashWhere, glKey, glParse, glFormat, GL_MAX, smKey, seriesOf, normSm, smParse, smMerge, smForWorker, smAlias, smResolve, smRowsMerge, smEvict, smIsName, chKey, jobSeries, SM_BYTES, SM_READ, SM_GL, SM_CH, SM_NEW, SM_DONE, SM_LOCK, SM_UNSURE, SM_FIX, SM_WORKER, dualAb, DUAL_AB_UNTIL, rvAb, RV_AB_UNTIL, JSON_FIELDS, normCpq, cpView, cpWorker, CP_ROLES, CP_N_MAX, CP_FILE_MAX,
   MODES, LEGACY_MODES, modeNow, legacyMode, PUBLIC_MODES, DEFAULT_MODE, modeOk, engOk, LANG_READY, langReady,
   SHADOW_N, SH_DIFF, RED_X, thStep, thView, LOOP_N, LOOP_WIN, loopRecent,
-  GOLD_MAX, GOLD_MAX_ADMIN, goldMax, GOLD_REF_MAX, normGd, normGq, goldSources, isGold, isViGold, goldClone, normXe, XF_KEYS, XF_MAX, normXf, GOLD_ARMS, normArms, waveOrder, waveClone, XE_KEYS, XE_EFFORTS, smokeJob, SMOKE_S, VH_MAX, CUES_MAX, RR_OUTS, normEdl, edlPre, AI_Q_MAX, aiJob, DX_MAX, normDx, dxJob, dxName, LIB_MAX, libRole, libIds, normLibMeta, normLibDx, normLibDone, libSwap, libView, burnSuspect, lbJob, cuesSwap, rrSpec, rrJob, VV_MAX, viOut, isVv, canViVerify, vvJob, vvAdopt, VT_X, vtJob, vtOn, isVj, VJ_USD, isVp, VP_MODES, VP_USD, vpJob, viWave, vjPairs, normVjp, vjJob, vjRows, vjDecide,
+  GOLD_MAX, GOLD_MAX_ADMIN, goldMax, GOLD_REF_MAX, normGd, normGq, goldSources, isWaveSrc, waveSources, trimOrder, isGold, isViGold, goldClone, normXe, XF_KEYS, XF_MAX, normXf, GOLD_ARMS, normArms, waveOrder, waveClone, XE_KEYS, XE_EFFORTS, smokeJob, SMOKE_S, VH_MAX, CUES_MAX, RR_OUTS, normEdl, edlPre, AI_Q_MAX, aiJob, DX_MAX, normDx, dxJob, dxName, LIB_MAX, libRole, libIds, normLibMeta, normLibDx, normLibDone, libSwap, libView, burnSuspect, lbJob, cuesSwap, rrSpec, rrJob, VV_MAX, viOut, isVv, canViVerify, vvJob, vvAdopt, VT_X, vtJob, vtOn, isVj, VJ_USD, isVp, VP_MODES, VP_USD, vpJob, viWave, vjPairs, normVjp, vjJob, vjRows, vjDecide,
   normTrace, normPv, normQuality, normInj, Q_KEYS, INJ_CODES, normJudge, JG_CODES, normRvf, RVF_MAX, RVF_CODES, normHs, normFil, FIL_MAX, normSty, normOv, normGl, glClean, normNoteText, noteView, NOTE_MAX,
   ROUTINE_URL_RE, ROUTINE_KEY_RE, JOB_RE, KEY_RE, FILE_ID_RE, KEY_TTL, STAGES, FINAL, ACTIVE, KINDS, WORKER_KINDS,
   MAX_ACTIVE, MAX_STORED, FIRE_HOUR, TEST_GAP,

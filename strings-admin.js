@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של admin (1706 מפתחות מתוך 7455) */
+/* המחרוזות של admin (1709 מפתחות מתוך 7458) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -1528,10 +1528,13 @@ he: {
   "admWaveArmAll": "מקורות הגל (למטה)",
   "admWaveArmN": "{n} מקורות לזרוע הזו",
   "admWaveBt": "חצי מחיר · מוכן תוך כמה שעות",
+  "admWaveCap": "גדול מדי: עד {n} עבודות בגל (התקרה של עבודות פתוחות) ועד {s} מקורות",
   "admWaveDel": "להסיר את הזרוע",
   "admWaveFoot": "הניתוח — ב־quality-bench, מחוץ לטלפון: זוגות עיוורים מול הזרוע הראשונה.",
   "admWaveMode": "מצב",
   "admWaveNoXf": "בלי דגלים",
+  "admWaveNr": "מקורות בלי ייחוס",
+  "admWaveNrS": "עבודות שהסתיימו — ההשוואה לתרגום האנושי נעשית מחוץ לאפליקציה · עד {n}",
   "admWaveQ": "להריץ גל של {n} עבודות ({m} דק׳ וידאו)? עלות משוערת ≈{u}.",
   "admWaveRes": "הגל האחרון",
   "admWaveResS": "{d} מתוך {n} הסתיימו",
@@ -3236,10 +3239,13 @@ en: {
   "admWaveArmAll": "Wave sources (below)",
   "admWaveArmN": "{n} sources for this arm",
   "admWaveBt": "Half price · ready within a few hours",
+  "admWaveCap": "Too large: up to {n} jobs per wave (the open-jobs cap) and up to {s} sources",
   "admWaveDel": "Remove arm",
   "admWaveFoot": "Analysis runs in quality-bench, off the phone: blind pairs against the first arm.",
   "admWaveMode": "Mode",
   "admWaveNoXf": "no flags",
+  "admWaveNr": "Sources without a reference",
+  "admWaveNrS": "Finished jobs — compared with the human translation outside the app · up to {n}",
   "admWaveQ": "Run a wave of {n} jobs ({m} min of video)? Estimated cost ≈{u}.",
   "admWaveRes": "Last wave",
   "admWaveResS": "{d} of {n} done",
