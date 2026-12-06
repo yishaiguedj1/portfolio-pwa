@@ -1,9 +1,16 @@
 hls.js 1.6.19 (npm) — dist/hls.light.min.js
-sha256 997b01f5943bbc5750c4f52c5e6671d161728104b03c75ec4ea4eb7db9628ab6
+sha256 (המקור מ־npm) 997b01f5943bbc5750c4f52c5e6671d161728104b03c75ec4ea4eb7db9628ab6
+sha256 (אחרי התיקון, בריפו) 52db6beefbb77a85d405b1131cae85297612217efa698c9577f6e3fdf3d10d65
 + dist/hls.min.js (הגרסה המלאה — רצועות קול חלופיות; נטענת רק כשהקול המקורי לא מתנגן בטלפון ויש עותק Opus, 22/10/2026)
-sha256 72b87a6e58db623feca73ab370970c1126ec06eb3dcd0a67fd14b47b6340b820
+sha256 (המקור מ־npm) 72b87a6e58db623feca73ab370970c1126ec06eb3dcd0a67fd14b47b6340b820
+sha256 (אחרי התיקון, בריפו) 43ff4ab40c82b9ee0ca6e416a488933535e182b89633f3d5c296b237ede37888
 npm integrity sha512-A//aZeaAgM5rgUCbTURD4gkfyw5Uag2/4Jky7CfDOukL/DN+P5DjbgK2BYteyP3/KnCkPfkGVkbLxQG2T0AbUQ==
 מקור: https://registry.npmjs.org/hls.js/-/hls.js-1.6.19.tgz · רישיון Apache-2.0 (LICENSE)
 בשימוש: studioplay.js — איכויות צפייה כמו ב־YouTube (אוטומטי / ידני) על הקבצים שהעובד ארז (translator/ladder.py). נטען רק כשיש איכויות.
 הגדרות: enableWorker:false (ה־CSP חוסם Worker מ־blob), pLoader משלנו (הרשימות נבנות בטלפון מה־sidx — בלי רשת).
 לא לעדכן אוטומטית: גרסה חדשה = לבדוק שוב ניגון עם טווחי בתים, מעבר איכות ידני ואוטומטי, וקפיצה בזמן — בדפדפן אמיתי.
+שינוי (5/12/2026, לפי סעיף 4 ברישיון Apache-2.0 — כותרת "שונה" בראש שני הקבצים): `node tools/hls-patch.js` מחיל תיקון נקודתי אחד
+ב־passthrough-remuxer — כש־self.SNB_PTS_TOL מוגדר (studioplay.js), ציר הזמן (initPTS) לא מתאפס בגלל סטייה מזמן הרשימה או יחידות זמן
+שונות. בלי הדגל — ההתנהגות המקורית. הסיבה: חתיכות של רבע שנייה מאמצע קטע (פיצול תוך כדי הגעה) ועותק קול Opus ביחידות 48000
+גרמו לאיפוס — דילוג נתקע והשהיית הקול מול הווידאו נמחקה. גרסה חדשה של hls.js = להריץ את הכלי (הוא מסרב לגרסה לא מוכרת)
+ולבדוק שוב במעבדה: סנכרון (ffprobe מול טווחי ה־SourceBuffer), דילוג וחתיכות.

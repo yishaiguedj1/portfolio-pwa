@@ -33,6 +33,25 @@ A_ALT = ('ac3', 'eac3', 'alac', 'dts', 'truehd')
 # ה־MSE של Chrome מנגן רק רצועת קול אחת מתוך הקובץ, אז הנגן מסיר את כולן מהקטעים ובוחר עותק (רצועת קול חלופית של HLS)
 A_MAX = 4
 GOP_MAX = 12.0                                   # מפתח לפחות כל 12 שנ׳ — אחרת קטעים ענקיים (קפיצה ומעבר איטיים)
+# 6/12/2026 (החלטת המשתמש: "לקודד ולהחליף"): מקור שהמרווח בין המפתחות בו רחוק מ־REKEY_GOP (הקלטות מסך, Zoom) — הדילוג חסום
+# פיזית בבתים מהמפתח עד היעד (docs/studio-player-research.md). הווידאו מקודד מחדש ל־H.264 באיכות גבוהה מאוד (CRF REKEY_CRF)
+# עם מפתח כל REKEY_KEY שנ׳, אותם פריימים ואותם זמנים (passthrough); הקול מועתק כמו שהוא. מחליף את המקור כמו האריזה. גם מעל
+# GOP_MAX (עד היום — לא נארז בכלל). לא ב־10/12 ביט / HDR (H.264 בדפדפן — 8 ביט; לא מורידים איכות כזו). SNB_REKEY=off מכבה
+REKEY_GOP = 5.0
+REKEY_KEY = 2
+REKEY_CRF = 17
+REKEY_PRESET = 'veryfast'
+REKEY_THREADS = 8   # שיא הזיכרון: 1080p ‏~430MB ב־8 תהליכונים מול ~900MB ב־24 (ברירת המחדל ב־16 ליבות); = MEM_PRIOR['lf'] ב־agent.py
+
+
+def rekey_on():
+    return os.environ.get('SNB_REKEY', 'on') != 'off'
+
+
+def rekey_ok(sm):
+    """אפשר לקודד מחדש בלי לאבד משהו מהותי: 8 ביט, בלי HDR."""
+    pf, ct = str(sm.get('pf') or ''), str(sm.get('ct') or '')
+    return not any(x in pf for x in ('10', '12', '16')) and ct not in ('smpte2084', 'arib-std-b67')
 A_LOW = '64k'
 MOVFLAGS = '+frag_keyframe+empty_moov+default_base_moof+global_sidx'
 WHY = ('streams', 'vcodec', 'acodec', 'gop', 'small', 'edl', 'probe', 'remux', 'verify', 'encode', 'time', 'alt', 'side')
@@ -69,8 +88,13 @@ def summarize(info, gop):
     tracks = [_track(a) for a in aus]
     first = tracks[0] if tracks else {'c': '', 'ch': 0}
     subs = [s.get('codec_name') or '' for s in _streams(info) if s.get('codec_type') == 'subtitle']
+    try:
+        vbr = int(v.get('bit_rate') or 0)
+    except (TypeError, ValueError):
+        vbr = 0
     return {'nv': len(vs), 'na': len(aus), 'other': other, 'subs': subs, 'v': v.get('codec_name') or '', 'a': first['c'],
-            'ch': first['ch'], 'as': tracks, 'w': w, 'h': h, 'dur': dur, 'gop': gop}
+            'ch': first['ch'], 'as': tracks, 'w': w, 'h': h, 'dur': dur, 'gop': gop,
+            'pf': v.get('pix_fmt') or '', 'ct': v.get('color_transfer') or '', 'vbr': vbr}   # 6/12/2026: לקידוד מחדש (rekey)
 
 
 def _track(a):
@@ -96,14 +120,17 @@ def plan(sm, edl=False):
         return no('vcodec')
     if any(t['c'] not in A_OK + A_ALT for t in _tracks_of(sm)):
         return no('acodec')
-    if not (0 < sm['gop'] <= GOP_MAX):
+    if not sm['gop'] > 0:
+        return no('gop')
+    rk = sm['gop'] > REKEY_GOP and rekey_on() and rekey_ok(sm)
+    if sm['gop'] > GOP_MAX and not rk:
         return no('gop')
     short = min(sm['w'], sm['h'])
     rungs = [r for r in RUNGS if r[0] < short - 8] if low_on() else []
     if short < 200 or (low_on() and not rungs):
         return no('small')
     return {'ok': True, 'why': '', 'short': short, 'rungs': rungs, 'alt': sm['na'] > 1 or (bool(sm['na']) and sm['a'] in A_ALT),
-            'side': bool(sm['other'])}
+            'side': bool(sm['other']), 'rekey': rk}
 
 
 def _tracks_of(sm):
@@ -141,13 +168,27 @@ def max_gap(csv, dur=None):
     return round(max(gaps + [0.0]), 3)
 
 
-def remux_cmd(src, out, sm, ffmpeg='ffmpeg'):
-    """האיכות הגבוהה = המקור: אותם זרמים, MP4 מקוטע עם sidx בראש הקובץ (בלי קידוד)."""
+def rekey_rate(sm):
+    """תקרת הקצב (kbps) לקידוד מחדש: פי 2.5 מהמקור, ולא פחות מ־3 ביט לפיקסל לשנייה לכל אלף (1080p — ~6.2Mbps)."""
+    return max(int(2.5 * (sm.get('vbr') or 0) / 1000), int(sm['w'] * sm['h'] * 3 / 1000), 500)
+
+
+def remux_cmd(src, out, sm, ffmpeg='ffmpeg', rekey=False):
+    """האיכות הגבוהה = המקור: אותם זרמים, MP4 מקוטע עם sidx בראש הקובץ (בלי קידוד).
+    rekey (6/12/2026) — הווידאו מקודד מחדש עם מפתח כל REKEY_KEY שנ׳ (אותם פריימים וזמנים), הקול מועתק."""
     cmd = [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', str(src), '-map', '0:v:0']
     for i in range(sm['na']):
         cmd += ['-map', '0:a:%d' % i]            # כל רצועות הקול, בסדר של המקור
-    cmd += ['-c', 'copy', '-map_metadata', '-1', '-map_chapters', '-1']
-    if sm['v'] == 'hevc':
+    if rekey:
+        mx = rekey_rate(sm)
+        odd = sm['w'] % 2 or sm['h'] % 2
+        cmd += (['-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2'] if odd else []) + \
+               ['-c:v', 'libx264', '-threads', str(REKEY_THREADS), '-preset', REKEY_PRESET, '-crf', str(REKEY_CRF), '-profile:v', 'high', '-pix_fmt', 'yuv420p',
+                '-maxrate', '%dk' % mx, '-bufsize', '%dk' % (2 * mx), '-force_key_frames', 'expr:gte(t,n_forced*%d)' % REKEY_KEY,
+                '-fps_mode', 'passthrough', '-c:a', 'copy', '-map_metadata', '-1', '-map_chapters', '-1']
+    else:
+        cmd += ['-c', 'copy', '-map_metadata', '-1', '-map_chapters', '-1']
+    if sm['v'] == 'hevc' and not rekey:
         cmd += ['-tag:v', 'hvc1']                # Chrome מכיר hvc1 (לא hev1)
     if any(t['c'] in A_ALT for t in _tracks_of(sm)):
         # Dolby/DTS/TrueHD ב־MP4: ffmpeg צריך לראות מנות לפני כתיבת moov (delay_moov — בלעדיו "Cannot write moov atom before
@@ -169,14 +210,25 @@ def alt_layout(ch):
     return '5.1', 320
 
 
-def alt_cmd(src, out, sm, ffmpeg='ffmpeg', i=0):
-    """עותק הקול לנגן (רצועה i): Opus ב־MP4 מקוטע עם sidx (קטעים של 6 שנ׳) — רצועת קול חלופית של HLS, בלי וידאו."""
+# 5/12/2026 (סנכרון): העותק נבנה מהקובץ הארוז (top.mp4), על הציר שלו — ההשהיה של הקול מול הווידאו נשמרת כשקט בתחילת
+# העותק. במקור ffmpeg שומר השהיה כ־edit list או כ"דגימה ראשונה מתוחה" (פער אחרי הדגימה הראשונה); עותק שנבנה מהמקור איבד
+# אותה (נמדד: 0.27–0.29 שנ׳ מוקדם). first_pts=0 — מתחילים בזמן 0 של top; min_hard_comp=0.02 — גם פער של 0.06 שנ׳ (מתחת
+# לברירת המחדל של ffmpeg, 0.1) מתמלא בשקט. נמדד מול top: ‎+6.5ms קבוע (ה־pre-skip של Opus). הסימון ב־handler_name אומר
+# לנגן שהעותק כבר מסונכרן (studioplay.js, ALT_SYNC) — עותק בלי הסימון מתוקן בנגן לפי תחילת הרצועות.
+ALT_AF = 'aresample=async=1:min_hard_comp=0.02:first_pts=0'
+ALT_SYNC = 'snb-sync1'
+
+
+def alt_cmd(top, out, sm, ffmpeg='ffmpeg', i=0):
+    """עותק הקול לנגן (רצועה i של הקובץ הארוז): Opus ב־MP4 מקוטע עם sidx (קטעים של 6 שנ׳) — רצועת קול חלופית של HLS,
+    בלי וידאו, על ציר הזמן של top (ראו ALT_AF)."""
     tr = _tracks_of(sm)
     lay, kbps = alt_layout(tr[i]['ch'] if i < len(tr) else sm.get('ch'))
-    return [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', str(src), '-map', '0:a:%d' % i, '-vn', '-sn', '-dn',
-            '-af', 'aformat=channel_layouts=' + lay, '-c:a', 'libopus', '-b:a', '%dk' % kbps] + \
+    return [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', str(top), '-map', '0:a:%d' % i, '-vn', '-sn', '-dn',
+            '-af', ALT_AF + ',aformat=channel_layouts=' + lay, '-c:a', 'libopus', '-b:a', '%dk' % kbps] + \
            (['-mapping_family', '1'] if lay not in ('mono', 'stereo') else []) + \
-           ['-map_metadata', '-1', '-map_chapters', '-1', '-frag_duration', '6000000', '-movflags', MOVFLAGS, '-f', 'mp4', str(out)]
+           ['-map_metadata', '-1', '-map_chapters', '-1', '-metadata:s:a:0', 'handler_name=' + ALT_SYNC,
+            '-frag_duration', '6000000', '-movflags', MOVFLAGS, '-f', 'mp4', str(out)]
 
 
 def low_cmd(src, outdir, rungs, has_audio, ffmpeg='ffmpeg'):
@@ -420,7 +472,7 @@ def verify_same(src, top, ffprobe='ffprobe', na=1):
     return v1 > 0 and v1 == v2 and same and abs(d1 - d2) <= 0.25
 
 
-def build(src, outdir, edl=False, ffmpeg='ffmpeg', ffprobe='ffprobe', log=print, gate=None):
+def build(src, outdir, edl=False, ffmpeg='ffmpeg', ffprobe='ffprobe', log=print, gate=None, note=None):
     """הכל: בדיקה, אריזת המקור, האיכויות הנמוכות, תיאור לכל קובץ. מחזיר {'ok', 'why', 'top', 'rungs'}.
     gate (22/10/2026, אפשרות א׳): נקרא אחרי שהמקור נארז ונבדק ולפני הקידוד של הנמוכות — מחכה לסוף הצריבה,
     כך שהקידוד הכבד לא מתחרה בה על המעבד (בפרק של 92 דק׳ הצריבה לקחה 32 דק׳ עם האיכויות ו־19 בלעדיהן)."""
@@ -434,9 +486,15 @@ def build(src, outdir, edl=False, ffmpeg='ffmpeg', ffprobe='ffprobe', log=print,
     if not pl['ok']:
         return {'ok': False, 'why': pl['why']}
     top = outdir / 'top.mp4'
-    log('איכויות: אורזים את המקור (בלי קידוד)')
-    if subprocess.run(remux_cmd(src, top, sm, ffmpeg)).returncode != 0 or not top.exists():
-        return {'ok': False, 'why': 'remux'}
+    rk = bool(pl.get('rekey'))
+    if rk and note is not None:
+        note('rekey')                            # 6/12/2026: job.py — ההמתנה בסוף העבודה ארוכה יותר (קידוד, לא רק אריזה)
+    if rk:
+        log('איכויות: מפתח כל %.1f שנ׳ במקור — מקודדים מחדש עם מפתח כל %d שנ׳ (H.264, CRF %d; הקול מועתק)' % (sm['gop'], REKEY_KEY, REKEY_CRF))
+    else:
+        log('איכויות: אורזים את המקור (בלי קידוד)')
+    if subprocess.run(remux_cmd(src, top, sm, ffmpeg, rekey=rk)).returncode != 0 or not top.exists():
+        return {'ok': False, 'why': 'encode' if rk else 'remux'}
     if not verify_same(src, top, ffprobe, sm['na']):
         return {'ok': False, 'why': 'verify'}
     side = None
@@ -445,14 +503,12 @@ def build(src, outdir, edl=False, ffmpeg='ffmpeg', ffprobe='ffprobe', log=print,
         log('איכויות: הכתוביות והקבצים המצורפים של המקור — לקובץ צד (בלי המרה)')
         if subprocess.run(side_cmd(src, side, sm, ffmpeg)).returncode != 0 or not side.exists() or side_count(side, ffprobe) != len(sm['other']):
             return {'ok': False, 'why': 'side'}
-    alts = []
+    lst = None
     if pl['alt']:
         log('איכויות: עותק קול לנגן (Opus%s) — הקול המקורי נשאר בקובץ' % ('' if sm['na'] < 2 else ', %d רצועות' % sm['na']))
-        for i in range(sm['na']):
-            p = outdir / ('alt.mp4' if i == 0 else 'alt%d.mp4' % i)
-            if subprocess.run(alt_cmd(src, p, sm, ffmpeg, i)).returncode != 0 or not p.exists():
-                return {'ok': False, 'why': 'alt'}
-            alts.append(p)
+        lst = make_alts(top, outdir, sm, ffmpeg)
+        if not lst:
+            return {'ok': False, 'why': 'alt'}
     if pl['rungs']:                              # 17/11/2026: בלי נמוכות — אין קידוד ואין למה לחכות לצריבה
         if gate is not None:
             log('איכויות: המקור ארוז — הנמוכות מחכות לסוף הצריבה')
@@ -473,21 +529,33 @@ def build(src, outdir, edl=False, ffmpeg='ffmpeg', ffprobe='ffprobe', log=print,
         d.update(f=str(p))                       # האיכויות הנמוכות כבר זקופות (ffmpeg מסובב בפענוח)
         rungs.append(d)
     out = {'ok': True, 'why': '', 'top': t, 'rungs': rungs}
+    if rk:
+        out['rekey'] = 1
     if side:
         out['side'] = str(side)
-    if alts:
-        tr, lst = _tracks_of(sm), []
-        dflt = next((i for i, t in enumerate(tr) if t.get('d')), 0)   # ברירת המחדל של המקור, אחרת הראשונה
-        for i, p in enumerate(alts):
-            a = describe(p)
-            if not a or a['c'] != 'opus':
-                return {'ok': False, 'why': 'alt'}
-            a.update(f=str(p), ch=int(tr[i]['ch'] or 2) if i < len(tr) else 2)
-            if i < len(tr) and tr[i].get('l'):
-                a['l'] = tr[i]['l']
-            if len(alts) > 1 and i == dflt:
-                a['d'] = 1
-            lst.append(a)
+    if lst:
         out['alt'] = lst[0]                      # תאימות: ladder_finish ישן קורא רצועה אחת
         out['alts'] = lst
     return out
+
+
+def make_alts(top, outdir, sm, ffmpeg='ffmpeg'):
+    """עותק Opus לכל רצועת קול של הקובץ הארוז (top), עם התיאור לנגן: [{f, bw, abw, c, ch, l?, d?}] או None בתקלה.
+    6/12/2026: פונקציה משלה — גם שדרוג פריטי ספרייה ישנים (job.lib_fix) בונה עותקים מקובץ שכבר ארוז."""
+    outdir = Path(outdir)
+    tr, lst = _tracks_of(sm), []
+    dflt = next((i for i, t in enumerate(tr) if t.get('d')), 0)   # ברירת המחדל של המקור, אחרת הראשונה
+    for i in range(sm['na']):
+        p = outdir / ('alt.mp4' if i == 0 else 'alt%d.mp4' % i)
+        if subprocess.run(alt_cmd(top, p, sm, ffmpeg, i)).returncode != 0 or not p.exists():
+            return None
+        a = describe(p)
+        if not a or a['c'] != 'opus':
+            return None
+        a.update(f=str(p), ch=int(tr[i]['ch'] or 2) if i < len(tr) else 2)
+        if i < len(tr) and tr[i].get('l'):
+            a['l'] = tr[i]['l']
+        if sm['na'] > 1 and i == dflt:
+            a['d'] = 1
+        lst.append(a)
+    return lst or None
