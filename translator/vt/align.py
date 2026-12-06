@@ -177,10 +177,8 @@ class PartCache:
 
 def align_words(words: list[dict], wav_path: str, device: str = "cpu",
                 max_dev_s: float = 1.2, cache: str | None = None) -> tuple[list[dict], dict]:
-    import soundfile as sf
-    audio, sr = sf.read(wav_path, dtype="float32")
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
+    from .wav import load
+    audio, sr = load(wav_path)            # 5/12/2026 (גל 2): מהדיסק לפי חלק — רק הקטע שמיישרים
     total = len(audio) / sr
     chunks = plan_chunks(words, audio_len=total)
     pc = PartCache(cache, "q", [[w["w"], w["s"], w["e"]] for w in words] + [list(c) for c in chunks] + [audio_key(audio, sr)])
