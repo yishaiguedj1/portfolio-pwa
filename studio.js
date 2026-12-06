@@ -3651,7 +3651,7 @@ const quRunning = (qu) => store.jobs.filter((r) => r.spec && r.spec.qu === qu &&
 let qf = null;              // { qu, qn } — התור שבעמוד (העבודות עצמן ב־store.jobs, לפי spec.qu)
 const quOk = () => !!(ui.api && ui.api.servers > 0 && ui.r2);   // 19/11/2026 (2.192.1): יש שרת ו־R2 — בלי תלות במנוע שבהגדרות
 /* כפתור הטופס במצב תור: "להוסיף לתור" במקום "להתחיל" */
-const quBtnL = (f, l) => (!f.qd ? l : qbN(f) ? T('studioQbAddN', { n: qbN(f) + (qbHasMain(f) ? 1 : 0) }) : T('studioQuAdd'));   // 20/11/2026: כמה מקורות — "להוסיף N לתור"
+const quBtnL = (f, l) => (!f.qd ? l : f.qe ? T('studioSave') : qbN(f) ? T('studioQbAddN', { n: qbN(f) + (qbHasMain(f) ? 1 : 0) }) : T('studioQuAdd'));   // 20/11/2026: כמה מקורות — "להוסיף N לתור"
 export const quKindOf = (f) => (f.ka ? 'ka' : f.vi ? 'vi' : 'tr');
 const QU_TILE = { tr: ['trans', 'blue'], vi: ['spark', 'teal'], ka: ['note', 'purple'] };
 /* עבודה מטופס במצב תור — תמיד בשרת של המערכת ("המנוי שלי" — התרגום דרך ה־Routine שלך: ry נשאר), עם מזהה התור והשם.
@@ -3842,7 +3842,7 @@ async function fileFp(file) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', all))].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 /* הטופס שנשמר בשרת (fu, עד FU_MAX): בלי הקובץ ובלי מה שגדול — כשלא נכנס, יורד השדה הגדול ביותר. טהורה */
-const FU_DROP = ['fileObj', 'handle', 'qb', 'qlT', 'more', 'subs', 'qgo', 'qx', 'qe', 'id', 'estOk'];
+const FU_DROP = ['fileObj', 'handle', 'qb', 'qlT', 'more', 'subs', 'qgo', 'qx', 'qe', 'qr', 'id', 'estOk'];
 export function quFu(f, k) {
   const o = quSer(f, (v) => JSON.parse(JSON.stringify(v)));
   for (const x of FU_DROP) delete o[x];
@@ -3855,6 +3855,32 @@ export function quFu(f, k) {
   }
   return t;
 }
+/* 6/12/2026 (שלב ב2 — עריכה מכל מכשיר): הטופס מתוך fu — טיוטה שנוספה במכשיר אחר (או לפני רענון). מעל טופס חדש (base),
+   כך ששדה שירד בגלל FU_MAX חוזר לברירת המחדל. qr = הקובץ לא במכשיר הזה: השמירה = drEdit לפי ה־spec שבשרת (quEdSave),
+   בלי להעלות שום דבר — מה שעוד עולה במכשיר שהוסיף ממשיך שם. טהורה (base מוזרק) */
+const FU_BAD = ['__proto__', 'constructor', 'prototype'];
+export function quFuForm(fu, base, qu) {
+  let o = null;
+  try { o = JSON.parse(String(fu || '')); } catch (e) { return null; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const f = Object.assign({}, base);
+  for (const k of Object.keys(o)) if (k !== 'k' && !FU_DROP.includes(k) && !FU_BAD.includes(k)) f[k] = o[k];
+  if (!Array.isArray(f.to) || !f.to.length) f.to = base.to;
+  if (!f.out || typeof f.out !== 'object' || Array.isArray(f.out)) f.out = base.out;
+  if (o.k === 'ka' && !f.ka) f.ka = 1;
+  if (o.k === 'vi' && !f.vi) f.vi = 1;
+  return Object.assign(f, { qd: 1, qu, qr: 1, fileObj: null, handle: null, subs: null, more: [], qb: null });
+}
+/* ה־spec של עריכה מרחוק: ההגדרות מהטופס, והמקור מה־spec שבשרת — שדות המקור (DR_SRC_KEYS, השרת אוכף ממילא), הקטע מקישור (pick),
+   החיתוך (בלי הסרטון במכשיר אין איך לערוך אותו), המידות, ובקובץ כתוביות — גם התוצרים ו־SDH. טהורה */
+export const QE_KEEP = ['src', 'size', 'type', 'name', 'dur', 'url', 'ref', 'ph', 'pw', 'pt', 'nu', 'yd', 'gr', 'vc', 'qu', 'eng', 'ry', 'pick', 'edl', 'px'];
+export function quEdSpec(old, nx) {
+  if (!old || !nx) return null;
+  const o = Object.assign({}, nx);
+  for (const k of QE_KEEP.concat(old.src === 'subs' ? ['out', 'sdh'] : [])) { if (old[k] !== undefined) o[k] = old[k]; else delete o[k]; }
+  if (o.ka || o.vi) delete o.edl;
+  return o;
+}
 /* עד מתי נשמרת — בשעון ישראל: w = 't' היום · 'm' מחר · 'x' תאריך. טהורה */
 export function drUntil(dre, now) {
   if (!(dre > 0)) return null;
@@ -3866,6 +3892,26 @@ export function drUntil(dre, now) {
   return { w: d1 === day(now) ? 't' : d1 === day(now + 864e5) ? 'm' : 'x', hm, dm };
 }
 const quForms = new Map();   // מזהה טיוטה → הטופס (בזיכרון, במכשיר שהוסיף — לעריכה עם הקובץ)
+const quFus = new Map();     // מזהה טיוטה → { fu, f } — הטופס מ־fu (כל מכשיר); fu חדש מהשרת = טופס חדש
+function quFuOf(r) {
+  const fu = r.srv.dr.fu, c = quFus.get(r.id);
+  if (!fu) return null;
+  if (c && c.fu === fu) return c.f;
+  const f = quFuForm(fu, freshForm(null), r.spec.qu);
+  if (f) quFus.set(r.id, { fu, f });
+  return f;
+}
+/* השמירה בטופס שנפתח מ־fu: בונים מהטופס (formSpec — כמו בהתחלה, עם פרטי המקור מהשרת) ושולחים drEdit */
+function quEdSave(f) {
+  const rec = jobRec(f.qe);
+  if (!rec || !isDr(rec)) { flashSafe(errText('state')); return null; }
+  if (!f.ka && !f.vi && !langReady(f.from, f.to)) { flashSafe(errText('lang_unsupported')); return null; }
+  const o = rec.spec, spec = quEdSpec(o, quStamp(f, formSpec(f, { name: o.name, size: o.size, type: o.type }, { dur: o.dur }, null)));
+  if (!spec) return null;
+  ui.starting = true; render('none');
+  return quPut(f, spec, false);
+}
+const qeOn = (f) => !!(f && f.qe && f.qr);
 let quErrLast = null;        // השגיאה האחרונה ביצירה (draft_full בהוספה של כמה — הודעה אחת בסוף)
 function quFullAsk(dl) {
   const d = dl && typeof dl === 'object' ? dl : {};
@@ -3886,6 +3932,7 @@ async function quPut(f, spec, quiet) {
     if (!j.ok) { quErr(j.error, j.dl, quiet); return fin(false); }
     const rec = jobRec(id);
     if (rec && j.job) { adoptSrv(rec, j.job); if (j.job.spec) rec.spec = normJob({ id, spec: j.job.spec }).spec; save(); }
+    if (f.qr && rec && isDr(rec)) quFus.set(id, { fu: rec.srv.dr.fu, f });   // אותו טופס לפתיחה הבאה
     delete f.qe; delete f.qx;
     if (!quiet) { ui.starting = false; form = null; flashSafe(T('studioQuEdOk')); jobOpen(f, null); }
     return true;
@@ -3935,7 +3982,7 @@ function quRec(f, spec, job) {
 /* מה שמחכה ל"להתחיל" בתור: טיוטות בשרת + טיוטות במכשיר (Studio לאנדרואיד, וישנות שעוד לא עברו). אותו מבנה לשורה ולחלון */
 const quKindRec = (r) => (r.spec.ka ? 'ka' : r.spec.vi ? 'vi' : 'tr');
 function quItems(qu) {
-  const srv = store.jobs.filter((r) => isDr(r) && r.spec.qu === qu).map((r) => Object.assign({ id: r.id, at: r.created || 0, rec: r, f: quForms.get(r.id) || null,
+  const srv = store.jobs.filter((r) => isDr(r) && r.spec.qu === qu).map((r) => Object.assign({ id: r.id, at: r.created || 0, rec: r, f: quForms.get(r.id) || quFuOf(r),
     k: quKindRec(r), name: fileTitle(r.spec.name) || T('studioUntitled'), dur: r.spec.dur || 0 }, quEst(r.spec)));
   return quDrOf(qu).concat(srv).sort((a, b) => a.at - b.at);
 }
@@ -3958,7 +4005,7 @@ const quDrQus = () => [...new Set([...quDr.keys()].filter((qu) => quDrOf(qu).len
 async function quItDel(items) {   // הסרה: בשרת (remove — גם הקבצים) ובמכשיר
   const ids = items.filter((x) => x.rec).map((x) => x.id);
   for (const it of items) if (!it.rec) quDrDel(it);
-  for (const id of ids) quForms.delete(id);
+  for (const id of ids) { quForms.delete(id); quFus.delete(id); }
   return ids.length ? jobsDel(ids) : { ok: 0, bad: 0 };
 }
 /* מצב הקובץ של טיוטה בשרת — לשורה */
@@ -3981,6 +4028,7 @@ const quKeepTxt = (rec) => {
    מה לערוך בה: ההגדרות (הטופס המלא של הכלי), הכתוביות (מהקובץ ומהרשת — אותו דף כמו בעבודה רגילה), החיתוך, או הסרה.
    הטופס נפתח עם הבדיקות של הקובץ (inspectFor / tracksFor) — מה שעוד לא רץ (למשל אחרי רענון) רץ עכשיו */
 function quDrPrep(f) {
+  if (f.qr) return;   // 6/12/2026: מ־fu — הקובץ לא כאן; הבדיקות כבר רצו במכשיר שהוסיף (התוצאות ב־fu)
   if (f.fileObj && !f.sa) inspectFor(f, f.fileObj);
   if (f.ka || f.vi || f.link || f.trk || (f.ns && f.ns.st !== 'none')) return;
   if (f.fileObj) tracksFor(f, f.fileObj);
@@ -3998,10 +4046,10 @@ function quDrMenu(at, it) {
   const rm = { k: 'rm', icon: 'trash', label: T('studioQuDrRm'), danger: true, fn: async () => { const r = await quItDel([it]); if (r.bad) flashSafe(T('studioSelDelPart', { n: r.ok, f: r.bad })); render('none'); } };
   const er = it.rec && runs.get(it.id) && runs.get(it.id).err && !runs.get(it.id).active && f && f.fileObj
     ? { k: 'retry', icon: 'film', label: T('studioRetry'), fn: () => { quUp(f, it.id, () => startRun(it.id, f.fileObj)); render('none'); } } : null;   // ההעלאה נעצרה — שוב, מאותו קובץ
-  if (!f) { lbMenu(at, it.name, [rm]); return; }   // 5/12/2026: נוספה במכשיר אחר (או לפני רענון) — העריכה מכל מכשיר: בשלב הבא
+  if (!f) { lbMenu(at, it.name, [rm]); return; }   // בלי fu (Studio ישן / טופס שלא נשמר) — רק הסרה. 6/12/2026: עם fu — עריכה מכל מכשיר (quFuOf)
   lbMenu(at, it.name, [er,
     { k: 'edit', icon: 'edit', label: T('studioQuDrSet'), fn: () => quDrOpen(it) },
-    !f.ka && !f.vi && nt ? { k: 'subs', icon: 'cc', label: T('studioQuDrSubs', { n: nt }), fn: () => quDrOpen(it, 'tracks') } : null,
+    !f.ka && !f.vi && nt && !f.qr ? { k: 'subs', icon: 'cc', label: T('studioQuDrSubs', { n: nt }), fn: () => quDrOpen(it, 'tracks') } : null,
     !f.ka && !f.vi && f.fileObj ? { k: 'cut', icon: 'film', label: T('studioQuDrCut'), fn: () => quDrOpen(it, 'cutsrc') } : null,
     rm]);
 }
@@ -5108,7 +5156,7 @@ function pageForm(p, editing) {
     const ky = kyCur();   // 31/10/2026: עיצוב הקריוקי — דף משלו (במקום עיצוב הכתוביות של הסרטונים)
     p.append(list(rowNav({ tile: tile('edit', 'purple'), label: T('studioKyT'), value: kySchName(kySchemeOf(ky)), onClick: () => go('kasty'), k: 'kasty' })));
     const startKa = btn('st-btn wide', ui.starting ? T('studioStarting') : quBtnL(f, T('studioKaStart')), startFromForm, 'start');
-    startKa.disabled = !(f.fileObj || f.drive || (f.link && f.linkOk) || qbN(f)) || ui.starting;   // 01/11/2026: בלי מילים = תמלול אוטומטי
+    startKa.disabled = !(qeOn(f) || f.fileObj || f.drive || (f.link && f.linkOk) || qbN(f)) || ui.starting;   // 01/11/2026: בלי מילים = תמלול אוטומטי
     const ftn = h('p', 'st-foot-n', !kaLyr(f.lyr).trim() ? T('studioKaAutoStart') : T('studioKaStartNote'));
     kaFtn = ftn;
     p.append(footStart(f, startKa, ftn));
@@ -5148,11 +5196,11 @@ function pageForm(p, editing) {
   // התחלה: יוצרים עבודה בשרתון ומעלים ל־Drive (הקול קודם). טיוטה — אפשרות משנית
   const nList = listOk(f) ? 1 + (f.more || []).length : 1;
   const startBtn = btn('st-btn wide', ui.starting ? T('studioStarting') : quBtnL(f, nList > 1 ? T('studioStartN', { n: nList }) : T('studioStart')), startFromForm, 'start');
-  startBtn.disabled = !(f.fileObj || f.drive || f.subs || f.ph || (f.link && f.linkOk) || qbN(f)) || ui.starting;   // ph — תרגום בטלפון
+  startBtn.disabled = !(qeOn(f) || f.fileObj || f.drive || f.subs || f.ph || (f.link && f.linkOk) || qbN(f)) || ui.starting;   // ph — תרגום בטלפון
   const quNo = nList > 1 || !!(f.ph && !f.ph.nu);   // בלי "להוסיף לתור": "עוד סרטון" (רשימת עבודה) ותרגום בטלפון
   if (f.subs) { p.append(footStart(f, startBtn, h('p', 'st-foot-n', T('studioSubsStartNote')), quNo)); return; }   // בלי טיוטה: הקובץ רק בזיכרון
   // 25/10/2026: כפתור אחד, דבוק לתחתית המסך. הטיוטה — "שמירה" בסרגל העליון (עד היום גם כפתור שני כאן, אותה פעולה)
-  p.append(footStart(f, startBtn, h('p', 'st-foot-n', qbN(f) ? T('studioQbFootN') : !f.file && !f.ph && !(f.link && f.linkOk) ? T('studioPickToStart') : !f.fileObj && !f.drive && !f.ph && !(f.link && f.linkOk) ? T('studioRepickNote') : f.drive ? T('studioStartNoteDrive') : T('studioStartNote')), quNo));
+  p.append(footStart(f, startBtn, h('p', 'st-foot-n', qeOn(f) ? T('studioQuEdNote') : qbN(f) ? T('studioQbFootN') : !f.file && !f.ph && !(f.link && f.linkOk) ? T('studioPickToStart') : !f.fileObj && !f.drive && !f.ph && !(f.link && f.linkOk) ? T('studioRepickNote') : f.drive ? T('studioStartNoteDrive') : T('studioStartNote')), quNo));
 }
 /* "התחלה" לקובץ כתוביות: אומדן ואישור → עבודה בשרתון → העלאה (קובץ קטן) → רישום → תור השרת */
 function startSubs(f) {
@@ -5263,7 +5311,7 @@ function viForm(p, f) {
   const est = dry ? T('studioViNote') : d ? T('studioViEst', { t: min < 60 ? T('studioMinShort', { m: min }) : T('studioHMShort', { t: fmtHM(min) }), usd: fmtUsd(viUsd(mode, f.vf, d)) }) : T('studioViEstH', { usd: fmtUsd(viUsd(mode, f.vf, 3600)) });
   const trEst = vt && !dry ? ' · ' + T('studioViTrEst', { usd: fmtUsd(startEstimate(mode, d || 3600, curNorm(), ui.api, true).usd) }) : '';   // התרגום — אותו אומדן כמו בטופס התרגום
   const go1 = btn('st-btn wide', ui.starting ? T('studioStarting') : quBtnL(f, dry ? T('studioViStart') : T('studioViGo')), startFromForm, 'start');
-  go1.disabled = !(f.fileObj || f.drive || (f.link && f.linkOk) || qbN(f)) || ui.starting;
+  go1.disabled = !(qeOn(f) || f.fileObj || f.drive || (f.link && f.linkOk) || qbN(f)) || ui.starting;
   p.append(footStart(f, go1, h('p', 'st-foot-n', est + trEst)));
 }
 const viLrnSaved = () => !!(ui.lat > 0 && ui.lrn !== false && ui.api && ui.api.admin);   // משתמשים אחרים — לא נשמר לפני ה7 (docs/privacy.md)
@@ -7162,6 +7210,7 @@ function formSpec(f, file, pr, sm) {
 }
 function startFromForm() {
   const f = form;
+  if (qeOn(f)) return ui.starting ? null : quEdSave(f);   // 6/12/2026: טיוטה מ־fu (כל מכשיר) — רק שמירת ההגדרות
   pushAuto(true);   // 27/10/2026: ההתראות פעילות כברירת מחדל — הבקשה בלחיצה הזו (פעם אחת)
   if (f && !ui.starting && !engKnown(connNow(), ui.api)) {
     ui.starting = true; render('none');

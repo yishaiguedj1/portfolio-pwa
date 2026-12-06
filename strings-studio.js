@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2717 מפתחות מתוך 7455) */
+/* המחרוזות של studio (2718 מפתחות מתוך 7456) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -1744,6 +1744,7 @@ he: {
   "studioQuDrSec": "ממתינות להתחלה · {n}",
   "studioQuDrSet": "הגדרות",
   "studioQuDrSubs": "כתוביות ({n})",
+  "studioQuEdNote": "שומרים רק את ההגדרות — הסרטון כבר נשמר מהמכשיר שהוסיף אותו",
   "studioQuEdOk": "נשמר",
   "studioQuEmpty": "מוסיפים עבודה ומגדירים אותה כמו פרויקט רגיל — מכל מקור. היא נכנסת לרשימה עם אומדן, וחוזרים לכאן להוסיף עוד. בסוף — \"להתחיל\", והכל מתחיל יחד.",
   "studioQuFree": "בלי עלות",
@@ -4463,6 +4464,7 @@ en: {
   "studioQuDrSec": "Waiting to start · {n}",
   "studioQuDrSet": "Settings",
   "studioQuDrSubs": "Subtitles ({n})",
+  "studioQuEdNote": "Only the settings are saved — the video comes from the device that added it",
   "studioQuEdOk": "Saved",
   "studioQuEmpty": "Add a job and set it up like a regular project — from any source. It joins the list with an estimate, and you come back here to add more. At the end — \"Start\", and everything starts together.",
   "studioQuFree": "No cost",
