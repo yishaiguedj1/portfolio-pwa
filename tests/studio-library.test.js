@@ -56,7 +56,22 @@ const R = 'R2_jLIBjobAAAAAAAAAAAAAA';
     !('pl' in SS.normLibMeta({ t: 'x', pl: { a: [1, 2, 3, 4, 5] } })) && !('pl' in SS.normLibMeta({ t: 'x', pl: 'z' })) && !('pl' in SS.normLibMeta({ t: 'x' })), 'השרתון: pl מנורמל כמו בטלפון (עד 4 עותקים)');
   ok(/function libPl\(p\)/.test(srv) && /\.\.\.\(libPl\(m\.pl\) \? \{ pl: libPl\(m\.pl\) \} : \{\}\)/.test(srv) && /out\['pl'\] = \{'a': /.test(py), 'pl עובר: הטלפון → השרתון (libPl) → המניפסט של העובד');
   const lpb = sj.slice(sj.indexOf('async function lpLoad'), sj.indexOf('function lpErr'));
-  ok(/const ladder = src && m\.pl \?/.test(lpb) && /ladder, alt, pq: store\.settings\.pq/.test(lpb) && /cl\.then\(\(c\) => \{ if \(lp === me && me\.ctl && c\.length\) me\.ctl\.setCues\(c\)/.test(lpb) && !/await net\.driveJson/.test(lpb), 'נגן הספרייה: המקור הארוז בנגן המהיר, עותקי הקול, והכתוביות במקביל (לא לפני)');
+  ok(/const ladder = src && \(m\.pl \|\| old\) \?/.test(lpb) && /const alt = ladder && m\.pl && aud\.length/.test(lpb) && /ladder, alt, pq: store\.settings\.pq/.test(lpb) && /cl\.then\(\(c\) => \{ if \(lp === me && me\.ctl && c\.length\) me\.ctl\.setCues\(c\)/.test(lpb) && !/await net\.driveJson/.test(lpb), 'נגן הספרייה: המקור הארוז בנגן המהיר, עותקי הקול, והכתוביות במקביל (לא לפני)');
+  /* 6/12/2026: פריטים ישנים (בלי pl) — גם בנגן המהיר, ולשדרוג בשרת (libFix) */
+  ok(/const old = !m\.pl && v && !lpWhy\.has\(v\.id\)/.test(lpb) && /onWhy: \(w\) => \{ if \(v\) \{ lpWhy\.set\(v\.id, w\); if \(!m\.pl\) libFixMaybe\(it\); \} \}/.test(lpb),
+    'פריט ישן: ניסיון בנגן המהיר; לא ארוז — לקובץ, נזכר עד סוף ההפעלה ונשלח לשדרוג');
+  ok(st.normLibMan(Object.assign({}, man, { px: 'gop' })).px === 'gop' && st.normLibMan(Object.assign({}, man, { px: 'Bad!' })).px === '' && st.normLibMan(man).px === '', 'normLibMan: px (למה אי אפשר לשדרג)');
+  {
+    const F = 'libFolderAAAAAAAAAA', mk = (id, ex) => ({ id, folder: F, m: Object.assign({ pl: null, px: '', f: [{ r: 'v', id: 'vid' + id }] }, ex) });
+    const items = [mk('m1'), mk('m2', { pl: { a: [] } }), mk('m3', { px: 'gop' }), mk('m4', { f: [{ r: 's', id: 'x' }] }), Object.assign(mk('m5'), { folder: 'R2_bad' }), mk('m6')];
+    ok(st.libFixPick(items, new Set(['m6'])).map((x) => x.id).join() === 'm1', 'libFixPick: רק בלי pl / px, עם מקור, תיקייה ב־Drive, ולא מה שכבר נשלח');
+    ok(st.libFixPick(Array.from({ length: 40 }, (_, i) => mk('n' + i)), new Set()).length === 30 && /const LF_MAX = 30;   \/\/ = LIB_FIX_MAX/.test(sj) && /const LIB_FIX_MAX = 30;/.test(srv) && /^LF_MAX = 30 /m.test(py), 'עד 30 בכל שליחה — בטלפון, בשרתון ובעובד');
+    ok(/libFixSend\(lb\.items\);/.test(sj) && /for \(const x of pick\) lfSent\.add\(x\.id\);\s+net\.api\('libFix', \{ it: pick\.map\(\(x\) => \(\{ f: x\.folder, m: x\.id \}\)\) \}\)\.catch/.test(sj), 'השליחה: אחרי טעינת הספרייה, פעם בהפעלה, בלי לחכות');
+    const sc = require(path.join(root, 'ibkr-proxy/lib/appscope.js'));
+    ok(JSON.stringify(sc.scopeFor('studio', 'libFix')) === '["studio"]', 'SCOPE: libFix — רק מ־Studio');
+    ok(/if \(!hl && vid && !rec\.spec\.edl && rec\.srv\.lib && rec\.srv\.lib\.home && !lpWhy\.has\(vid\)\)/.test(sj) && (sj.match(/ladder: src \? ladderOf\(rec\) : null, onWhy: whyOf\(rec\),/g) || []).length === 3,
+      'עבודה שעברה הביתה בלי איכויות — המקור ב־Drive בנגן המהיר, ולא ארוז — לקובץ עד סוף ההפעלה');
+  }
   const plb = sj.slice(sj.indexOf('async function playLoad'), sj.indexOf('/* ---------------- שיתוף בקישור'));
   ok(/const cl = pre\.length \? null : cuesLoad\(co, so\)/.test(plb) && !/await net\.driveJson/.test(plb) && (plb.match(/cuesIn\(\)/g) || []).length === 2, 'נגן העבודה: הכתוביות במקביל לסרטון (בשני המסלולים)');
 

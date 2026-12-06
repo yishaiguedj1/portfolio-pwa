@@ -2604,6 +2604,28 @@ function stubFetch(text, status = 200) {
         ok(rr.payload.ok && !vlOf() && !rr.payload.job.lib && SR.libSwap(SR.fromFields(db.get('studioJobs/' + LP).fields)) === null,
           'ספרייה: libDrop — העבודה כבר לא בספרייה, ובפקיעה לא תעבור לקבצים שבפח');
       }
+      // 6/12/2026: שדרוג פריטי ספרייה ישנים לנגן המהיר (libFix) — עבודת dx עם fix ישר לתור; רק מניפסטים בתיקייה שלהם
+      {
+        driveFiles.set('oldMan12345678', { id: 'oldMan12345678', name: 'project.snb.json', size: '900', parents: ['libProj1234567'], trashed: false });
+        driveFiles.set('oldMan22345678', { id: 'oldMan22345678', name: 'project.snb.json', size: '900', parents: ['otherFold12345'], trashed: false });
+        const LF = (it, tk) => run({ op: 'libFix', idToken: tk || OWNER, it });
+        const fixes = () => [...db.keys()].filter((k) => k.startsWith('studioJobs/')).map((k) => Object.assign(SR.fromFields(db.get(k).fields), { id: k.slice(11) })).filter((j) => SR.isLibFix(j));
+        ok((await LF([])).statusCode === 400 && (await LF([{ f: 'R2_jXXXXXXXXXXXXXXXXXXXX', m: 'oldMan12345678' }])).statusCode === 400, 'שדרוג הספרייה: בלי פריטים / R2 — נדחה');
+        rr = await LF([{ f: 'libProj1234567', m: 'oldMan22345678' }, { f: 'libProj1234567', m: 'missing1234567' }]);
+        ok(rr.payload.error === 'lf_none' && !fixes().length, 'שדרוג הספרייה: מניפסט שלא בתיקייה שנשלחה / חסר — לא נכנס');
+        rr = await LF([{ f: 'libProj1234567', m: 'oldMan12345678' }, { f: 'libProj1234567', m: 'oldMan12345678' }, { f: 'otherFold12345', m: 'oldMan12345678' }, { f: 'otherFold12345', m: 'oldMan22345678' }]);
+        const F1 = fixes();
+        ok(rr.payload.ok && rr.payload.n === 2 && F1.length === 1 && F1[0].state === 'queued' && F1[0].uid === 'ownerUid0001' && F1[0].kind === 'dx' && F1[0].rp === ''
+          && F1[0].spec.dx.fix === 1 && F1[0].spec.dx.fx.map((x) => x.m).join() === 'oldMan12345678,oldMan22345678' && SR.memClass(F1[0]) === 'lf',
+          'שדרוג הספרייה: עבודה אחת בתור, בלי כפילויות, כל מניפסט בתיקייה שלו (mk lf)');
+        ok((await LF([{ f: 'libProj1234567', m: 'oldMan12345678' }])).payload.error === 'lf_busy', 'שדרוג הספרייה: אחת בכל פעם');
+        rr = await LF([{ f: 'libProj1234567', m: 'oldMan12345678' }], READER);
+        ok(!rr.payload.ok && fixes().length === 1, 'שדרוג הספרייה: מי שאין לו גישה ל־Drive / לסטודיו — לא יוצר');
+        await patchJobRaw(F1[0].id, { state: 'done', ended: now });
+        rr = await LF([{ f: 'libProj1234567', m: 'oldMan12345678' }]);
+        ok(rr.payload.ok && fixes().length === 1 && fixes()[0].id !== F1[0].id, 'שדרוג הספרייה: אחרי שהסתיימה — חדשה במקומה (הישנה נמחקת)');
+        for (const j of fixes()) db.delete('studioJobs/' + j.id);
+      }
       for (const id of [JP, JN]) await run({ op: 'remove', idToken: OWNER, job: id });
       ok(!db.get('studioJobs/' + R3), 'סטודיו: הפקה מחדש — נמחקת יחד עם העבודה המקורית');
       const odE = db.get('studioOps/ownerUid0001');

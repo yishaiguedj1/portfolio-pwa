@@ -7655,7 +7655,7 @@ export function normLibMan(m) {
   return { job: JOB_RE.test(String(m.job || '')) ? String(m.job) : '', t: String(m.t || '').slice(0, 120), k: LIB_KINDS.includes(m.k) && m.k ? m.k : 'tr',
     fr: lang(m.fr), to: (Array.isArray(m.to) ? m.to : []).map(lang).filter(Boolean).slice(0, 4), tv: m.tv === 1 && m.k === 'vi' ? 1 : 0, d: Math.max(0, Math.min(86400, num(m.d))),
     ch: (Array.isArray(m.ch) ? m.ch.slice(0, 60) : []).filter((c) => c && Number(c.t) >= 0 && Number(c.t) <= 86400 && typeof c.n === 'string' && c.n).map((c) => ({ t: num(c.t), n: c.n.slice(0, 100) })),
-    at: num(m.at), f, pl: normLibPl(m.pl) };
+    at: num(m.at), f, pl: normLibPl(m.pl), px: /^[a-z]{2,8}$/.test(String(m.px || '')) ? String(m.px) : '' };   // px (6/12/2026): הסיבה שהשדרוג לנגן המהיר לא אפשרי — לא נשלח שוב
 }
 /* 5/12/2026: מידע הניגון (libMeta) — null: הקובץ כמו שהוא */
 export function normLibPl(p) {
@@ -7681,6 +7681,7 @@ async function lbLoad() {
     lb.old = o.files.filter((x) => /^video\//.test(x.type));
     lb.st = 'ok'; lb.at = Date.now();
     lbSnapSave();
+    libFixSend(lb.items);   // 6/12/2026: פריטים שנשמרו לפני הנגן המהיר — לשדרוג בשרת (פעם בהפעלה)
   } catch (e) {
     if (seq !== lb.seq) return;
     const c = e && e.code;
@@ -7689,6 +7690,23 @@ async function lbLoad() {
     lb.st = c === 'not_connected' || c === 'revoked' || c === 'not_allowed' ? 'conn' : lb.st === 'ok' ? 'ok' : 'err';
   } finally { if (seq === lb.seq) { lb.busy = false; lb.live = true; lbPaint(); } }
 }
+/* 6/12/2026 (בקשת המשתמש: "שגם כל הסרטונים הקיימים יעבדו לפי העדכון החדש"): פריטים שנשמרו לפני הנגן המהיר (בלי pl ובלי px
+   במניפסט) — לשדרוג בשרת (libFix: העובד אורז את המקור באותו מזהה, מקודד את הווידאו מחדש כשהמפתחות רחוקים, ומוסיף עותקי קול).
+   פעם אחת בכל הפעלה (lfSent, בזיכרון — בלי עוד קריאות לשרתון בכל טעינה); בשרתון — עבודה אחת בכל פעם (lf_busy). בלי הודעה:
+   הפריט מתנגן כמו קודם עד שהמניפסט החדש מגיע (המזהה וזמן השינוי שלו — טעינה מחדש ב־lbLoad) */
+const LF_MAX = 30;   // = LIB_FIX_MAX בשרתון
+const lfSent = new Set();
+export const libFixPick = (items, sent) => (Array.isArray(items) ? items : [])
+  .filter((x) => x && x.m && !x.m.pl && !x.m.px && FID_RE.test(String(x.folder || '')) && x.m.f.some((f) => f.r === 'v') && !sent.has(x.id)).slice(0, LF_MAX);
+function libFixSend(items) {
+  if (!driveOk()) return;
+  const pick = libFixPick(items, lfSent);
+  if (!pick.length) return;
+  for (const x of pick) lfSent.add(x.id);
+  net.api('libFix', { it: pick.map((x) => ({ f: x.folder, m: x.id })) }).catch(() => {});
+}
+/* הנגן עבר לקובץ (onWhy) בפריט ישן — אם הוא עוד לא נשלח (למשל הספרייה נטענה לפני שהיה חיבור ל־Drive) */
+const libFixMaybe = (it) => libFixSend([it]);
 const LIB_KIND_ICO = { tr: 'trans', ka: 'note', vi: 'lect' };
 const lbKindT = (k) => (k === 'ka' ? T('studioLibKKa') : k === 'vi' ? T('studioLibKVi') : T('studioLibKTr'));
 /* השפות על הפוסטר: "EN→HE"; קריוקי — תו */
@@ -7916,6 +7934,8 @@ async function lbFixSave() {
 let lp = null;   // { id, st: 'load' | 'ok' | 'err', ctl, err, why } — הנגן בתוך הדף, כשאין עבודה לנגן ממנה
 function lpStop() { if (lp && lp.wp) { lp.wp(); lp.wp = null; } if (lp && lp.ctl) { lp.ctl.destroy(); lp.ctl = null; } lp = null; }
 const lbItem = (id) => lb.items.find((x) => x.id === id) || null;
+/* 6/12/2026: למה פריט לא נכנס לנגן המהיר (studioplay onWhy) — לפי מזהה הקובץ ב־Drive, עד סוף ההפעלה (בזיכרון בלבד) */
+const lpWhy = new Map();
 async function lpLoad(it) {
   const me = lp, m = it.m;
   try {
@@ -7940,12 +7960,16 @@ async function lpLoad(it) {
     /* 5/12/2026: המקור הארוז (pl במניפסט) — בנגן המהיר, כמו בעבודה: טווחים, פיצול תוך כדי הגעה, דילוג מאוחד ועותקי הקול
        (מ־Drive דרך אותו נתיב של ה־SW). קודם: הקובץ כמו שהוא ב־<video> — פתיחה של ~3.8 שנ׳ ודילוג של 6–12 שנ׳ ב־Drive (נמדד) */
     const abs = (u) => new URL(u, location.href).href, aud = m.f.filter((x) => x.r === 'a');
-    const ladder = src && m.pl ? [{ id: v.id, url: abs(src) }] : null;
-    const alt = ladder && aud.length && aud.length === m.pl.a.length && aud.every((x) => net.mediaUrl(x.id))
+    /* 6/12/2026 (בקשת המשתמש: "שגם כל הסרטונים הקיימים יעבדו לפי העדכון"): פריט ישן (בלי pl) — המקור נשמר בספרייה כמו שהוא
+       ב־R2, וברוב העבודות הוא כבר הקובץ הארוז. מנסים את הנגן המהיר: הנגן קורא את תחילת הקובץ, ואם הוא לא ארוז / הקול לא מתנגן
+       בלי עותק — עובר לקובץ כמו קודם (onWhy), והפריט נזכר (lpWhy) ומסומן לשדרוג בשרת (libFix) */
+    const old = !m.pl && v && !lpWhy.has(v.id);
+    const ladder = src && (m.pl || old) ? [{ id: v.id, url: abs(src) }] : null;
+    const alt = ladder && m.pl && aud.length && aud.length === m.pl.a.length && aud.every((x) => net.mediaUrl(x.id))
       ? aud.map((x, i) => Object.assign({ id: x.id, url: abs(net.mediaUrl(x.id)) }, m.pl.a[i].l ? { l: m.pl.a[i].l } : {}, m.pl.a[i].d ? { d: 1 } : {})) : null;
     me.ctl = createPlayer({ src: src || fb, fallback: src ? fb : '', burned: !src, cues: [], issues: [], T, onError: fail, dead,
       chapters: normChapters(m.ch.map((c) => ({ t: c.t, title: c.n })), m.d), pref: store.settings.pt, onPref: ptSave, resume: rs,
-      ladder, alt, pq: store.settings.pq, onPq: pqSave });
+      ladder, alt, pq: store.settings.pq, onPq: pqSave, onWhy: (w) => { if (v) { lpWhy.set(v.id, w); if (!m.pl) libFixMaybe(it); } } });
     me.wp = wposTrack(wposKeyLib(it), me.ctl.video);
     me.st = 'ok';
     cl.then((c) => { if (lp === me && me.ctl && c.length) me.ctl.setCues(c); }, () => { if (lp === me) flashSafe(T('studioPlLoadErr')); });
@@ -10488,11 +10512,19 @@ const rrRow = (rec, k) => (srcGone(rec)
   : rowNav({ tile: tile('redo', 'green'), label: T('studioRrTitle'), sub: rrSub(rec), onClick: () => go('rr', rec.id), k }));
 function ladderOf(rec) {
   const hl = rec && rec.srv && rec.srv.hl, vid = srcVid(rec);
+  /* 6/12/2026: עבודה שעברה הביתה (R2 פג, הקבצים מהספרייה) בלי איכויות — המקור ב־Drive. הנגן קורא את תחילתו: ארוז (או ששודרג
+     בשרת — libFix) — הנגן המהיר; לא — הקובץ כמו קודם, ובפעם הבאה בהפעלה הזו ישר לקובץ (lpWhy) */
+  if (!hl && vid && !rec.spec.edl && rec.srv.lib && rec.srv.lib.home && !lpWhy.has(vid)) {
+    const u = net.mediaUrl(vid);
+    return u ? [{ id: vid, url: new URL(u, location.href).href }] : null;
+  }
   if (!hl || !vid || hl[0].id !== vid || rec.spec.edl) return null;
   const out = [];
   for (const l of hl) { const u = net.mediaUrl(l.id); if (!u) return null; out.push(Object.assign({}, l, { url: new URL(u, location.href).href })); }
   return out;
 }
+/* הנגן עבר לקובץ (studioplay onWhy) — עבודה שעברה הביתה: בפעם הבאה בהפעלה הזו ישר לקובץ (ladderOf) */
+const whyOf = (rec) => (w) => { const v = srcVid(rec); if (v && rec.srv && rec.srv.lib && rec.srv.lib.home) lpWhy.set(v, w); };
 /* 22/10/2026: עותק הקול לנגן (Opus) — הנגן משתמש בו רק כשהטלפון לא מנגן את הקול המקורי.
    23/10/2026: רשימה — עותק לכל רצועת קול (שפות); כמה רצועות = תמיד דרך העותקים, עם בחירה בתפריט */
 function altOf(rec) {
@@ -10587,7 +10619,7 @@ async function playLoad(rec, phFile) {
     if (!src && !fb) { me.st = 'err'; me.err = 'nosw'; plPaint(); return; }
     me.cues = cues; me.iss = issuesList(cues);
     me.ctl = createPlayer({ src: src || fb, fallback: src ? fb : '', burned: !src, cues, issues: me.iss, chapters: rec.chap || [], T,
-      ladder: src ? ladderOf(rec) : null, alt: src ? altOf(rec) : null, pq: store.settings.pq, onPq: pqSave,   // איכויות לפי ת־נגן
+      ladder: src ? ladderOf(rec) : null, onWhy: whyOf(rec), alt: src ? altOf(rec) : null, pq: store.settings.pq, onPq: pqSave,   // איכויות לפי ת־נגן
       pref: store.settings.pt, onPref: ptSave,   // 23/10/2026: קול וכתוביות — אוטומטי, או מה שנבחר ידנית
       ...rateFlagOpts(rec),   // 25/10/2026: דגל — סימון הכתובית שעל המסך (המשוב שלך)
       resume: resumeOffer(wposOf(rec.id)),   // 5/12/2026: "המשך מ־14:28" או "מההתחלה"
@@ -10860,7 +10892,7 @@ function viPlayer(rec, me) {
   if (!src && !fb) return null;
   const chs = normChapters(me.v.chapters.map((c) => ({ t: c.t0, title: c.title })), me.v.video.dur);
   const ctl = createPlayer({ src: src || fb, fallback: src ? fb : '', burned: false, cues: me.cues || [], issues: [], chapters: chs, T, subLang: me.v.lang.src, orig: true,
-    ladder: src ? ladderOf(rec) : null, alt: src ? altOf(rec) : null, pq: store.settings.pq, onPq: pqSave, pref: store.settings.pt, onPref: ptSave,
+    ladder: src ? ladderOf(rec) : null, onWhy: whyOf(rec), alt: src ? altOf(rec) : null, pq: store.settings.pq, onPq: pqSave, pref: store.settings.pt, onPref: ptSave,
     poster: thumbFor(rec, (u) => { if (va === me && ctl) ctl.setPoster(u); }) });
   const co = outOf(rec, 'cues');
   if (!me.cues && co) net.driveJson(co.id).then((j) => { if (va === me) { me.cues = normCues(j); ctl.setCues(me.cues); } }, () => {});
@@ -11086,7 +11118,7 @@ function pageSubs(p) {
       const me = se;
       const at = me.at >= 0 ? me.at : -1;
       se.ctl = createPlayer({ src: src || fb, fallback: src ? fb : '', burned: !src, cues: se.ed.cues(), T,
-        ladder: src ? ladderOf(rec) : null, pq: store.settings.pq, onPq: pqSave, pref: store.settings.pt, onPref: ptSave,
+        ladder: src ? ladderOf(rec) : null, onWhy: whyOf(rec), pq: store.settings.pq, onPq: pqSave, pref: store.settings.pt, onPref: ptSave,
         poster: at >= 0 ? '' : thumbFor(rec, (u) => { if (se === me && me.ctl && !(me.at >= 0)) me.ctl.setPoster(u); }),   // 21/10/2026: לפי ת־נגן
         onTime: (t) => { if (me.ed && me.ctl) me.ed.time(t, !me.ctl.video.paused); } });
       se.wt = watchTrack(rec, se.ctl.video);   // 25/10/2026: גם הצפייה בעורך הכתוביות

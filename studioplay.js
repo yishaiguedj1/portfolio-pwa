@@ -235,8 +235,9 @@ function bcut(b, rm) {
   o.set(b.subarray(i), p);
   return o;
 }
-/* אתחול → { data, ids } — ids = מזהי רצועות הקול שהוסרו (ריק = לא נגענו) */
-export function stripInitAudio(buf) {
+/* אתחול → { data, ids } — ids = מזהי רצועות הקול שהוסרו (ריק = לא נגענו). keep — רצועת קול שנשארת (6/12/2026: קובץ עם כמה
+   רצועות בלי עותקי קול — הראשונה מתנגנת, כמו <video> עם הקובץ) */
+export function stripInitAudio(buf, keep) {
   const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   const moov = bkids(b, 0, b.length).find((k) => k[0] === 'moov');
   if (!moov) return { data: b, ids: [] };
@@ -245,7 +246,9 @@ export function stripInitAudio(buf) {
   for (const t of kids.filter((k) => k[0] === 'trak')) {
     const hd = bfind(b, t[1] + 8, t[1] + t[2], ['mdia', 'hdlr']), tk = bfind(b, t[1] + 8, t[1] + t[2], ['tkhd']);
     if (!hd || !tk || btyp(b, hd[1] + 12) !== 'soun') continue;
-    ids.push(u32(b, tk[1] + 12 + (b[tk[1] + 8] ? 16 : 8)));
+    const id = u32(b, tk[1] + 12 + (b[tk[1] + 8] ? 16 : 8));
+    if (keep != null && id === keep) continue;
+    ids.push(id);
     rm.push([t[1], t[2]]);
   }
   if (!ids.length || ids.length === kids.filter((k) => k[0] === 'trak').length) return { data: b, ids: [] };   // רק קול — לא נוגעים
@@ -415,11 +418,14 @@ export function pickLevel(levels, pq) {
 export function parseMp4Head(buf) {
   const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  let i = 0, moovEnd = 0, sidx = null;
+  /* 6/12/2026: null = בטוח לא קובץ ארוז (לא MP4, או mdat לפני האינדקס) — הנגן עובר לקובץ מיד; { need } = עוד לא הגיע מספיק.
+     קודם "חסר" ו"לא ארוז" החזירו שניהם null, והזרם של הראש המשיך עד 1MB לפני שוויתר (פריט ספרייה ישן שלא נארז) */
+  if (b.length >= 8 && String.fromCharCode(b[4], b[5], b[6], b[7]) !== 'ftyp') return null;
+  let i = 0, moovEnd = 0, sidx = null, part = false;
   while (i + 8 <= b.length) {
     let sz = dv.getUint32(i), hd = 8;
     const t = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
-    if (sz === 1) { if (i + 16 > b.length) break; sz = dv.getUint32(i + 8) * 4294967296 + dv.getUint32(i + 12); hd = 16; }
+    if (sz === 1) { if (i + 16 > b.length) { part = true; break; } sz = dv.getUint32(i + 8) * 4294967296 + dv.getUint32(i + 12); hd = 16; }
     if (sz < hd) return null;
     if (t === 'moov') moovEnd = i + sz;
     if (t === 'sidx') { sidx = { o: i, sz, c: i + hd }; break; }
@@ -427,7 +433,8 @@ export function parseMp4Head(buf) {
     if (t === 'mdat') return null;   // 5/12/2026: קובץ רגיל (לא מקוטע) — לא מבקשים עוד ועוד בתים
     i += sz;
   }
-  if (!moovEnd || !sidx) return moovEnd && i + 8 > b.length ? { need: b.length * 2 } : null;
+  if (!sidx) return part || i + 8 > b.length ? { need: Math.max(b.length * 2, 64) } : null;
+  if (!moovEnd) return null;
   if (sidx.o + sidx.sz > b.length) return { need: sidx.o + sidx.sz };
   let p = sidx.c;
   const ver = b[p]; p += 4;
@@ -1175,7 +1182,7 @@ export function createPlayer(opts) {
       const f = () => {
         const q = L.n >= 16 ? parseMp4Head(L.buf.subarray(0, L.n)) : null;
         if (q && !q.need) { L.subs.delete(f); res(q); return; }
-        if ((!q && L.n >= 16 && L.n >= (1 << 20)) || L.done || destroyed) { L.subs.delete(f); L.stop(); rej(L.err || new Error('head')); }
+        if ((!q && L.n >= 16) || L.done || destroyed) { L.subs.delete(f); L.stop(); rej(L.err || new Error('head')); }
       };
       L.subs.add(f); f();
     });
@@ -1216,6 +1223,9 @@ export function createPlayer(opts) {
       const playable = !ats.length || (!!aC && isType('audio/mp4; codecs="' + aC + '"'));
       const alts = alts0.length && (alts0.length > 1 || !playable) && isType('audio/mp4; codecs="opus"') && ahs.every(Boolean) ? alts0 : null;
       if (!alts && !playable) throw new Error('codec');   // אין קול שהטלפון מנגן — הקובץ, עם הפענוח בדפדפן (audioFix)
+      /* 6/12/2026: כמה רצועות קול בלי עותקים (פריט ספרייה ישן, או עותק שלא נטען) — MSE מנגן רצועה אחת: הראשונה, כמו <video>
+         עם הקובץ; השאר יוצאות מהאתחול ומהקטעים. קודם — כל הרצועות נכנסו ל־SourceBuffer אחד */
+      const keepA = !alts && ats.length > 1 ? ats[0].id : null;
       altsNow = alts && alts.length > 1 ? alts : [];
       await hlsP.catch(() => {});
       if (alts && !window.HlsAlt) { await import(full); window.HlsAlt = true; }
@@ -1234,7 +1244,7 @@ export function createPlayer(opts) {
       const addFile = (url, h, strip) => {
         const segs = groupSegs(h.segs);
         let d = h.buf.slice(0, h.init), ids = [];
-        if (strip) { const x = stripInitAudio(d); d = x.data; ids = x.ids; }
+        if (strip) { const x = stripInitAudio(d, strip === true ? null : strip.keep); d = x.data; ids = x.ids; }
         const ti = initTiming(d), i0 = h.buf.subarray(0, h.init);
         const f = { u: url, segs, at: new Map(segs.map((x, j) => [x.o, j])), d: ti.data, shift: ti.shift, ids, ready: null,
           trex: trexOf(i0), ts: initTiming(i0).ts, vid: (mp4Info(i0).tracks.find((t) => t.kind === 'vide') || {}).id, split: true };
@@ -1245,7 +1255,7 @@ export function createPlayer(opts) {
       L.forEach((l, i) => {
         const h = heads[i];
         if (!h) return;
-        const f = addFile(l.url, h, !!alts), uri = base + i + '.m3u8', t = i === si ? tr0 : tracks(h), v0 = t.find((x) => x.kind === 'vide') || {};
+        const f = addFile(l.url, h, alts ? true : keepA != null ? { keep: keepA } : false), uri = base + i + '.m3u8', t = i === si ? tr0 : tracks(h), v0 = t.find((x) => x.kind === 'vide') || {};
         const a0 = t.find((x) => x.kind === 'soun'), [bw, abw] = rate(f.segs);
         const c = l.c || (v0.codec ? [v0.codec, a0 && !alts ? A_FOURCC[a0.c] || '' : ''].filter(Boolean).join(',') : '');
         texts.set(uri, mediaPlaylist(l.url, h.init, f.segs));
@@ -1424,12 +1434,17 @@ export function createPlayer(opts) {
       hls.on(Hls.Events.ERROR, (e, d) => {
         if (!d || !d.fatal) return;
         if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !healed) { healed = true; hls.recoverMediaError(); return; }
+        if (typeof opts.onWhy === 'function') { try { opts.onWhy('hls:' + String(d.details || '')); } catch (x) {} }
         toFile(v.currentTime || 0);
       });
       hls.attachMedia(v);
       hls.loadSource(base + 'm.m3u8');
     } catch (e) {
-      if (!destroyed) toFile(rsm ? 0 : want > 0 ? want : 0);
+      if (destroyed) return;
+      /* 6/12/2026: למה לא בנגן המהיר — 'top' (הקובץ לא ארוז), 'codec' (קול שהטלפון לא מנגן בלי עותק) וכו׳. הספרייה זוכרת
+         ולא מנסה שוב, ופריט שצריך עבודה בשרת (עותק קול / אריזה) — מסומן לשדרוג */
+      if (typeof opts.onWhy === 'function') { try { opts.onWhy(String((e && e.message) || 'err')); } catch (x) {} }
+      toFile(rsm ? 0 : want > 0 ? want : 0);
     }
   }
 
