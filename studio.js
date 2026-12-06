@@ -3490,7 +3490,8 @@ const RW_K = ['asr', 'spk', 'lid', 'al', 'rd', 'ocr', 'x'];
 function rwLine(rec) {
   const w = rec && rec.srv && rec.srv.prog && rec.srv.prog.rw;
   if (!w || typeof w !== 'object' || !RW_K.includes(w.k)) return '';
-  const s = T({ asr: 'studioRwKasr', spk: 'studioRwKspk', lid: 'studioRwKlid', al: 'studioRwKal', rd: 'studioRwKrd', ocr: 'studioRwKocr', x: 'studioRwKx' }[w.k]);
+  const s = { asr: () => T('studioRwKasr'), spk: () => T('studioRwKspk'), lid: () => T('studioRwKlid'), al: () => T('studioRwKal'),
+    rd: () => T('studioRwKrd'), ocr: () => T('studioRwKocr'), x: () => T('studioRwKx') }[w.k]();
   if (w.w === 'q' && +w.q >= 1) return +w.q > 1 ? T('studioRwQ', { s, n: Math.round(+w.q) - 1 }) : T('studioRwQ0', { s });
   if (w.w === 's' && +w.n >= 1) return +w.n > 1 ? T('studioRwS', { s, n: Math.round(+w.n) }) : T('studioRwS1', { s });
   return '';
