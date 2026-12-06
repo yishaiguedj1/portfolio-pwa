@@ -1290,8 +1290,13 @@ page('gold', { tab: 'imp', parent: 'imp', title: () => t('admGoldT'), render(p) 
   if (!D.gj) { needGold(); p.append(h('p', 'adm-dt', t('admLoading'))); return; }
   if (D.gj.err) { p.append(h('p', 'adm-note', t('admErr'))); return; }
   const jobs = D.gj.jobs.filter((j) => !j.sm && !isVi(j)), srcs = jobs.filter((j) => j.gd && j.state === 'done' && !j.gs);   // PR 1.6: הניתוח — בעמוד משלו (viGold)
+  const wsrcs = jobs.filter((j) => j.ws === 1 || srcs.includes(j));   // 6/12/2026: מקורות לגל בלי ייחוס (ws מהשרתון = S.isWaveSrc)
   p.append(h('p', 'adm-sub', t('admGoldSub')));
-  if (!srcs.length) { p.append(list(row({ c: 'gray', ic: '◎', t: t('admGoldNone'), s: t('admGoldNoneS') }))); return; }
+  if (!srcs.length) {
+    p.append(list(row({ c: 'gray', ic: '◎', t: t('admGoldNone'), s: t('admGoldNoneS') })));
+    if (wsrcs.length) paintWave(p, jobs, srcs, false, wsrcs);   // בלי זהב — רק הגל, על עבודות שהסתיימו
+    return;
+  }
   if (!srcs.some((j) => j.id === D.gSrc)) D.gSrc = srcs[0].id;
   if (!D.gModes) D.gModes = new Set(['perf']);
   const src = srcs.find((j) => j.id === D.gSrc);
@@ -1326,18 +1331,25 @@ page('gold', { tab: 'imp', parent: 'imp', title: () => t('admGoldT'), render(p) 
       row({ c: j.state === 'done' ? (j.gq ? 'green' : 'gray') : j.state === 'failed' ? 'red' : 'blue', ic: '◎', t: modeName(j.spec && j.spec.mode) + (j.spec && j.spec.xe ? ' · ' + (j.spec.xe.tl ? t('admGoldXeTagAll') : t('admGoldXeTag')) : '') + (j.spec && j.spec.xg ? ' · ' + t('admGoldXgTag') : '') + ' · ' + day(j.created), s: stTxt(j),
         v: jobUsd(j) ? usd(jobUsd(j)) : '' }))));
   }
-  paintWave(p, jobs, srcs);
+  paintWave(p, jobs, srcs, false, wsrcs);
   p.append(h('p', 'adm-foot', t('admGoldFoot')));
 } });
 /* ---- "הרץ גל" (02/11/2026, תוכנית איכות התרגום 1.8): עד 3 זרועות (מצב + דגלי xf) × כל עבודות הזהב, בקריאת goldRun אחת
    משולבת; רק SRT. הניתוח (זוגות עיוורים, MQM) — tools/quality-bench.py מחוץ לטלפון. מנהל בלבד (השרתון אוכף) ---- */
-const XF_KEYS = ['smf', 'gq', 'qskip', 'rvs60', 'vwin'], GOLD_ARMS = 4;   // = S.XF_KEYS / S.GOLD_ARMS בשרתון ו־translator/xflags.py
-function paintWave(p, jobs, srcs, vi) {
+const XF_KEYS = ['smf', 'gq', 'qskip', 'rvs60', 'vwin', 'lng1', 'fxs', 'nvf', 'qc195'], GOLD_ARMS = 4;   // = S.XF_KEYS / S.GOLD_ARMS בשרתון ו־translator/xflags.py
+const ACT_MAX = 50;   // = S.MAX_ACTIVE_ADMIN — עבודות פתוחות בבת אחת; גל גדול מזה נדחה בשרתון (too_many)
+// wsrcs (6/12/2026, בדיקת העומק גל 2): מקורות בלי ייחוס — עבודות תרגום שהסתיימו (ws). המתג W.nr מחליף את רשימת המקורות; אז כל
+// זרוע נשלחת עם רשימה מפורשת ועד GOLD_MAX מקורות. ההשוואה מול האדם — tools/learn-vs-human.py --cmp, מחוץ לאפליקציה
+function paintWave(p, jobs, srcs, vi, wsrcs) {
   // PR 1.6: גם לניתוח (vi) — מצב נפרד, דגלי v… בלבד, והתוצאות רק של הגל מאותו סוג
   const W = vi ? (D.vwv || (D.vwv = {})) : (D.trw || (D.trw = {})), XK = XF_KEYS.filter((k) => (k[0] === 'v') === !!vi);
   // PR 1.7: ניתוח — ארבע הזרועות של ה2 (6.6): א/א′ "רגיל" (A/A), ב "ביצועים", ג "רגיל" + vwin. ‏rvs60 הוא דגל תרגום
   if (!W.arms) W.arms = vi ? [{ m: 'std', xf: [] }, { m: 'std', xf: [] }, { m: 'perf', xf: [] }, { m: 'std', xf: ['vwin'] }]
     : [{ m: 'std', xf: [] }, { m: 'std', xf: ['rvs60'] }];
+  const nrOk = !vi && !!(wsrcs && wsrcs.length), hasGold = srcs.length > 0;
+  if (!nrOk) W.nr = false; else if (!srcs.length) W.nr = true;
+  if (W.nrWas !== !!W.nr) { W.nrWas = !!W.nr; W.src = W.nr ? new Set() : null; W.arms.forEach((a) => { a.src = null; }); }   // מתג — בחירה מחדש
+  srcs = W.nr ? wsrcs : srcs;
   if (!W.src) W.src = new Set(srcs.map((j) => j.id));
   for (const id of Array.from(W.src)) if (!srcs.some((j) => j.id === id)) W.src.delete(id);
   const ss = srcs.filter((j) => W.src.has(j.id)), arms = W.arms;
@@ -1360,17 +1372,22 @@ function paintWave(p, jobs, srcs, vi) {
   });
   if (arms.length < GOLD_ARMS) rows.push(row({ c: 'gray', ic: '+', t: t('admWaveAdd'), on: () => { arms.push({ m: arms[0].m, xf: [] }); W.open = arms.length - 1; paint(); } }));
   p.append(grp(t('admWaveT')), h('p', 'adm-sub', t(vi ? 'admViWaveS' : 'admWaveS')), list(...rows));
-  p.append(grp(t('admWaveSrcs')), list(...srcs.map((j) => row({ c: W.src.has(j.id) ? 'orange' : 'gray', ic: W.src.has(j.id) ? '✓' : '',
-    t: (j.spec && j.spec.name) || j.id, on: () => { if (W.src.has(j.id)) W.src.delete(j.id); else W.src.add(j.id); paint(); } }))));
+  const nrRow = nrOk ? [row({ c: W.nr ? 'purple' : 'gray', ic: W.nr ? '✓' : '', t: t('admWaveNr'), s: fmt(t('admWaveNrS'), { n: GOLD_MAX }),
+    on: () => { if (hasGold) { W.nr = !W.nr; paint(); } } })] : [];   // בלי זהב — תמיד בלי ייחוס
+  p.append(grp(t('admWaveSrcs')), list(...nrRow, ...srcs.map((j) => row({ c: W.src.has(j.id) ? 'orange' : 'gray', ic: W.src.has(j.id) ? '✓' : '',
+    t: (j.spec && j.spec.name) || j.id, s: W.nr ? day(j.created) : '', on: () => { if (W.src.has(j.id)) W.src.delete(j.id); else W.src.add(j.id); paint(); } }))));
   const armSrc = (a) => (a.src ? srcs.filter((j) => a.src.includes(j.id)) : ss);
   const n = arms.reduce((x, a) => x + armSrc(a).length, 0), mins = Math.round(arms.reduce((x, a) => x + armSrc(a).reduce((y, j) => y + ((j.spec && +j.spec.dur) || 0), 0), 0) / 60);
   const tot = arms.reduce((x, a) => x + (a.bt ? 0.5 : 1) * armSrc(a).reduce((y, j) => y + (goldEst(j, a.m) || 0), 0), 0);   // bt: בערך חצי (רק במנוע api)
   const busy = jobs.some((j) => j.gs && ['new', 'queued', 'running'].includes(j.state));   // השרתון: גל אחד בכל רגע (gold_busy), גם בין תרגום לניתוח
-  const b = h('button', 'btn', fmt(t('admWaveRun'), { n, u: usd(tot) })); b.type = 'button'; b.disabled = !n || busy || n > GOLD_MAX * arms.length || arms.some((a) => !armSrc(a).length);
+  const room = ACT_MAX - D.gj.jobs.filter((j) => ['new', 'queued', 'running'].includes(j.state)).length;   // = הבדיקה של too_many בשרתון
+  const nSrc = new Set(arms.flatMap((a) => armSrc(a).map((j) => j.id))).size;
+  const b = h('button', 'btn', fmt(t('admWaveRun'), { n, u: usd(tot) })); b.type = 'button';
+  b.disabled = !n || busy || n > GOLD_MAX * arms.length || arms.some((a) => !armSrc(a).length) || n > room || (W.nr && nSrc > GOLD_MAX);
   b.addEventListener('click', () => busyGuard(() => askConfirm(fmt(t('admWaveQ'), { n, m: mins, u: usd(tot) }), async () => {
     b.disabled = true;
-    const r = await api('goldRun', { ok: true, arms: arms.map((a) => { const x = armSrc(a);
-      return Object.assign({ mode: a.m, xf: a.xf }, a.bt ? { bt: 1 } : {}, x.length === srcs.length ? {} : { src: x.map((j) => j.id) }); }) });
+    const r = await api('goldRun', Object.assign({ ok: true, arms: arms.map((a) => { const x = armSrc(a);
+      return Object.assign({ mode: a.m, xf: a.xf }, a.bt ? { bt: 1 } : {}, !W.nr && x.length === srcs.length ? {} : { src: x.map((j) => j.id) }); }) }, W.nr ? { nr: true } : {}));
     if (!r.ok) { flash(t('admErr') + ' · ' + (r.error || '')); b.disabled = false; return; }
     let bad = 0;
     for (const j of r.jobs || []) { const s2 = await api('start', { job: j.id, ow: true }); if (!s2.ok) bad++; }
@@ -1378,6 +1395,7 @@ function paintWave(p, jobs, srcs, vi) {
     needGold(true);
   })));
   const br = h('div', 'btn-row'); br.append(b); p.append(br, h('p', 'adm-foot', fmt(t('admWaveSum'), { n, m: mins })));
+  if (n > room || (W.nr && nSrc > GOLD_MAX)) p.append(h('p', 'adm-foot', fmt(t('admWaveCap'), { n: Math.max(0, room), s: GOLD_MAX })));
   if (busy) p.append(h('p', 'adm-foot', t('admGoldBusy')));
   // הגל האחרון: לכל זרוע — כמה הסתיימו ומה עלה (העבודות עם wa, מהקריאה האחרונה)
   const wj = jobs.filter((j) => j.gs && j.wa >= 0 && isVi(j) === !!vi), last = wj.reduce((x, j) => Math.max(x, j.created || 0), 0);

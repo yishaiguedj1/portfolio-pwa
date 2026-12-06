@@ -239,7 +239,10 @@ const adsList = sh.split('val ADS')[1].split('.split(Regex')[0];
 ok(/val blk = !req\.isForMainFrame && blockReq\(t, req\.url\.host\)/.test(act) && /if \(blk\) return EMPTY\(\)/.test(act), 'חסימה: אף פעם לא הדף הראשי של טאב');
 ok(/site\(h\) == site\(pageHost\)/.test(sh) && !/googletagmanager\.com/.test(adsList) && !/connect\.facebook\.net/.test(adsList), 'חסימה: רק צד שלישי, בלי googletagmanager ו־connect.facebook.net');
 ok(!/youtube|googlevideo|ytimg/.test(adsList), 'חסימה: שום שרת של יוטיוב');
-ok(/fun shieldOn\(host: String\) = shield && rules\[/.test(act) && /fun toggleSiteShield\(t: BrTab\)/.test(act), 'הגנה לכל אתר — אפשר לכבות באתר שנשבר');
+ok(/fun shieldOn\(t: BrTab[^)]*\)[^{]*\{\s*if \(!shield\) return false/.test(act) && /!BrShield\.allowed\(rules, h, url\)/.test(act) && /fun setSiteBlock\(t: BrTab, on: Boolean\)/.test(act) && /fun setPageBlock\(t: BrTab, on: Boolean\)/.test(act), 'הגנה לכל אתר — אפשר לכבות באתר שנשבר');
+// 05/12/2026: הרשימה הלבנה — אתר או דף; בטאב פרטי רק בזיכרון (לא נשמר ולא מסתנכרן)
+ok(/t\.private && BrShield\.allowed\(privAllow, h, url\)/.test(act) && /if \(!t\.private\) \{ setRule\(host, f\); return \}/.test(act) && !/prefs\.\w+ = [^\n]*privAllow/.test(act), 'רשימה לבנה: בטאב פרטי רק בזיכרון');
+ok(/!shieldOn\(t, t\.page, pageHost\) \|\| !BrShield\.blocks/.test(act), 'רשימה לבנה: החסימה בודקת את הדף של הטאב');
 ok(/onetrust-reject-all-handler/.test(sh) && !/accept-all|AcceptAll|accept_all/i.test(sh.split('COOKIE_JS')[1].split('PLAY_JS')[0]), 'הודעות עוגיות: דחייה, אף פעם לא הסכמה');
 ok(/if \(known == -1\) \{ then\(false\); return \}/.test(act) && /val known = if \(private \|\| r == null\) 0/.test(act), 'הרשאות לאתר נזכרות — לא בטאב פרטי');
 ok(/fun encode\(rules: Collection<SiteRule>\)/.test(sh) && !/org\.json/.test(sh), 'הגדרות אתרים בלי JSON (נבדק ב־JVM)');
