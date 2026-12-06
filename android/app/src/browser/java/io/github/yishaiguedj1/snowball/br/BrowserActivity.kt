@@ -91,7 +91,7 @@ import io.github.yishaiguedj1.snowball.dm.DmStore
  */
 class BrowserActivity : ComponentActivity() {
     enum class Screen { PAGE, SWITCHER, HISTORY, BOOKMARKS, SETTINGS, ENGINE, PASSWORDS, PRIVACY, BARPOS, IMPORT, CHROME, SITES, SITE, VIDEO, CLOUD, RECENT, USERS, LAB, TASKS, GROUPS, TOOLBAR, GESTURES, PERF, NTPSET, KEYS,
-        SCRIPTS, WATCHES, MACROS, READER, READLIST, NOTES }
+        SCRIPTS, WATCHES, MACROS, READER, READLIST, NOTES, ALLOW }
     /** עמודי המשנה של ההגדרות — "חזור" מהם חוזר להגדרות, לא לדף (אתר אחד — חוזר לרשימת האתרים) */
     private val settingsSubs = setOf(Screen.ENGINE, Screen.PASSWORDS, Screen.PRIVACY, Screen.BARPOS, Screen.IMPORT, Screen.CHROME, Screen.SITES, Screen.VIDEO, Screen.CLOUD, Screen.USERS, Screen.LAB, Screen.TOOLBAR, Screen.GESTURES, Screen.PERF, Screen.NTPSET, Screen.KEYS)
     data class PermAsk(val host: String, val kind: Int, val go: (Boolean) -> Unit)   // kind: 1 מצלמה, 2 מיקרופון, 3 שניהם, 4 מיקום
@@ -1066,6 +1066,7 @@ class BrowserActivity : ComponentActivity() {
             finding -> stopFind()
             editing -> editing = false
             screen == Screen.SITE -> screen = Screen.SITES
+            screen == Screen.ALLOW -> screen = Screen.PRIVACY
             screen == Screen.READER -> { screen = readerBack; reader = null }
             floatWin != null && screen == Screen.PAGE && !editing -> floatWin = null
             screen in settingsSubs -> screen = Screen.SETTINGS
@@ -1306,14 +1307,72 @@ class BrowserActivity : ComponentActivity() {
 
     /* ---------------- שלב 3: ההגנה, הודעות העוגיות ומהירות הווידאו ---------------- */
 
-    /** ההגנה פועלת באתר הזה? (המתג הכללי, וכלום לא כובה לאתר — "הגנה באתר הזה" בפרטי האתר) */
-    fun shieldOn(host: String) = shield && rules[host.lowercase().removePrefix("www.")]?.shield != false
+    /** ההגנה פועלת בדף הזה? המתג הכללי, והאתר והדף לא ברשימה הלבנה (בטאב פרטי — גם ברשימה של הפרטיים) */
+    fun shieldOn(t: BrTab, url: String = t.page.ifEmpty { t.url }, h: String = BrStore.hostOf(url)): Boolean {
+        if (!shield) return false
+        return !BrShield.allowed(rules, h, url) && !(t.private && BrShield.allowed(privAllow, h, url))
+    }
+
+    /**
+     * הרשימה הלבנה של טאבים פרטיים — רק בזיכרון (לא נשמרת, לא מסתנכרנת ונמחקת כשהאפליקציה נסגרת), כמו כל מה שקורה
+     * בטאב פרטי. בטאב רגיל — ב־rules (נשמרת ומסתנכרנת עם שאר הגדרות האתר).
+     */
+    @Volatile private var privAllow: Map<String, BrShield.SiteRule> = emptyMap()
+    private fun allowMap(t: BrTab) = if (t.private) privAllow else rules
+    fun siteAllowed(t: BrTab) = BrShield.siteAllowed(allowMap(t), BrStore.hostOf(t.url))
+    fun pageAllowed(t: BrTab) = BrShield.pageAllowed(allowMap(t), BrStore.hostOf(t.url), t.url)
+
+    private fun editAllow(t: BrTab, host: String, f: (BrShield.SiteRule) -> BrShield.SiteRule) {
+        if (!t.private) { setRule(host, f); return }
+        val m = LinkedHashMap(privAllow)
+        val r = f(m[host] ?: BrShield.SiteRule(host))
+        if (r.empty) m.remove(host) else m[host] = r
+        privAllow = m; sitesRev++
+    }
+
+    /** "חסימה באתר הזה" — כיבוי מכניס את האתר לרשימה הלבנה; הדלקה מוציאה אותו (גם כשהוא שם דרך השרת שמעליו) */
+    fun setSiteBlock(t: BrTab, on: Boolean) {
+        val h = BrShield.hostKey(BrStore.hostOf(t.url)).ifEmpty { return }
+        if (on) { var at = BrShield.allowedAt(allowMap(t), h); while (at != null) { val x = at; editAllow(t, x) { it.copy(shield = true) }; at = BrShield.allowedAt(allowMap(t), h) } }
+        else editAllow(t, h) { it.copy(shield = false) }
+        t.web?.reload()
+    }
+
+    /** "חסימה בדף הזה" — כיבוי מכניס רק את הדף הזה (בלי שאילתה ועוגן) לרשימה הלבנה */
+    fun setPageBlock(t: BrTab, on: Boolean) {
+        val h = BrShield.hostKey(BrStore.hostOf(t.url)).ifEmpty { return }
+        val p = BrShield.pathOf(t.url)
+        editAllow(t, h) { r -> r.copy(pages = if (on) r.pages - p else (r.pages - p + p).takeLast(BrShield.MAX_PAGES)) }
+        t.web?.reload()
+    }
+
+    /** הרשימה הלבנה במסך ההגדרות: הוספה ידנית (אתר או דף) והסרה. מחזיר false כשמה שהוקלד אינו כתובת */
+    fun addAllow(input: String): Boolean {
+        val (h, p) = BrShield.parseAllow(input) ?: return false
+        if (p == null) setRule(h) { it.copy(shield = false) }
+        else setRule(h) { r -> (r.copy(pages = (r.pages - p + p).takeLast(BrShield.MAX_PAGES))) }
+        reloadHost(h)
+        return true
+    }
+    /** הרשימה הלבנה למסך: (שרת, null) = כל האתר, (שרת, נתיב) = דף אחד — לפי השרת */
+    fun allowList(): List<Pair<String, String?>> = rules.values.sortedBy { it.host }.flatMap { r ->
+        (if (!r.shield) listOf<Pair<String, String?>>(r.host to null) else emptyList()) + r.pages.sorted().map { r.host to it }
+    }
+    fun removeAllow(host: String, page: String?) {
+        if (page == null) setRule(host) { it.copy(shield = true) } else setRule(host) { r -> r.copy(pages = r.pages - page) }
+        reloadHost(host)
+    }
+    /** הטאבים הרגילים של האתר (והשרתים שמתחתיו) נטענים מחדש — כדי שהשינוי ייראה מיד */
+    private fun reloadHost(h: String) = tabs.filter { !it.private }.forEach { t ->
+        val x = BrShield.hostKey(BrStore.hostOf(t.url))
+        if (x == h || x.endsWith(".$h")) runCatching { t.web?.reload() }
+    }
     fun rule(host: String) = rules[host] ?: BrShield.SiteRule(host)
 
     /** רץ בת׳רד של הרשת: בקשה של פרסום/מעקב מצד שלישי — נחסמת ונספרת */
     private fun blockReq(t: BrTab, reqHost: String?): Boolean {
         val pageHost = BrStore.hostOf(t.page)
-        if (reqHost == null || !shieldOn(pageHost) || !BrShield.blocks(reqHost, pageHost)) return false
+        if (reqHost == null || !shieldOn(t, t.page, pageHost) || !BrShield.blocks(reqHost, pageHost)) return false
         // מונה בלי ציור על כל בקשה שנחסמה: מצטבר, ומתעדכן במסך פעם בחצי שנייה
         if (t.blkQ.getAndIncrement() == 0) ui.postDelayed({ val n = t.blkQ.getAndSet(0); t.blocked += n; blkNew += n }, 500)
         return true
@@ -1323,7 +1382,7 @@ class BrowserActivity : ComponentActivity() {
     private fun pageScripts(t: BrTab, w: WebView, url: String) {
         if (!url.startsWith("http")) return
         val host = BrStore.hostOf(url)
-        if (cookies && shieldOn(host)) runCatching { w.evaluateJavascript(BrShield.COOKIE_JS, null) }
+        if (cookies && shieldOn(t, url, host)) runCatching { w.evaluateJavascript(BrShield.COOKIE_JS, null) }
         val sp = rules[host]?.speed ?: 100
         if (sp != 100) runCatching { w.evaluateJavascript(BrShield.speedJs(sp), null) }
         if (heFix) runCatching { w.evaluateJavascript(BrPro.HEBREW_JS, null) }
@@ -1351,13 +1410,6 @@ class BrowserActivity : ComponentActivity() {
 
     fun forgetSite(host: String) { setRule(host) { BrShield.SiteRule(host) }; if (screen == Screen.SITE) screen = Screen.SITES }
     fun forgetAllSites() { rules = emptyMap(); prefs.sites = ""; sitesRev++ }
-
-    /** "הגנה באתר הזה" (מפרטי האתר) — ונטען מחדש, כדי שיראו מיד את ההבדל */
-    fun toggleSiteShield(t: BrTab) {
-        val h = BrStore.hostOf(t.url).ifEmpty { return }
-        setRule(h) { it.copy(shield = !it.shield) }
-        t.web?.reload()
-    }
 
     /** מהירות הווידאו — לדף הזה עכשיו, ונזכרת לאתר (100 = רגיל) */
     fun pickSpeed(pct: Int) {

@@ -213,8 +213,22 @@
     <string name="brSpeedFoot">המהירות נשמרת לאתר הזה — גם בסרטון הבא.</string>
     <string name="brSpeedNormal">רגילה</string>
     <string name="brShieldSite">הגנה באתר הזה</string>
+    <string name="brBlockAll">בכל הדפדפן</string>
+    <string name="brBlockSite">באתר הזה</string>
+    <string name="brBlockPage">בדף הזה</string>
+    <string name="brAllowSiteFoot">האתר ברשימה הלבנה — לא נחסם בו כלום.</string>
+    <string name="brAllowPageFoot">הדף ברשימה הלבנה — לא נחסם בו כלום.</string>
+    <string name="brAllowList">רשימה לבנה</string>
+    <string name="brAllowFoot">כאן לא נחסמים פרסומות ומעקבים. אתר — כל הדפים שלו; דף — רק הוא.</string>
+    <string name="brAllowNone">הרשימה ריקה</string>
+    <string name="brAllowAdd">הוספת אתר או דף</string>
+    <string name="brAllowAddBtn">הוספה</string>
+    <string name="brAllowHint">כתובת של אתר (example.com) — כל האתר; כתובת עם נתיב — רק הדף הזה.</string>
+    <string name="brAllowBad">זו לא כתובת של אתר.</string>
+    <string name="brAllowWholeSite">כל האתר</string>
+    <string name="brAllowOnePage">דף אחד</string>
+    <plurals name="brAllowPages"><item quantity="one">דף אחד בלי חסימה</item><item quantity="two">2 דפים בלי חסימה</item><item quantity="other">%1$d דפים בלי חסימה</item></plurals>
     <string name="brShieldSiteOn">נחסמו %1$d פרסומות ומעקבים בדף הזה.</string>
-    <string name="brShieldSiteOff">ההגנה כבויה באתר הזה — אם הוא נשבר בגללה.</string>
     <string name="brSiteSettings">הגדרות האתר</string>
     <string name="brVideoTitle">וידאו</string>
     <string name="brBgShort">ברקע</string>
