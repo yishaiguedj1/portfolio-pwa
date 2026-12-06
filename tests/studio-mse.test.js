@@ -56,6 +56,29 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
   const c0 = F.calls.length;
   ok(same(await rc.read('u', 620, 650), 620) && F.calls.length === c0, 'put: בתים שהגיעו בזרם של הראש — בלי בקשה');
 
+  /* 6/12/2026: מטמון הראש במכשיר — המפתח בלי query, בדיקת הגודל מול Content-Range, ובלי IndexedDB — בלי מטמון (מיד) */
+  ok(P.hcKey('https://x.app/studio-media/abc?sig=SECRET#t=3') === 'https://x.app/studio-media/abc' && P.hcKey('blob:https://x/1') === '' && P.hcKey('') === '', 'hcKey: הכתובת הקבועה בלי query (בלי קישורים חתומים), רק http(s)');
+  {
+    const seen = [];
+    F = mk(); rc = P.rangeCache(F.get, 1 << 20, (u, o, n2) => seen.push([u, o, n2]));
+    rc.setSize('u', 1000);
+    await rc.read('u', 0, 9);
+    ok(!seen.length, 'onSize: אותו גודל — שקט');
+    rc.setSize('u', 777);
+    ok(seen.length === 1 && seen[0].join() === 'u,1000,777' && rc.size('u') === 777, 'onSize: גודל אחר מזה שהיה ידוע (הראש מהמכשיר, הקובץ הוחלף) — מדווח');
+    rc.setSize('v', 5);
+    ok(seen.length === 1, 'onSize: גודל ראשון לקובץ — לא נחשב שינוי');
+  }
+  {
+    const t0 = Date.now(), m = await P.hcGet(['https://x/a']);
+    ok(m instanceof Map && m.size === 0 && Date.now() - t0 < 100, 'hcGet בלי IndexedDB — ריק ומיד (מתחילים מהרשת)');
+    P.hcPut('https://x/a', 10, new Uint8Array(4)); P.hcDel('https://x/a');
+    ok(P.HC_BYTES === 1 << 20 && P.HC_N === 300 && P.HC_WAIT <= 300, 'תקרות: ראש עד 1MB, 300 קבצים, המתנה קצרה');
+  }
+  const spj = read('studioplay.js');
+  ok(/const keep = \(url, h\) => \{ if \(h && !fromHc\.has\(url\) && h\.segs\.length && rc\.size\(url\) > 0\) hcPut/.test(spj) && /hcDel\(hcKey\(u\)\);\s+if \(fromHc\.has\(u\) && !destroyed && rc === rc0\)/.test(spj)
+    && /if \(destroyed \|\| \(rc0 && rc !== rc0\)\) return;/.test(spj), 'הנגן: ראש מהרשת נשמר עם הגודל; גודל אחר — נמחק, ומהמכשיר — לקובץ בלי להתחיל פעמיים');
+
   /* ---------- 2. התיקון ב־hls.js (tools/hls-patch.js) ---------- */
   const HP = require(path.join(root, 'tools/hls-patch.js'));
   const ver = read('vendor/hls/VERSION');

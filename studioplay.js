@@ -498,8 +498,10 @@ export const RC_MAX = 96 * 1024 * 1024;                              // בתים
 export const PRE_SEC = 8, PRE_BYTES = 24 * 1024 * 1024, PRE_MAX = 3;  // מראש: עד 8 שנ׳ / 24MB / 3 קטעים אחרי מה שהנגן ביקש
 /* get(url, a, b, signal, onHead(total)) → Promise<ArrayBuffer> (טווח כולל a..b; onHead — כשהכותרות הגיעו, עם גודל הקובץ אם ידוע).
    read מרכיב מהזיכרון, מבקשות שכבר בדרך ומהרשת רק לחלק החסר; תשובה קצרה (סוף הקובץ / תקרה) — ממשיכים מאיפה שנעצרה */
-export function rangeCache(get, max = RC_MAX) {
+export function rangeCache(get, max = RC_MAX, onSize = null) {
   const byUrl = new Map(), sizes = new Map();
+  /* 6/12/2026: גודל שהשרת החזיר (Content-Range) — ואם הוא שונה ממה שהיה ידוע (הראש ממטמון המכשיר, והקובץ הוחלף באותו מזהה) — onSize */
+  const setSz = (u, n) => { if (!(n > 0)) return; const o = sizes.get(u); sizes.set(u, n); if (o > 0 && o !== n && onSize) { try { onSize(u, o, n); } catch (e) {} } };
   let bytes = 0, tick = 0;
   const list = (u) => { let l = byUrl.get(u); if (!l) byUrl.set(u, (l = [])); return l; };
   const drop = (u, c) => { const l = list(u), i = l.indexOf(c); if (i < 0) return; l.splice(i, 1); if (c.buf) bytes -= c.buf.byteLength; };
@@ -514,7 +516,7 @@ export function rangeCache(get, max = RC_MAX) {
   function start(u, a, b, pre) {
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
     const c = { a, b, buf: null, ac, pre, used: ++tick, head: false, w: [] };
-    const onHead = (total) => { if (total > 0) sizes.set(u, total); if (!c.head) { c.head = true; c.w.splice(0).forEach((f) => f()); } };
+    const onHead = (total) => { setSz(u, total); if (!c.head) { c.head = true; c.w.splice(0).forEach((f) => f()); } };
     c.p = Promise.resolve().then(() => get(u, a, b, ac ? ac.signal : undefined, onHead)).then((buf) => {
       if (!buf || !(buf.byteLength > 0)) throw new Error('empty');
       if (buf.byteLength > b - a + 1) buf = buf.slice(0, b - a + 1);
@@ -582,13 +584,71 @@ export function rangeCache(get, max = RC_MAX) {
       c.p = Promise.resolve(c);
       list(u).push(c); bytes += buf.byteLength; trim();
     },
-    setSize(u, n) { if (n > 0) sizes.set(u, n); },
+    setSize: setSz,
     busy: (u) => list(u).filter((k) => !k.buf).length,
     size: (u) => sizes.get(u) || 0,
     bytes: () => bytes,
     clear() { for (const [u, l] of byUrl) for (const c of l.slice()) kill(u, c); byUrl.clear(); bytes = 0; },
   };
 }
+/* ---- מטמון הראש במכשיר (6/12/2026, שלב 2) ----
+   האתחול והאינדקס (sidx) של כל קובץ ארוז ב־IndexedDB, לפי הכתובת הקבועה (בלי query — בלי קישורים חתומים), עם הגודל של הקובץ.
+   פתיחה חוזרת והמשך צפייה: בלי לחכות לראשים של כל האיכויות ועותקי הקול — רק הקטע (בהמשך צפייה: בקשה אחת במקום שתיים).
+   רק מבנה הקובץ (בלי תוכן, בלי פרטים אישיים), עד HC_N קבצים ו־HC_BYTES לקובץ. נבדק בכל ניגון: התשובה הראשונה מהשרת מחזירה
+   את הגודל (Content-Range) — גודל אחר (הקובץ הוחלף באותו מזהה, למשל בשדרוג הספרייה) → הרשומה נמחקת והנגן עובר לקובץ מאותה נקודה */
+export const HC_N = 300, HC_BYTES = 1 << 20, HC_WAIT = 250;
+export const hcKey = (u) => (/^https?:/.test(String(u || '')) ? String(u).split(/[?#]/)[0] : '');
+let hcP = null;
+function hcDb() {
+  if (!hcP) {
+    hcP = new Promise((ok, no) => {
+      if (typeof indexedDB === 'undefined') { no(new Error('idb')); return; }
+      const r = indexedDB.open('snb-plhead', 1);
+      r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('h')) r.result.createObjectStore('h'); };
+      r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => no(new Error('blocked'));
+    });
+    hcP.catch(() => { hcP = null; });
+  }
+  return hcP;
+}
+/* keys → Map(key → { s, b }); לא יותר מ־HC_WAIT מ״ש (IndexedDB תקוע / חסום — מתחילים בלי) */
+export async function hcGet(keys) {
+  const out = new Map(), ks = [...new Set(keys.filter(Boolean))];
+  if (!ks.length) return out;
+  try {
+    const db = await Promise.race([hcDb(), new Promise((r, no) => setTimeout(() => no(new Error('slow')), HC_WAIT))]);
+    await Promise.race([new Promise((ok) => {
+      const st = db.transaction('h', 'readonly').objectStore('h');
+      let left = ks.length;
+      const one = () => { if (!--left) ok(); };
+      for (const k of ks) {
+        const q = st.get(k);
+        q.onsuccess = () => { const v = q.result; if (v && v.s > 0 && v.b && v.b.byteLength > 0) out.set(k, { s: v.s, b: new Uint8Array(v.b) }); one(); };
+        q.onerror = one;
+      }
+    }), new Promise((ok) => setTimeout(ok, HC_WAIT))]);
+  } catch (e) {}
+  return out;
+}
+export function hcPut(k, s, b) {
+  if (!k || !(s > 0) || !b || !(b.byteLength > 0) || b.byteLength > HC_BYTES) return;
+  const buf = b.slice().buffer;
+  hcDb().then((db) => {
+    const st = db.transaction('h', 'readwrite').objectStore('h');
+    st.put({ s, b: buf, t: Date.now() }, k);
+    const c = st.count();
+    c.onsuccess = () => {
+      if (c.result <= HC_N) return;
+      const all = [], cur = st.openCursor();   // הישנים יוצאים (עד HC_N - 50 נשארים)
+      cur.onsuccess = () => {
+        const x = cur.result;
+        if (x) { all.push([x.key, (x.value && x.value.t) || 0]); x.continue(); return; }
+        all.sort((p, q) => p[1] - q[1]).slice(0, all.length - (HC_N - 50)).forEach(([key]) => st.delete(key));
+      };
+    };
+  }).catch(() => {});
+}
+export function hcDel(k) { if (k) hcDb().then((db) => db.transaction('h', 'readwrite').objectStore('h').delete(k)).catch(() => {}); }
 /* fetchFn(url, init) → Response. טווח a..b; 206 — הגוף; 200 (שרת בלי טווחים) — רק מ־0, ונעצרים אחרי b+1 בתים */
 export function rangeGet(fetchFn) {
   return async (u, a, b, signal, onHead) => {
@@ -1193,11 +1253,18 @@ export function createPlayer(opts) {
     return x;
   }
   async function startHls() {
+    let rc0 = null;
     try {
       const M = msOf();
       if (!M) throw new Error('mse');   // 25/10/2026: באייפון אין MediaSource — יש ManagedMediaSource (iOS 17.1+), ו־hls.js יודע לעבוד איתו
       const isType = (t) => { try { return !!M.isTypeSupported(t); } catch (e) { return false; } };
-      rc = rangeCache(rangeGet((u, init) => fetch(mapU(u), init)));
+      /* מטמון הראש: קובץ שהגודל שלו השתנה (הוחלף באותו מזהה) — הרשומה נמחקת, ואם הראש שלו בא מהמטמון — לקובץ מאותה נקודה */
+      const fromHc = new Set();
+      rc0 = rangeCache(rangeGet((u, init) => fetch(mapU(u), init)), RC_MAX, (u) => {
+        hcDel(hcKey(u));
+        if (fromHc.has(u) && !destroyed && rc === rc0) { if (typeof opts.onWhy === 'function') { try { opts.onWhy('stale'); } catch (x) {} } toFile(v.currentTime || 0); }
+      });
+      rc = rc0;
       const abs = (u) => { try { return new URL(u, location.href).href; } catch (e) { return u; } };
       const L = ladder.map((l) => Object.assign({}, l, { url: abs(l.url) }));
       // 23/10/2026: כמה רצועות קול — תמיד דרך העותקים (MSE מנגן רק רצועה אחת מהקובץ), כדי שאפשר יהיה לבחור
@@ -1209,11 +1276,32 @@ export function createPlayer(opts) {
       const altLikely = alts0.length > 1 || (alts0.length > 0 && !(L[0].c && audioPlayable(L[0].c, isType)));
       const hlsP = !window.Hls || (altLikely && !window.HlsAlt) ? import(altLikely ? full : (opts.hlsUrl || './vendor/hls/hls.light.min.js')).then(() => { if (altLikely) window.HlsAlt = true; }) : Promise.resolve();
       hlsP.catch(() => {});
+      // 6/12/2026: הראשים שכבר במכשיר (hcGet — עד HC_WAIT מ״ש): בלי בקשה, והקטע של נקודת ההתחלה יוצא מיד
+      const hc = await hcGet(L.map((l) => hcKey(l.url)).concat(alts0.map((a) => hcKey(a.url))));
+      const cached = (url) => {
+        const e = hc.get(hcKey(url)), x = e && parseMp4Head(e.b);
+        if (!x || x.need || !x.segs.length || destroyed) return null;
+        x.buf = e.b; rc.setSize(url, e.s); rc.put(url, 0, e.b.slice().buffer); fromHc.add(url);
+        return x;
+      };
+      const early = (url, x) => {   // = warm (למטה), לפני ש־hls.js נטען
+        const g = groupSegs(x.segs);
+        let t = 0, j = 0;
+        while (j < g.length - 1 && rs >= t + g[j].d) { t += g[j].d; j++; }
+        const q = g[j];
+        if (q && !liveOf(url, q.o, q.o + q.s - 1)) liveFetch(url, q.o, q.o + q.s - 1);
+        return x;
+      };
       // ההתחלה בבקשה אחת: הראש של האיכות שמתחילים בה כולל את הקטע הראשון (בהמשך צפייה — רק הראש; הקטע של הנקודה מיד אחריו, warm)
       const [heads, ahs] = await Promise.all([
-        Promise.all(L.map((l, i) => (i === si ? headLive(l.url, rs ? 'idx' : 'seg').catch(() => head(l.url, HEAD_BYTES)) : head(l.url, HEAD_BYTES)).catch(() => null))),
-        Promise.all(alts0.map((a, i) => head(a.url, i === ai && !rs ? 2 * HEAD_BYTES : HEAD_BYTES).catch(() => null))),
+        Promise.all(L.map((l, i) => { const c = cached(l.url); return c ? (i === si ? early(l.url, c) : c) : (i === si ? headLive(l.url, rs ? 'idx' : 'seg').catch(() => head(l.url, HEAD_BYTES)) : head(l.url, HEAD_BYTES)).catch(() => null); })),
+        Promise.all(alts0.map((a, i) => { const c = cached(a.url); return c ? (i === ai ? early(a.url, c) : c) : head(a.url, i === ai && !rs ? 2 * HEAD_BYTES : HEAD_BYTES).catch(() => null); })),
       ]);
+      // ראש שהגיע מהרשת — למכשיר (רק עד סוף האינדקס, עם הגודל שהשרת החזיר)
+      const keep = (url, h) => { if (h && !fromHc.has(url) && h.segs.length && rc.size(url) > 0) hcPut(hcKey(url), rc.size(url), h.buf.subarray(0, Math.min(h.buf.length, h.segs[0].o))); };
+      L.forEach((l, i) => keep(l.url, heads[i]));
+      alts0.forEach((a, i) => keep(a.url, ahs[i]));
+      if (rc !== rc0) return;   // כבר עבר לקובץ (ראש ממטמון המכשיר שלא תאם את הגודל)
       if (!heads[si] || destroyed) throw new Error('top');
       const initOf = (h) => h.buf.subarray(0, h.init);
       const tracks = (h) => mp4Info(initOf(h)).tracks;
@@ -1232,7 +1320,7 @@ export function createPlayer(opts) {
       if (!window.Hls) await import(opts.hlsUrl || './vendor/hls/hls.light.min.js');
       const Hls = window.Hls;
       if (!Hls || !Hls.isSupported()) throw new Error('hls');
-      if (destroyed) return;
+      if (destroyed || rc !== rc0) return;
       /* כל קובץ: הקטעים (מקובצים ל־~SEG_TARGET), האתחול המוכן ל־MSE (בלי הקול שהוסר, edit list מנורמל — initTiming) וההזזה */
       const files = new Map();
       const rate = (segs) => {
@@ -1440,7 +1528,7 @@ export function createPlayer(opts) {
       hls.attachMedia(v);
       hls.loadSource(base + 'm.m3u8');
     } catch (e) {
-      if (destroyed) return;
+      if (destroyed || (rc0 && rc !== rc0)) return;   // כבר עבר לקובץ (ראש ממטמון המכשיר שלא תאם)
       /* 6/12/2026: למה לא בנגן המהיר — 'top' (הקובץ לא ארוז), 'codec' (קול שהטלפון לא מנגן בלי עותק) וכו׳. הספרייה זוכרת
          ולא מנסה שוב, ופריט שצריך עבודה בשרת (עותק קול / אריזה) — מסומן לשדרוג */
       if (typeof opts.onWhy === 'function') { try { opts.onWhy(String((e && e.message) || 'err')); } catch (x) {} }
