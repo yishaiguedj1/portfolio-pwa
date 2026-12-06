@@ -1164,7 +1164,15 @@ function normLibMeta(m) {
   }
   const lang = (x) => (/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(String(x || '')) ? String(x) : '');
   return { t: dxName(m.t).slice(0, 120), k: ['tr', 'ka', 'vi'].includes(m.k) ? m.k : 'tr', fr: lang(m.fr), to: (Array.isArray(m.to) ? m.to : []).map(lang).filter(Boolean).slice(0, 4),
-    d: Math.max(0, Math.min(86400, Math.round(Number(m.d) || 0))), ch, ...(m.tv === 1 && m.k === 'vi' ? { tv: 1 } : {}) };   // tv: ניתוח שגם תורגם (18/11/2026)
+    d: Math.max(0, Math.min(86400, Math.round(Number(m.d) || 0))), ch, ...(m.tv === 1 && m.k === 'vi' ? { tv: 1 } : {}),   // tv: ניתוח שגם תורגם (18/11/2026)
+    ...(libPl(m.pl) ? { pl: libPl(m.pl) } : {}) };
+}
+/* 5/12/2026: מידע הניגון בספרייה — המקור ארוז, ושפה/ברירת מחדל לכל עותק קול בסדר של קבצי a (= normLibPl בטלפון) */
+const LIB_A_MAX = 4;   // = ALT_MAX בנגן ו־A_MAX ב־translator/ladder.py
+function libPl(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p) || !Array.isArray(p.a) || p.a.length > LIB_A_MAX) return null;
+  const lang = (x) => (/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(String(x || '')) ? String(x) : '');
+  return { a: p.a.map((x) => ({ l: lang(x && x.l), d: x && x.d === 1 ? 1 : 0 })) };
 }
 function normLibDx(o, job) {
   if (!o || typeof o !== 'object' || !FILE_ID_RE.test(String(o.f || '')) || String(o.f).startsWith('R2_')) return null;
@@ -1203,6 +1211,28 @@ function libSwap(job) {
 function libView(lb) {
   if (!lb || typeof lb !== 'object' || !FILE_ID_RE.test(String(lb.f || '')) || !FILE_ID_RE.test(String(lb.m || ''))) return null;
   return { f: String(lb.f), m: String(lb.m), at: Math.max(0, Math.floor(+lb.at || 0)), home: lb.home === 1 ? 1 : 0 };
+}
+/* 6/12/2026 (בקשת המשתמש: "שגם כל הסרטונים הקיימים יעבדו לפי העדכון החדש"): פריטי ספרייה שנשמרו לפני הנגן המהיר (בלי pl
+   במניפסט) — עבודת dx עם fix שהשרתון יוצר ישר לתור: העובד (job.lib_fix) קורא את המניפסט, אורז את המקור באותו מזהה (ואם המפתחות
+   רחוקים — מקודד את הווידאו מחדש), מוסיף עותקי קול ו־pl. רק Drive, עד LIB_FIX_MAX פריטים, וכל אחד נבדק בתיקייה שלו.
+   = lf_items ב־translator/job.py */
+const LIB_FIX_MAX = 30;   // = LF_MAX ב־translator/job.py
+const isLibFix = (job) => !!(job && job.kind === 'dx' && job.spec && job.spec.dx && job.spec.dx.fix === 1);
+function normLibFix(a) {
+  const out = [], seen = new Set();
+  for (const x of Array.isArray(a) ? a.slice(0, LIB_FIX_MAX * 2) : []) {
+    const f = String(x && x.f || ''), m = String(x && x.m || '');
+    if (!FILE_ID_RE.test(f) || !FILE_ID_RE.test(m) || f.startsWith('R2_') || m.startsWith('R2_') || seen.has(m)) continue;
+    seen.add(m); out.push({ f, m });
+    if (out.length >= LIB_FIX_MAX) break;
+  }
+  return out;
+}
+function lfJob(uid, fx, id, now) {
+  return { id, uid, kind: 'dx', state: 'queued', created: now, updated: now, folder: fx[0].f, rp: '',
+    eng: 'api', sid: '', pk: 0, fired: now, fires: 1,
+    spec: { name: '', size: 0, type: '', dur: 0, from: 'auto', to: ['he'], mode: modeNow(DEFAULT_MODE), out: [], style: STYLES[0], terms: '',
+      eng: 'api', cap: CAP_MIN_JOB, dx: { f: fx[0].f, n: '', lib: 1, fix: 1, fx, it: [] } } };
 }
 function dxJob(parent, dx, id, uid, now) {
   const sp = parent.spec || {};
@@ -2133,6 +2163,7 @@ function perfBlock(job, fit) {
    '' = לפי הסוג (תרגום / ניתוח / הפקה מחדש) */
 function memClass(job) {
   const s = (job && job.spec) || {};
+  if (isLibFix(job)) return 'lf';   // 6/12/2026: שדרוג פריטי ספרייה — קידוד מחדש של הווידאו (MEM_PRIOR['lf'] ב־agent.py)
   if (lightJob(job)) return '';
   if (s.vi === 1) return s.from === 'he' ? 'vh' : s.from === 'en' ? '' : 'vx';
   return s.ka === 1 && (job.kind || 'tr') === 'tr' ? 'ka' : '';
@@ -2240,7 +2271,7 @@ function fromFields(f) {
 module.exports = { GR_ERRS, grOk, smView, smEdit, smClean, smName, smNorm, smGlHe, SM_EDIT_MAX, SM_X, UP_STALL_MS, upStallStep, normVcp, bxOk, RATE_WHY, RATE_FLAG_MAX, normRate, normWpo, WPO_MAX_SEC, START_RETRY, startDue, useAdd, PH_BURN, PH_META_MAX, PH_WORDS_MAX, PH_UP_MAX, MAX_SIZE, normPbn, normPpr, PPR_S, SUBS_MAX, SUBS_FPS, MAX_ACTIVE_ADMIN, maxActive, UTL_KEYS, normUtl, crashWhere, glKey, glParse, glFormat, GL_MAX, smKey, seriesOf, normSm, smParse, smMerge, smForWorker, smAlias, smResolve, smRowsMerge, smEvict, smIsName, chKey, jobSeries, SM_BYTES, SM_READ, SM_GL, SM_CH, SM_NEW, SM_DONE, SM_LOCK, SM_UNSURE, SM_FIX, SM_WORKER, dualAb, DUAL_AB_UNTIL, rvAb, RV_AB_UNTIL, JSON_FIELDS, normCpq, cpView, cpWorker, CP_ROLES, CP_N_MAX, CP_FILE_MAX,
   MODES, LEGACY_MODES, modeNow, legacyMode, PUBLIC_MODES, DEFAULT_MODE, modeOk, engOk, LANG_READY, langReady,
   SHADOW_N, SH_DIFF, RED_X, thStep, thView, LOOP_N, LOOP_WIN, loopRecent,
-  GOLD_MAX, GOLD_MAX_ADMIN, goldMax, GOLD_REF_MAX, normGd, normGq, goldSources, isWaveSrc, waveSources, trimOrder, isGold, isViGold, goldClone, normXe, XF_KEYS, XF_MAX, normXf, GOLD_ARMS, normArms, waveOrder, waveClone, XE_KEYS, XE_EFFORTS, smokeJob, SMOKE_S, VH_MAX, CUES_MAX, RR_OUTS, normEdl, edlPre, AI_Q_MAX, aiJob, DX_MAX, normDx, dxJob, dxName, LIB_MAX, libRole, libIds, normLibMeta, normLibDx, normLibDone, libSwap, libView, burnSuspect, lbJob, cuesSwap, rrSpec, rrJob, VV_MAX, viOut, isVv, canViVerify, vvJob, vvAdopt, VT_X, vtJob, vtOn, isVj, VJ_USD, isVp, VP_MODES, VP_USD, vpJob, viWave, vjPairs, normVjp, vjJob, vjRows, vjDecide,
+  GOLD_MAX, GOLD_MAX_ADMIN, goldMax, GOLD_REF_MAX, normGd, normGq, goldSources, isWaveSrc, waveSources, trimOrder, isGold, isViGold, goldClone, normXe, XF_KEYS, XF_MAX, normXf, GOLD_ARMS, normArms, waveOrder, waveClone, XE_KEYS, XE_EFFORTS, smokeJob, SMOKE_S, VH_MAX, CUES_MAX, RR_OUTS, normEdl, edlPre, AI_Q_MAX, aiJob, DX_MAX, normDx, dxJob, dxName, LIB_MAX, libRole, libIds, normLibMeta, normLibDx, normLibDone, LIB_FIX_MAX, isLibFix, normLibFix, lfJob, libSwap, libView, burnSuspect, lbJob, cuesSwap, rrSpec, rrJob, VV_MAX, viOut, isVv, canViVerify, vvJob, vvAdopt, VT_X, vtJob, vtOn, isVj, VJ_USD, isVp, VP_MODES, VP_USD, vpJob, viWave, vjPairs, normVjp, vjJob, vjRows, vjDecide,
   normTrace, normPv, normQuality, normInj, Q_KEYS, INJ_CODES, normJudge, JG_CODES, normRvf, RVF_MAX, RVF_CODES, normHs, normFil, FIL_MAX, normSty, normOv, normGl, glClean, normNoteText, noteView, NOTE_MAX,
   ROUTINE_URL_RE, ROUTINE_KEY_RE, JOB_RE, KEY_RE, FILE_ID_RE, KEY_TTL, STAGES, FINAL, ACTIVE, KINDS, WORKER_KINDS,
   MAX_ACTIVE, MAX_STORED, FIRE_HOUR, TEST_GAP,

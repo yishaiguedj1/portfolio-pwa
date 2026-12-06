@@ -5232,13 +5232,201 @@ def lib_manifest(job, dx, files, now=None):
            'at': int((now if now is not None else time.time()) * 1000), 'f': files}
     if m.get('tv') == 1:
         out['tv'] = 1   # 18/11/2026: ניתוח שגם תורגם — בספרייה גם סמל התרגום (= normLibMeta בשרתון, normLibMan בטלפון)
+    pl = m.get('pl')
+    if isinstance(pl, dict) and isinstance(pl.get('a'), list):
+        # 5/12/2026: מידע הניגון — המקור ארוז, ושפה/ברירת מחדל לכל עותק קול בסדר של קבצי a (השרתון כבר בדק: libPl)
+        out['pl'] = {'a': [{'l': str(x.get('l') or ''), 'd': 1 if x.get('d') == 1 else 0} for x in pl['a'][:4] if isinstance(x, dict)]}
     return out
+
+
+LF_MAX = 30                                        # = LIB_FIX_MAX בשרתון (normLibFix)
+LF_HEAD = 2 << 20                                  # תחילת הקובץ: האתחול והאינדקס (sidx) — בלי להוריד את כולו
+LF_WHY_RE = re.compile(r'^[a-z]{2,8}$')
+A_PLAIN = ('opus', 'mp4a.6B', 'mp4a.69', 'mp3', 'fLaC', 'flac')   # קול שהדפדפן מנגן בעצמו (וגם mp4a.40.*) — = A_OK ב־ladder.py
+
+
+def lf_items(spec):
+    """6/12/2026: הפריטים לשדרוג — [(תיקייה, מניפסט)] ב־Drive בלבד (= normLibFix בשרתון)"""
+    dx = (spec or {}).get('dx') if isinstance(spec, dict) else None
+    out = []
+    for x in ((dx or {}).get('fx') or [])[:LF_MAX] if isinstance(dx, dict) else []:
+        f, m = str((x or {}).get('f') or ''), str((x or {}).get('m') or '')
+        if FILE_ID_RE.match(f) and FILE_ID_RE.match(m) and not f.startswith('R2_') and not m.startswith('R2_') and (f, m) not in out:
+            out.append((f, m))
+    return out
+
+
+def drive_head(ctx, fid, n):
+    """תחילת קובץ ב־Drive (Range) — האם הוא כבר ארוז ותקין, בלי להוריד את כולו."""
+    for k in range(2):
+        req = urllib.request.Request(ctx.api + '/files/' + fid + '?alt=media&supportsAllDrives=true',
+                                     headers={'Authorization': 'Bearer ' + ctx.token(k > 0), 'User-Agent': UA, 'Range': 'bytes=0-%d' % (n - 1)})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.read(n)
+        except urllib.error.HTTPError as e:
+            if e.code == 401 and not k:
+                continue
+            raise StepError('✗ קריאה מ־Drive נכשלה (%d).' % e.code, 'store_net' if e.code in (429,) or e.code >= 500 else 'store_fail')
+    return b''
+
+
+def lf_head_plan(b):
+    """מהתחלת הקובץ: None — לא ארוז (צריך אריזה); אחרת {'gop': המרווח הגדול בין מפתחות (משכי הקטעים ב־sidx), 'aud': קודקי הקול}"""
+    import ladder as LD
+    ix = LD.sidx_index(b)
+    if not ix:
+        return None
+    cs = [c for c in (LD.codecs(b) or '').split(',') if c]
+    aud = [c for c in cs if not c.split('.')[0] in ('avc1', 'avc3', 'hvc1', 'hev1', 'av01', 'vp09')]
+    return {'gop': max([x[2] for x in ix[1]] or [0]), 'aud': aud}
+
+
+def lf_needs(hp):
+    """מה חסר לקובץ ארוז: rekey (מפתח רחוק), alt (קול שלא תמיד מתנגן / כמה רצועות)"""
+    import ladder as LD
+    aud = hp['aud']
+    return {'rekey': hp['gop'] > LD.REKEY_GOP + 0.05 and LD.rekey_on(),
+            'alt': len(aud) > 1 or (len(aud) == 1 and not (aud[0].startswith('mp4a.40') or aud[0] in A_PLAIN))}
+
+
+def lf_one(ctx, f, mid, d):
+    """6/12/2026 (בקשת המשתמש: "שגם כל הסרטונים הקיימים יעבדו לפי העדכון"): פריט ספרייה מלפני הנגן המהיר (בלי pl במניפסט).
+    המקור (v) ב־Drive: כבר ארוז ותקין — רק המניפסט (בלי הורדה); אחרת הורדה, ladder.build (אריזה / קידוד מחדש, כמו בעבודה
+    חדשה) או רק עותקי קול, החלפה באותו מזהה עם md5, ומניפסט חדש עם pl. אי אפשר — px (הסיבה), והטלפון לא שולח שוב.
+    מחזיר 'ok' / 'px:<סיבה>' / 'skip'."""
+    import ladder as LD
+    mp = d / 'm.json'
+    drive_download(ctx, mid, mp, 0)
+    man = json.loads(mp.read_text(encoding='utf-8'))
+    if not isinstance(man, dict) or man.get('v') != 1 or not isinstance(man.get('f'), list):
+        return 'skip'
+    if isinstance(man.get('pl'), dict) or man.get('px'):
+        return 'skip'                            # כבר שודרג
+    fl = [x for x in man['f'] if isinstance(x, dict) and FILE_ID_RE.match(str(x.get('id') or '')) and not is_r2_id(str(x['id']))]
+    v = next((x for x in fl if x.get('r') == 'v'), None)
+    if not v:
+        return 'skip'
+    title = str(man.get('t') or os.path.splitext(str(v.get('n') or 'video'))[0])[:120]
+
+    def put_man(extra, files=None):
+        m2 = dict(man, **extra)
+        if files is not None:
+            m2['f'] = files[:LIB_MAX]
+        q = d / 'project.snb.json'
+        q.write_text(json.dumps(m2, ensure_ascii=False), encoding='utf-8')
+        drive_upload(ctx, q, 'project.snb.json', 'm', 'application/json', replace=mid)
+
+    hp = lf_head_plan(drive_head(ctx, v['id'], LF_HEAD))
+    need = lf_needs(hp) if hp else None
+    if hp and not need['rekey'] and not need['alt']:
+        put_man({'pl': {'a': []}})               # ארוז, מפתחות קרובים, קול שמתנגן — רק הסימון
+        return 'ok'
+    vp = d / 'v'
+    drive_download(ctx, v['id'], vp, int(v.get('s') or 0))
+    out, up = d / 'out', []
+    out.mkdir(parents=True, exist_ok=True)
+    try:
+        newv = None
+        if hp and not need['rekey']:             # כבר ארוז — רק עותקי הקול, מהקובץ כמו שהוא
+            try:
+                sm = LD.probe(vp)
+            except (OSError, ValueError):
+                put_man({'px': 'probe'})
+                return 'px:probe'
+            alts = LD.make_alts(vp, out, sm)
+            if not alts:
+                put_man({'px': 'alt'})
+                return 'px:alt'
+        else:
+            r = LD.build(vp, out, log=lambda m: print(m, flush=True))
+            if not r.get('ok'):
+                why = str(r.get('why') or 'remux')
+                put_man({'px': why if LF_WHY_RE.match(why) else 'remux'})
+                return 'px:' + why
+            alts = r.get('alts') or []
+            tp = Path(r['top']['f'])
+            info = {}
+            name = os.path.splitext(str(v.get('n') or title))[0][:150] + '.mp4'
+            drive_upload(ctx, tp, name, 'v', 'video/mp4', replace=v['id'], info=info)
+            h = file_md5(tp)
+            if info.get('md5') != h:
+                raise StepError('✗ המקור החדש ב־Drive לא זהה לקובץ הארוז (md5).', 'store_fail')
+            try:
+                drive_purge_revisions(ctx, v['id'])  # אחרת הגרסה הקודמת נשארת 30 יום באחסון
+            except Exception:            # noqa: BLE001
+                pass
+            newv = dict(v, n=name, s=tp.stat().st_size, md5=h)
+        new_a = []
+        for i, a in enumerate(alts):
+            ap, info = Path(a['f']), {}
+            n = title + (' (קול לנגן).mp4' if len(alts) == 1 else ' (קול לנגן %d%s).mp4' % (i + 1, ' · ' + a['l'] if a.get('l') else ''))
+            aid = drive_upload(ctx, ap, n, 'a', 'audio/mp4', prop='snbRole', parent=f, app={'snbLib': '1'}, info=info)
+            up.append(aid)
+            h = file_md5(ap)
+            if info.get('md5') != h:
+                raise StepError('✗ עותק הקול ב־Drive לא זהה (md5).', 'store_fail')
+            new_a.append({'r': 'a', 'k': 'aud', 'n': n, 'id': aid, 's': ap.stat().st_size, 'md5': h})
+        old_a = [x for x in man['f'] if isinstance(x, dict) and x.get('r') == 'a']
+        files = []
+        for x in man['f']:
+            if x is v or (isinstance(x, dict) and x.get('id') == v['id']):
+                files.append(newv or v)
+                files += new_a                   # = libItems: עותקי הקול מיד אחרי המקור, באותו סדר כמו pl.a
+            elif not (isinstance(x, dict) and x.get('r') == 'a'):
+                files.append(x)
+        put_man({'pl': {'a': [{'l': str(a.get('l') or ''), 'd': 1 if a.get('d') else 0} for a in alts]}}, files)
+        up = []
+        for x in old_a:                          # עותקים מלפני (אם היו) — הוחלפו
+            if FILE_ID_RE.match(str(x.get('id') or '')) and not is_r2_id(str(x['id'])):
+                drive_delete(ctx, x['id'])
+        return 'ok'
+    finally:
+        for aid in up:                           # נכשל באמצע — לא משאירים עותקים בלי מניפסט
+            drive_delete(ctx, aid)
+
+
+def lib_fix(ctx):
+    """עבודת השדרוג: פריט אחרי פריט, בעדיפות נמוכה (התרגומים קודמים). פריט שנכשל ברשת — נשאר כמו שהיה (הטלפון ישלח שוב)."""
+    try:
+        os.nice(10)
+    except OSError:
+        pass
+    it = lf_items(ctx.st.get('spec'))
+    if not it:
+        ctx.report(fail=True, err='dx_bad', force=True)
+        print('✗ אין מה לשדרג.')
+        return 1
+    res = {}
+    ctx.report('sv', 0, 'משדרגים את הספרייה לנגן המהיר', force=True)
+    for i, (f, mid) in enumerate(it):
+        d = DX_DIR / ctx.name / ('f%d' % i)
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True, exist_ok=True)
+        try:
+            r = lf_one(ctx, f, mid, d)
+        except (StepError, Exception) as e:     # noqa: BLE001 — פריט אחד לא עוצר את השאר
+            r = 'err'
+            print('· פריט %d: %s' % (i + 1, str(e).strip()[:160]))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        k = r.split(':')[0]
+        res[k] = res.get(k, 0) + 1
+        print('· פריט %d/%d: %s' % (i + 1, len(it), r))
+        ctx.report('sv', (i + 1) / len(it), 'משדרגים את הספרייה לנגן המהיר')
+    shutil.rmtree(DX_DIR / ctx.name, ignore_errors=True)
+    msg = 'שודרגו %d · בלי שינוי %d · נשארו כמו שהם %d · תקלה %d' % (res.get('ok', 0), res.get('skip', 0), res.get('px', 0), res.get('err', 0))
+    ctx.report(done=True, msg=msg, force=True)
+    print('✓ ' + msg)
+    return 0
 
 
 def dx_auto(args):
     """26/10/2026 (בקשת המשתמש): העתקה בשרת מ־R2 לתיקייה ב"הסרטונים שלי" ב־Drive — הטלפון לא מוריד ולא מעלה.
     קובץ אחרי קובץ: הורדה לדיסק (עם המשך), העלאה מתחדשת, מחיקה מהדיסק"""
     ctx = Ctx(load_state())
+    if ((ctx.st.get('spec') or {}).get('dx') or {}).get('fix') == 1:
+        return lib_fix(ctx)                      # 6/12/2026: שדרוג פריטי ספרייה ישנים לנגן המהיר
     dest, it = dx_items(ctx.st.get('spec'))
     if not dest or not it:
         ctx.report(fail=True, err='dx_bad', force=True)
@@ -5851,8 +6039,15 @@ def ladder_run(args):
         os.sched_setscheduler(0, os.SCHED_IDLE, os.sched_param(0))
     except (AttributeError, OSError):
         pass
-    r = LD.build(args.src, LADDER_DIR / 'out', log=lambda m: print(m, flush=True), gate=ladder_gate if getattr(args, 'gate', False) else None)
-    st = {'job': args.job, 's': 'ok' if r.get('ok') else 'skip', 'why': r.get('why', ''), 'top': r.get('top'), 'rungs': r.get('rungs'),
+    def note(what):                              # 6/12/2026: קידוד מחדש (מפתח רחוק) — ladder_finish מחכה יותר
+        try:
+            st0 = json.loads((LADDER_DIR / 'state.json').read_text(encoding='utf-8'))
+            st0[what] = 1
+            (LADDER_DIR / 'state.json').write_text(json.dumps(st0), encoding='utf-8')
+        except (OSError, ValueError):
+            pass
+    r = LD.build(args.src, LADDER_DIR / 'out', log=lambda m: print(m, flush=True), gate=ladder_gate if getattr(args, 'gate', False) else None, note=note)
+    st = {'job': args.job, 's': 'ok' if r.get('ok') else 'skip', 'why': r.get('why', ''), 'top': r.get('top'), 'rungs': r.get('rungs'), 'rekey': r.get('rekey'),
           'alt': r.get('alt'), 'alts': r.get('alts'), 'side': r.get('side'), 'at': time.time()}
     (LADDER_DIR / 'state.json').write_text(json.dumps(st), encoding='utf-8')
     print('✓ איכויות מוכנות' if r.get('ok') else '· בלי איכויות (' + st['why'] + ')', flush=True)
@@ -5879,6 +6074,9 @@ def ladder_finish(ctx):
     ladder_go()                                  # ליתר ביטחון (המשך מנקודת שמירה / מסלול שלא עבר בצריבה)
     # הנמוכות מתחילות רק אחרי הצריבה — בסרטון ארוך הקידוד שלהן ארוך מרבע שעה. התוצרים כבר אצלך, וזה רק הנגן
     wait_max = max(LADDER_WAIT, int(0.4 * float((ctx.st.get('spec') or {}).get('dur') or 0)))
+    if st.get('rekey'):
+        # 6/12/2026: קידוד מחדש של המקור (מפתח רחוק — החלטת המשתמש): עד כאורך הסרטון. בדרך כלל כבר הסתיים — הוא רץ מתחילת העבודה
+        wait_max = max(wait_max, int(float((ctx.st.get('spec') or {}).get('dur') or 0)))
     if st.get('s') == 'run' and ladder_running():
         ladder_boost()                           # עכשיו רק הן נשארו — לא לחכות למעבד "פנוי לגמרי"
     while st.get('s') == 'run' and ladder_running() and waited < wait_max:

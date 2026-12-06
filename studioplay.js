@@ -148,7 +148,12 @@ export function resolveCc(prefCc, auto, hasEn, burned) {
    עם טווחי בתים, ו־hls.js בוחר איכות (אוטומטי לפי מהירות החיבור, או ידני). אותו דבר יעבוד מ־R2 — רק כתובת אחרת לקובץ.
    ברירת המחדל = המקור (האיכות הכי טובה — בקשת המשתמש); "אוטומטי" — בתפריט ההגדרות, לפי ת־נגן. */
 export const HEAD_BYTES = 256 * 1024;
-export const SEG_TARGET = 6, SEG_MAX_BYTES = 24 * 1024 * 1024;   // קטע ~6 שנ׳; לא מעל 24MB (= תקרת הטווח המפורש ב־sw.js)
+// 5/12/2026: קטע ~2 שנ׳ (היה 6) — דילוג טוען רק את הקטע שבו הנקודה (נמדד: Drive ‏3.1→1.5 שנ׳); הטעינה מראש (rangeCache) מסתירה
+// את הזמן לבייט הראשון בניגון רציף. לא מעל 24MB (תקרת הטווח המפורש ב־sw.js — 64MB)
+export const SEG_TARGET = 2, SEG_MAX_BYTES = 24 * 1024 * 1024;
+export const HEAD_MAX = 32 * 1024 * 1024;     // 5/12/2026: הראש של האיכות שמתחילים בה נקרא תוך כדי הגעה (headLive) — עד סוף הקטע הראשון, לא יותר מזה
+export const PRE_PLAY = 6;                     // 5/12/2026: שניות מוכנות לפני הלחיצה על ניגון (אחרי — 30)
+export const SEEK_IDLE = 300;                  // 5/12/2026: גרירה על הפס — דילוג לנקודה שלא בזיכרון רק כשהאצבע נחה כך (מ״ש) או עזבה
 export const Q_HEIGHTS = [4320, 2160, 1440, 1080, 720, 480, 360, 240, 144];
 const C_RE = /^[A-Za-z0-9.-]{3,40}(,[A-Za-z0-9.-]{3,40})?$/;   // 22/10/2026: גם ac-3 / ec-3
 const FID = /^[A-Za-z0-9_-]{10,100}$/;
@@ -230,8 +235,9 @@ function bcut(b, rm) {
   o.set(b.subarray(i), p);
   return o;
 }
-/* אתחול → { data, ids } — ids = מזהי רצועות הקול שהוסרו (ריק = לא נגענו) */
-export function stripInitAudio(buf) {
+/* אתחול → { data, ids } — ids = מזהי רצועות הקול שהוסרו (ריק = לא נגענו). keep — רצועת קול שנשארת (6/12/2026: קובץ עם כמה
+   רצועות בלי עותקי קול — הראשונה מתנגנת, כמו <video> עם הקובץ) */
+export function stripInitAudio(buf, keep) {
   const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   const moov = bkids(b, 0, b.length).find((k) => k[0] === 'moov');
   if (!moov) return { data: b, ids: [] };
@@ -240,7 +246,9 @@ export function stripInitAudio(buf) {
   for (const t of kids.filter((k) => k[0] === 'trak')) {
     const hd = bfind(b, t[1] + 8, t[1] + t[2], ['mdia', 'hdlr']), tk = bfind(b, t[1] + 8, t[1] + t[2], ['tkhd']);
     if (!hd || !tk || btyp(b, hd[1] + 12) !== 'soun') continue;
-    ids.push(u32(b, tk[1] + 12 + (b[tk[1] + 8] ? 16 : 8)));
+    const id = u32(b, tk[1] + 12 + (b[tk[1] + 8] ? 16 : 8));
+    if (keep != null && id === keep) continue;
+    ids.push(id);
     rm.push([t[1], t[2]]);
   }
   if (!ids.length || ids.length === kids.filter((k) => k[0] === 'trak').length) return { data: b, ids: [] };   // רק קול — לא נוגעים
@@ -410,18 +418,23 @@ export function pickLevel(levels, pq) {
 export function parseMp4Head(buf) {
   const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  let i = 0, moovEnd = 0, sidx = null;
+  /* 6/12/2026: null = בטוח לא קובץ ארוז (לא MP4, או mdat לפני האינדקס) — הנגן עובר לקובץ מיד; { need } = עוד לא הגיע מספיק.
+     קודם "חסר" ו"לא ארוז" החזירו שניהם null, והזרם של הראש המשיך עד 1MB לפני שוויתר (פריט ספרייה ישן שלא נארז) */
+  if (b.length >= 8 && String.fromCharCode(b[4], b[5], b[6], b[7]) !== 'ftyp') return null;
+  let i = 0, moovEnd = 0, sidx = null, part = false;
   while (i + 8 <= b.length) {
     let sz = dv.getUint32(i), hd = 8;
     const t = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
-    if (sz === 1) { if (i + 16 > b.length) break; sz = dv.getUint32(i + 8) * 4294967296 + dv.getUint32(i + 12); hd = 16; }
+    if (sz === 1) { if (i + 16 > b.length) { part = true; break; } sz = dv.getUint32(i + 8) * 4294967296 + dv.getUint32(i + 12); hd = 16; }
     if (sz < hd) return null;
     if (t === 'moov') moovEnd = i + sz;
     if (t === 'sidx') { sidx = { o: i, sz, c: i + hd }; break; }
     if (t === 'moof') break;
+    if (t === 'mdat') return null;   // 5/12/2026: קובץ רגיל (לא מקוטע) — לא מבקשים עוד ועוד בתים
     i += sz;
   }
-  if (!moovEnd || !sidx) return moovEnd && i + 8 > b.length ? { need: b.length * 2 } : null;
+  if (!sidx) return part || i + 8 > b.length ? { need: Math.max(b.length * 2, 64) } : null;
+  if (!moovEnd) return null;
   if (sidx.o + sidx.sz > b.length) return { need: sidx.o + sidx.sz };
   let p = sidx.c;
   const ver = b[p]; p += 4;
@@ -465,14 +478,498 @@ export function masterPlaylist(levels, alts) {
   const list = !alts ? [] : Array.isArray(alts) ? alts : [alts];
   const di = Math.max(0, list.findIndex((a) => a.d));
   list.forEach((a, i) => L.push('#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="' + (list.length === 1 ? 'main' : 'a' + i) + '"'
-    + (a.l ? ',LANGUAGE="' + a.l + '"' : '') + ',DEFAULT=' + (i === di ? 'YES' : 'NO') + ',AUTOSELECT=YES,CHANNELS="' + a.ch + '",URI="' + a.uri + '"'));
+    + (a.l ? ',LANGUAGE="' + a.l + '"' : '') + ',DEFAULT=' + (i === di ? 'YES' : 'NO') + ',AUTOSELECT=YES' + (a.ch ? ',CHANNELS="' + a.ch + '"' : '') + ',URI="' + a.uri + '"'));
   const alt = list[di] || null;
   for (const l of levels) {
     const c = alt ? [splitCodecs(l.c)[0], 'opus'].filter(Boolean).join(',') : l.c;
-    L.push('#EXT-X-STREAM-INF:BANDWIDTH=' + (l.bw + (alt ? alt.bw : 0)) + ',AVERAGE-BANDWIDTH=' + (l.abw + (alt ? alt.abw : 0)) + ',RESOLUTION=' + l.w + 'x' + l.h + ',CODECS="' + c + '"' + (alt ? ',AUDIO="a"' : ''), l.uri);
+    // 5/12/2026: מהספרייה אין תמיד מידות/קודק (רק הקובץ) — בלי השדה; hls.js לוקח אותם מהאתחול
+    L.push('#EXT-X-STREAM-INF:BANDWIDTH=' + Math.max(1000, (l.bw || 0) + (alt ? alt.bw || 0 : 0)) + (l.abw ? ',AVERAGE-BANDWIDTH=' + (l.abw + (alt ? alt.abw || 0 : 0)) : '')
+      + (l.w && l.h ? ',RESOLUTION=' + l.w + 'x' + l.h : '') + (splitCodecs(l.c)[0] ? ',CODECS="' + c + '"' : '') + (alt ? ',AUDIO="a"' : ''), l.uri);
   }
   return L.join('\n') + '\n';
 }
+
+/* ---- 5/12/2026 (בקשת המשתמש: ניגון חלק ומהיר לפי ת־נגן, והקול והווידאו תמיד תואמים באופן מושלם) ----
+   נמדד במעבדה (Chromium + ה־SW האמיתי, Drive מדומה: 600ms לבייט הראשון, 32Mbps; docs/studio-player-research.md):
+   הנגן המובנה מבקש בכל דילוג כמה טווחים בזה אחר זה (קטע היעד, סוף הקובץ, הקטע שלפניו) — דילוג ~3 שנ׳ ב־GOP של 2 שנ׳ ועד
+   ~10 שנ׳ ב־GOP של 10 (הקול של כל קטע יושב אחרי כל הווידאו שלו). כאן: MSE (hls.js) לכל קובץ ארוז, עם טוען משלנו —
+   בקשה אחת לכל קטע, הפתיחה בבקשה אחת (הראש + הקטע הראשון), הקטעים הבאים נטענים מראש, בלי בקשה כפולה לאותו טווח. */
+export const RC_MAX = 96 * 1024 * 1024;                              // בתים בזיכרון מעבר ל־MSE (הראש והקטעים שנטענו מראש)
+export const PRE_SEC = 8, PRE_BYTES = 24 * 1024 * 1024, PRE_MAX = 3;  // מראש: עד 8 שנ׳ / 24MB / 3 קטעים אחרי מה שהנגן ביקש
+/* get(url, a, b, signal, onHead(total)) → Promise<ArrayBuffer> (טווח כולל a..b; onHead — כשהכותרות הגיעו, עם גודל הקובץ אם ידוע).
+   read מרכיב מהזיכרון, מבקשות שכבר בדרך ומהרשת רק לחלק החסר; תשובה קצרה (סוף הקובץ / תקרה) — ממשיכים מאיפה שנעצרה */
+export function rangeCache(get, max = RC_MAX, onSize = null) {
+  const byUrl = new Map(), sizes = new Map();
+  /* 6/12/2026: גודל שהשרת החזיר (Content-Range) — ואם הוא שונה ממה שהיה ידוע (הראש ממטמון המכשיר, והקובץ הוחלף באותו מזהה) — onSize */
+  const setSz = (u, n) => { if (!(n > 0)) return; const o = sizes.get(u); sizes.set(u, n); if (o > 0 && o !== n && onSize) { try { onSize(u, o, n); } catch (e) {} } };
+  let bytes = 0, tick = 0;
+  const list = (u) => { let l = byUrl.get(u); if (!l) byUrl.set(u, (l = [])); return l; };
+  const drop = (u, c) => { const l = list(u), i = l.indexOf(c); if (i < 0) return; l.splice(i, 1); if (c.buf) bytes -= c.buf.byteLength; };
+  const kill = (u, c) => { drop(u, c); if (!c.buf && c.ac) { try { c.ac.abort(); } catch (e) {} } };
+  function trim() {
+    if (bytes <= max) return;
+    const all = [];
+    for (const [u, l] of byUrl) for (const c of l) if (c.buf) all.push([u, c]);
+    all.sort((x, y) => x[1].used - y[1].used);
+    for (const [u, c] of all) { if (bytes <= max) break; drop(u, c); }
+  }
+  function start(u, a, b, pre) {
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const c = { a, b, buf: null, ac, pre, used: ++tick, head: false, w: [] };
+    const onHead = (total) => { setSz(u, total); if (!c.head) { c.head = true; c.w.splice(0).forEach((f) => f()); } };
+    c.p = Promise.resolve().then(() => get(u, a, b, ac ? ac.signal : undefined, onHead)).then((buf) => {
+      if (!buf || !(buf.byteLength > 0)) throw new Error('empty');
+      if (buf.byteLength > b - a + 1) buf = buf.slice(0, b - a + 1);
+      onHead(0);
+      c.buf = buf; c.b = a + buf.byteLength - 1; bytes += buf.byteLength; trim();
+      return c;
+    }, (e) => { drop(u, c); throw e; });
+    c.p.catch(() => {});
+    list(u).push(c);
+    return c;
+  }
+  async function read(u, a, b, pre = false, onFirst) {
+    const sz = sizes.get(u);
+    if (sz > 0) b = Math.min(b, sz - 1);
+    if (a > b) return new ArrayBuffer(0);
+    const parts = [];
+    for (let x = a; x <= b;) {
+      let c = list(u).find((k) => k.a <= x && x <= k.b);
+      if (!c) c = start(u, x, Math.min(b, list(u).reduce((m, k) => (k.a > x && k.a < m ? k.a : m), b + 1) - 1), pre);
+      else if (!pre) c.pre = false;   // מה שנטען מראש ועכשיו נדרש — לא יבוטל בדילוג
+      c.used = ++tick;
+      const e = Math.min(b, c.b);
+      parts.push([c, x, e]);
+      x = e + 1;
+    }
+    if (onFirst) { let once = false; const f = () => { if (!once) { once = true; onFirst(); } }; parts.forEach(([c]) => { if (c.head) f(); else c.w.push(f); }); }
+    await Promise.all(parts.map((q) => q[0].p));
+    const out = [];
+    let x = a, n = 0;
+    for (const [c, s, e] of parts) {
+      if (c.b < s) break;
+      const l = Math.min(e, c.b) - s + 1;
+      out.push(new Uint8Array(c.buf, s - c.a, l)); n += l; x = s + l;
+      if (c.b < e) break;
+    }
+    if (x <= b && !(sizes.get(u) > 0 && x >= sizes.get(u))) {
+      if (x === a) throw new Error('short');
+      const more = new Uint8Array(await read(u, x, b, pre));
+      out.push(more); n += more.length;
+    }
+    if (out.length === 1) { const q = out[0]; return q.buffer.slice(q.byteOffset, q.byteOffset + q.length); }
+    const r = new Uint8Array(n);
+    let o = 0;
+    for (const q of out) { r.set(q, o); o += q.length; }
+    return r.buffer;
+  }
+  const over = (k, a, b) => k.a <= b && a <= k.b;
+  return {
+    read,
+    has: (u, a, b) => list(u).some((k) => k.a <= a && b <= k.b),
+    any: (u, a, b) => list(u).some((k) => over(k, a, b)),
+    pre(u, a, b) { if (!list(u).some((k) => k.a <= a && b <= k.b)) read(u, a, b, true).catch(() => {}); },
+    /* דילוג: טעינות מראש שעוד בדרך, שלא נדרשו ושלא בטווח from..to — מבוטלות (רוחב הפס לקטע שצריך עכשיו) */
+    cancel(u, from, to) { for (const c of list(u).slice()) if (c.pre && !c.buf && (c.b < from || c.a > to)) kill(u, c); },
+    /* הנגן ויתר על הטווח (דילוג): מה שעוד בדרך — כמו טעינה מראש (ייקח אם יחזרו אליו, יבוטל בדילוג הבא) */
+    release(u, a, b) { for (const c of list(u)) if (!c.buf && over(c, a, b)) c.pre = true; },
+    /* פג הזמן: מה שעוד בדרך בטווח — מבוטל, כדי שהניסיון החוזר יצא בבקשה חדשה */
+    abort(u, a, b) { for (const c of list(u).slice()) if (!c.buf && over(c, a, b)) kill(u, c); },
+    /* הקטע כבר אצל הנגן (MSE) — לא מחזיקים עותק (רק מה שכולו בתוך הטווח; הראש עם האתחול נשאר) */
+    forget(u, a, b) { for (const c of list(u).slice()) if (c.buf && a <= c.a && c.b <= b) drop(u, c); },
+    /* בתים שכבר הגיעו בדרך אחרת (הראש — נקרא תוך כדי הגעה) */
+    put(u, a, buf) {
+      if (!buf || !(buf.byteLength > 0)) return;
+      const c = { a, b: a + buf.byteLength - 1, buf, ac: null, pre: false, used: ++tick, head: true, w: [] };
+      c.p = Promise.resolve(c);
+      list(u).push(c); bytes += buf.byteLength; trim();
+    },
+    setSize: setSz,
+    busy: (u) => list(u).filter((k) => !k.buf).length,
+    size: (u) => sizes.get(u) || 0,
+    bytes: () => bytes,
+    clear() { for (const [u, l] of byUrl) for (const c of l.slice()) kill(u, c); byUrl.clear(); bytes = 0; },
+  };
+}
+/* ---- מטמון הראש במכשיר (6/12/2026, שלב 2) ----
+   האתחול והאינדקס (sidx) של כל קובץ ארוז ב־IndexedDB, לפי הכתובת הקבועה (בלי query — בלי קישורים חתומים), עם הגודל של הקובץ.
+   פתיחה חוזרת והמשך צפייה: בלי לחכות לראשים של כל האיכויות ועותקי הקול — רק הקטע (בהמשך צפייה: בקשה אחת במקום שתיים).
+   רק מבנה הקובץ (בלי תוכן, בלי פרטים אישיים), עד HC_N קבצים ו־HC_BYTES לקובץ. נבדק בכל ניגון: התשובה הראשונה מהשרת מחזירה
+   את הגודל (Content-Range) — גודל אחר (הקובץ הוחלף באותו מזהה, למשל בשדרוג הספרייה) → הרשומה נמחקת והנגן עובר לקובץ מאותה נקודה */
+export const HC_N = 300, HC_BYTES = 1 << 20, HC_WAIT = 250;
+export const hcKey = (u) => (/^https?:/.test(String(u || '')) ? String(u).split(/[?#]/)[0] : '');
+let hcP = null;
+function hcDb() {
+  if (!hcP) {
+    hcP = new Promise((ok, no) => {
+      if (typeof indexedDB === 'undefined') { no(new Error('idb')); return; }
+      const r = indexedDB.open('snb-plhead', 1);
+      r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('h')) r.result.createObjectStore('h'); };
+      r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => no(new Error('blocked'));
+    });
+    hcP.catch(() => { hcP = null; });
+  }
+  return hcP;
+}
+/* keys → Map(key → { s, b }); לא יותר מ־HC_WAIT מ״ש (IndexedDB תקוע / חסום — מתחילים בלי) */
+export async function hcGet(keys) {
+  const out = new Map(), ks = [...new Set(keys.filter(Boolean))];
+  if (!ks.length) return out;
+  try {
+    const db = await Promise.race([hcDb(), new Promise((r, no) => setTimeout(() => no(new Error('slow')), HC_WAIT))]);
+    await Promise.race([new Promise((ok) => {
+      const st = db.transaction('h', 'readonly').objectStore('h');
+      let left = ks.length;
+      const one = () => { if (!--left) ok(); };
+      for (const k of ks) {
+        const q = st.get(k);
+        q.onsuccess = () => { const v = q.result; if (v && v.s > 0 && v.b && v.b.byteLength > 0) out.set(k, { s: v.s, b: new Uint8Array(v.b) }); one(); };
+        q.onerror = one;
+      }
+    }), new Promise((ok) => setTimeout(ok, HC_WAIT))]);
+  } catch (e) {}
+  return out;
+}
+export function hcPut(k, s, b) {
+  if (!k || !(s > 0) || !b || !(b.byteLength > 0) || b.byteLength > HC_BYTES) return;
+  const buf = b.slice().buffer;
+  hcDb().then((db) => {
+    const st = db.transaction('h', 'readwrite').objectStore('h');
+    st.put({ s, b: buf, t: Date.now() }, k);
+    const c = st.count();
+    c.onsuccess = () => {
+      if (c.result <= HC_N) return;
+      const all = [], cur = st.openCursor();   // הישנים יוצאים (עד HC_N - 50 נשארים)
+      cur.onsuccess = () => {
+        const x = cur.result;
+        if (x) { all.push([x.key, (x.value && x.value.t) || 0]); x.continue(); return; }
+        all.sort((p, q) => p[1] - q[1]).slice(0, all.length - (HC_N - 50)).forEach(([key]) => st.delete(key));
+      };
+    };
+  }).catch(() => {});
+}
+export function hcDel(k) { if (k) hcDb().then((db) => db.transaction('h', 'readwrite').objectStore('h').delete(k)).catch(() => {}); }
+/* fetchFn(url, init) → Response. טווח a..b; 206 — הגוף; 200 (שרת בלי טווחים) — רק מ־0, ונעצרים אחרי b+1 בתים */
+export function rangeGet(fetchFn) {
+  return async (u, a, b, signal, onHead) => {
+    const r = await fetchFn(u, { headers: { Range: 'bytes=' + a + '-' + b }, signal });
+    if (!(r.status === 206 || (r.status === 200 && a === 0))) {
+      try { if (r.body && r.body.cancel) r.body.cancel(); } catch (e) {}
+      const e = new Error('http ' + r.status); e.status = r.status; throw e;
+    }
+    const cr = /\/(\d+)\s*$/.exec((r.headers && r.headers.get && r.headers.get('content-range')) || '');
+    if (onHead) onHead(cr ? Number(cr[1]) : 0);
+    if (r.status === 206 || !r.body || !r.body.getReader) return r.arrayBuffer();
+    const n = b - a + 1, rd = r.body.getReader(), out = new Uint8Array(n);
+    let o = 0;
+    while (o < n) { const { done, value } = await rd.read(); if (done) break; const l = Math.min(value.length, n - o); out.set(value.subarray(0, l), o); o += l; }
+    try { rd.cancel(); } catch (e) {}
+    return out.buffer.slice(0, o);
+  };
+}
+/* כמה קטעים לטעון מראש אחרי קטע i (segs = [{o, s, d}]): עד PRE_SEC שניות, PRE_BYTES בתים ו־PRE_MAX קטעים */
+export function preAhead(segs, i) {
+  const out = [];
+  let d = 0, s = 0;
+  for (let j = i + 1; j < segs.length && out.length < PRE_MAX && d < PRE_SEC && s + segs[j].s <= PRE_BYTES; j++) { out.push(j); d += segs[j].d; s += segs[j].s; }
+  return out;
+}
+const s32 = (b, i) => u32(b, i) | 0;
+const u64 = (b, i) => u32(b, i) * 4294967296 + u32(b, i + 4);
+const w64 = (b, i, v) => { w32(b, i, Math.floor(v / 4294967296)); w32(b, i + 4, v % 4294967296); };
+const hex2 = (x) => (x < 16 ? '0' : '') + x.toString(16);
+/* האתחול (ftyp+moov) → רצועות: מזהה, סוג (vide/soun), קודק (fourcc), שם ה־hdlr, ערוצים; לווידאו — מידות ו־avc1.PPCCLL.
+   בשביל הספרייה: מהקובץ עצמו, בלי המידע שהעובד שמר בעבודה */
+export function mp4Info(buf) {
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const moov = bkids(b, 0, b.length).find((k) => k[0] === 'moov'), tracks = [];
+  if (!moov) return { tracks };
+  for (const t of bkids(b, moov[1] + 8, moov[1] + moov[2]).filter((k) => k[0] === 'trak')) {
+    const s = t[1] + 8, e = t[1] + t[2];
+    const tk = bfind(b, s, e, ['tkhd']), hd = bfind(b, s, e, ['mdia', 'hdlr']), sd = bfind(b, s, e, ['mdia', 'minf', 'stbl', 'stsd']);
+    if (!tk || !hd) continue;
+    const v1 = b[tk[1] + 8] === 1, x = { id: u32(b, tk[1] + 12 + (v1 ? 16 : 8)), kind: btyp(b, hd[1] + 12), c: '', name: '' };
+    let nm = '';
+    for (let i = hd[1] + 32; i < hd[1] + hd[2] && b[i] && nm.length < 64; i++) nm += String.fromCharCode(b[i]);
+    x.name = nm;
+    const en = sd && sd[2] >= 24 ? [sd[1] + 16, u32(b, sd[1] + 16)] : null;   // הרשומה הראשונה ב־stsd
+    if (en && en[1] >= 8 && en[0] + en[1] <= e) {
+      x.c = btyp(b, en[0]);
+      if (x.kind === 'vide') {
+        const wo = tk[1] + 8 + (v1 ? 88 : 76);
+        x.w = u32(b, wo) >>> 16; x.h = u32(b, wo + 4) >>> 16;
+        const ac = x.c === 'avc1' || x.c === 'avc3' ? bfind(b, en[0] + 86, en[0] + en[1], ['avcC']) : null;
+        if (ac) x.codec = x.c + '.' + hex2(b[ac[1] + 9]) + hex2(b[ac[1] + 10]) + hex2(b[ac[1] + 11]);
+        const hc = x.c === 'hvc1' || x.c === 'hev1' ? bfind(b, en[0] + 86, en[0] + en[1], ['hvcC']) : null;
+        if (hc && hc[2] >= 21) {   // ISO/IEC 14496-15, נספח E: hvc1.[מרחב]פרופיל.תאימות(הפוך).[L|H]רמה.אילוצים
+          const q = hc[1] + 8, ps = b[q + 1] >> 6;
+          let cf = u32(b, q + 2), rv = 0;
+          for (let k = 0; k < 32; k++) { rv = (rv << 1) | (cf & 1); cf >>>= 1; }
+          const cons = [];
+          for (let k = 0; k < 6; k++) cons.push(b[q + 6 + k]);
+          while (cons.length && !cons[cons.length - 1]) cons.pop();
+          x.codec = x.c + '.' + (ps ? 'ABC'[ps - 1] : '') + (b[q + 1] & 31) + '.' + (rv >>> 0).toString(16) + '.' + (b[q + 1] & 32 ? 'H' : 'L') + b[q + 12]
+            + cons.map((v) => '.' + v.toString(16)).join('');
+        }
+        const a1 = x.c === 'av01' ? bfind(b, en[0] + 86, en[0] + en[1], ['av1C']) : null;
+        if (a1 && a1[2] >= 12) {   // AV1 ISOBMFF: av01.פרופיל.רמה+שכבה.עומק
+          const q = a1[1] + 8, hb = b[q + 2] & 64, tw = b[q + 2] & 32;
+          x.codec = 'av01.' + (b[q + 1] >> 5) + '.' + String(b[q + 1] & 31).padStart(2, '0') + (b[q + 2] & 128 ? 'H' : 'M') + '.' + (hb ? (tw ? '12' : '10') : '08');
+        }
+      } else if (x.kind === 'soun' && en[1] >= 36) x.ch = (b[en[0] + 24] << 8) | b[en[0] + 25];
+    }
+    tracks.push(x);
+  }
+  return { tracks };
+}
+/* fourcc של קול → המחרוזת לבדיקת MSE ('' = לא מוכר) */
+export const A_FOURCC = { mp4a: 'mp4a.40.2', 'ec-3': 'ec-3', 'ac-3': 'ac-3', Opus: 'opus', fLaC: 'flac', '.mp3': 'mp3' };
+/* ---- 5/12/2026 (בקשת המשתמש — "הקול והווידאו תמיד תואמים"): זמני ההצגה ב־MSE ----
+   Chrome ב־MSE מכבד רק את הכניסה הראשונה ב־edit list (media_time שלה; כניסה ריקה — מתעלם מהכל). ffmpeg כותב "ריקה + מדיה"
+   (delay_moov — Dolby/DTS): נמדד — הווידאו הוצג 78ms אחרי הקול, וקול שמתחיל אחרי התמונה מושמע מוקדם בכל ההשהיה. כאן — כמו
+   הנגן המובנה (ffmpeg): הכניסה הראשונה = media_time פחות ההשהיה; וכשההשהיה גדולה ממנו — הקטעים של הרצועה זזים (tfdt, shiftFrag).
+   → { data, shift: {מזהה: יחידות}, delay: {מזהה: שניות — ההזזה של ה־edit list}, ts: {מזהה: יחידות לשנייה} } */
+export function initTiming(buf) {
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const out = { data: b, shift: {}, delay: {}, ts: {} };
+  const moov = bkids(b, 0, b.length).find((k) => k[0] === 'moov');
+  const mv = moov && bfind(b, moov[1] + 8, moov[1] + moov[2], ['mvhd']);
+  if (!mv) return out;
+  const mts = u32(b, mv[1] + 8 + (b[mv[1] + 8] === 1 ? 20 : 12));
+  let c = null;
+  for (const t of bkids(b, moov[1] + 8, moov[1] + moov[2]).filter((k) => k[0] === 'trak')) {
+    const s = t[1] + 8, e = t[1] + t[2];
+    const tk = bfind(b, s, e, ['tkhd']), md = bfind(b, s, e, ['mdia', 'mdhd']), el = bfind(b, s, e, ['edts', 'elst']);
+    if (!tk || !md) continue;
+    const tid = u32(b, tk[1] + 12 + (b[tk[1] + 8] === 1 ? 16 : 8)), ts = u32(b, md[1] + 8 + (b[md[1] + 8] === 1 ? 20 : 12));
+    out.ts[tid] = ts;
+    if (!el || !(mts > 0)) continue;
+    const v1 = b[el[1] + 8] === 1, es = v1 ? 20 : 12, n = u32(b, el[1] + 12);
+    if (!(ts > 0) || n < 1 || el[1] + 16 + n * es > el[1] + el[2]) continue;
+    let empty = 0, mi = -1;
+    const at = (k) => el[1] + 16 + k * es;
+    const mt = (k) => (v1 ? s32(b, at(k) + 8) * 4294967296 + u32(b, at(k) + 12) : s32(b, at(k) + 4));
+    for (let k = 0; k < n && mi < 0; k++) { if (mt(k) < 0) empty += v1 ? u64(b, at(k)) : u32(b, at(k)); else mi = k; }
+    const m = mi < 0 ? 0 : mt(mi), dm = Math.round(empty * ts / mts);
+    out.delay[tid] = (dm - m) / ts;
+    if (!empty || mi < 0) continue;   // בלי כניסה ריקה Chrome כבר מכבד את media_time
+    c = c || b.slice();
+    const p = at(0), q = at(mi);
+    if (v1) w64(c, p, u64(b, q)); else w32(c, p, u32(b, q));
+    const nm = Math.max(0, m - dm);
+    if (v1) { w32(c, p + 8, 0); w32(c, p + 12, nm); } else w32(c, p + 4, nm);
+    for (let k = 0; k < 4; k++) c[p + es - 4 + k] = b[q + es - 4 + k];   // media_rate
+    if (dm > m) out.shift[tid] = dm - m;
+  }
+  if (c) out.data = c;
+  return out;
+}
+/* קטע (moof+mdat) → אותו קטע, tfdt של כל רצועה ב־shift זז קדימה ביחידות שלה (בלי לשנות גדלים) */
+export function shiftFrag(buf, shift) {
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  if (!shift || !Object.keys(shift).length) return b;
+  let c = null;
+  for (const m of bkids(b, 0, b.length).filter((k) => k[0] === 'moof')) {
+    for (const t of bkids(b, m[1] + 8, m[1] + m[2]).filter((k) => k[0] === 'traf')) {
+      const h = bfind(b, t[1] + 8, t[1] + t[2], ['tfhd']), d = bfind(b, t[1] + 8, t[1] + t[2], ['tfdt']);
+      const add = h && d ? shift[u32(b, h[1] + 12)] : 0;
+      if (!(add > 0)) continue;
+      c = c || b.slice();
+      if (c[d[1] + 8] === 1) w64(c, d[1] + 12, u64(c, d[1] + 12) + add);
+      else if (u32(c, d[1] + 12) + add <= 0xffffffff) w32(c, d[1] + 12, u32(c, d[1] + 12) + add);
+    }
+  }
+  return c || b;
+}
+/* ה־moof הראשון → { מזהה רצועה: tfdt } (תחילת הרצועה בקובץ, ביחידות שלה) */
+export function fragTfdt(buf) {
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf), out = {};
+  const m = bkids(b, 0, b.length).find((k) => k[0] === 'moof');
+  if (!m) return out;
+  for (const t of bkids(b, m[1] + 8, m[1] + m[2]).filter((k) => k[0] === 'traf')) {
+    const h = bfind(b, t[1] + 8, t[1] + t[2], ['tfhd']), d = bfind(b, t[1] + 8, t[1] + t[2], ['tfdt']);
+    if (h && d) out[u32(b, h[1] + 12)] = b[d[1] + 8] === 1 ? u64(b, d[1] + 12) : u32(b, d[1] + 12);
+  }
+  return out;
+}
+/* תחילת ההצגה של כל רצועה בשניות: tfdt של הקטע הראשון + ההזזה של ה־edit list.
+   5/12/2026: ffmpeg שומר השהיה של רצועת קול (במקור: מתחילה אחרי הווידאו) גם כ"דגימה ראשונה מתוחה" — tfdt 0 והדגימה
+   הראשונה ארוכה פי כמה מהשנייה (נמדד: 17392 במקום 1024 = 0.34 שנ׳). התוכן האמיתי מתחיל בדגימה השנייה, ולכן ההתחלה
+   האפקטיבית = הזמן שלה פחות משך דגימה רגילה (ffprobe על המקור: 0.258 אחרי הווידאו — בדיוק ההפרש) */
+export function trackStarts(init, frag) {
+  const ti = initTiming(init), f = fragTfdt(frag), out = {};
+  let mf = null;
+  try {
+    const b = frag instanceof Uint8Array ? frag : new Uint8Array(frag), m = bkids(b, 0, b.length).find((k) => k[0] === 'moof');
+    if (m) mf = parseMoof(b, m[1], trexOf(init));
+  } catch (e) { mf = null; }
+  for (const id of Object.keys(ti.ts)) {
+    if (f[id] == null || !(ti.ts[id] > 0)) continue;
+    let s = f[id] / ti.ts[id] + (ti.delay[id] || 0);
+    const tr = mf && mf.tracks.find((t) => String(t.id) === String(id)), sm = tr && tr.smp;
+    if (sm && sm.length > 1 && sm[1][2] > 0 && sm[0][2] > 1.5 * sm[1][2]) s += (sm[0][2] - sm[1][2]) / ti.ts[id];
+    out[id] = s;
+  }
+  return out;
+}
+/* ---- 5/12/2026: פיצול קטע תוך כדי הגעה ----
+   MSE צריך moof+mdat שלמים, ובקטע של ffmpeg כל הווידאו קודם וכל הקול בסוף — כך שהניגון חיכה לקטע כולו (מפתח כל 10 שנ׳ = 10MB
+   לפני התמונה הראשונה). כאן: מה־moof (הבתים הראשונים) יודעים איפה כל דגימה; הקול של הקטע — בבקשה מקבילה קטנה; ומהווידאו שכבר
+   הגיע בונים moof+mdat קטנים (~CHUNK_SEC) עם הקול של אותו זמן. hls.js (progressive) מוסיף אותם ל־MSE אחד אחרי השני */
+export const CHUNK_SEC = 0.25;
+/* ברירות המחדל של כל רצועה (mvex/trex) — קטע שלא כותב משך/גודל/דגלים לכל דגימה */
+export function trexOf(init) {
+  const b = init instanceof Uint8Array ? init : new Uint8Array(init), out = {};
+  const moov = bkids(b, 0, b.length).find((k) => k[0] === 'moov'), mv = moov && bfind(b, moov[1] + 8, moov[1] + moov[2], ['mvex']);
+  if (!mv) return out;
+  for (const x of bkids(b, mv[1] + 8, mv[1] + mv[2])) if (x[0] === 'trex' && x[2] >= 32) out[u32(b, x[1] + 12)] = { d: u32(b, x[1] + 20), s: u32(b, x[1] + 24), f: u32(b, x[1] + 28) };
+  return out;
+}
+/* moof במקום p (b — הבתים של הקטע; a0 — ההיסט שלהם בקובץ) → { size, tracks: [{ id, dts, smp: [[היסט, גודל, משך, דגלים, cts]] }] } */
+export function parseMoof(b, p, trex, a0 = 0) {
+  const sz = u32(b, p);
+  if (btyp(b, p) !== 'moof' || sz < 16 || p + sz > b.length) return null;
+  const tracks = [];
+  let prev = p;
+  for (const t of bkids(b, p + 8, p + sz)) {
+    if (t[0] !== 'traf') continue;
+    const s = t[1] + 8, e = t[1] + t[2], h = bfind(b, s, e, ['tfhd']);
+    if (!h) return null;
+    const hf = u32(b, h[1] + 8) & 0xffffff, id = u32(b, h[1] + 12), td = (trex && trex[id]) || { d: 0, s: 0, f: 0 };
+    let q = h[1] + 16, base = null, dd = td.d, ds = td.s, df = td.f;
+    if (hf & 1) { base = u64(b, q) - a0; q += 8; }
+    if (hf & 2) q += 4;
+    if (hf & 8) { dd = u32(b, q); q += 4; }
+    if (hf & 0x10) { ds = u32(b, q); q += 4; }
+    if (hf & 0x20) { df = u32(b, q); q += 4; }
+    if (base == null) base = hf & 0x20000 || !tracks.length ? p : prev;
+    const fd = bfind(b, s, e, ['tfdt']);
+    const smp = [], dts = fd ? (b[fd[1] + 8] === 1 ? u64(b, fd[1] + 12) : u32(b, fd[1] + 12)) : 0;
+    let off = base;
+    for (const r of bkids(b, s, e)) {
+      if (r[0] !== 'trun') continue;
+      const v = b[r[1] + 8], rf = u32(b, r[1] + 8) & 0xffffff, n = u32(b, r[1] + 12);
+      let x = r[1] + 16, ff = null;
+      if (rf & 1) { off = base + s32(b, x); x += 4; }
+      if (rf & 4) { ff = u32(b, x); x += 4; }
+      const per = (rf & 0x100 ? 4 : 0) + (rf & 0x200 ? 4 : 0) + (rf & 0x400 ? 4 : 0) + (rf & 0x800 ? 4 : 0);
+      if (x + per * n > r[1] + r[2]) return null;
+      for (let k = 0; k < n; k++) {
+        let d = dd, z = ds, fl = df, c = 0;
+        if (rf & 0x100) { d = u32(b, x); x += 4; }
+        if (rf & 0x200) { z = u32(b, x); x += 4; }
+        if (rf & 0x400) { fl = u32(b, x); x += 4; }
+        if (rf & 0x800) { c = v ? s32(b, x) : u32(b, x); x += 4; }
+        if (k === 0 && ff != null) fl = ff;
+        smp.push([off, z, d, fl, c]); off += z;
+      }
+    }
+    prev = off;
+    tracks.push({ id, dts, smp });
+  }
+  return { size: sz, tracks };
+}
+const bhdr = (o, p, n, t) => { w32(o, p, n); for (let k = 0; k < 4; k++) o[p + 4 + k] = t.charCodeAt(k); };
+/* moof+mdat חדש: parts = [{ id, dts, smp: [[_, גודל, משך, דגלים, cts]], data: [Uint8Array לכל דגימה] }] — הכל מפורש בכל דגימה */
+export function buildFrag(seq, parts) {
+  const tl = parts.map((T) => 8 + 16 + 20 + 20 + 16 * T.smp.length);
+  const moof = 8 + 16 + tl.reduce((x, y) => x + y, 0);
+  let data = 0;
+  for (const T of parts) for (const x of T.smp) data += x[1];
+  const o = new Uint8Array(moof + 8 + data);
+  let p = 0, doff = moof + 8;
+  bhdr(o, p, moof, 'moof'); p += 8;
+  bhdr(o, p, 16, 'mfhd'); w32(o, p + 12, seq >>> 0); p += 16;
+  parts.forEach((T, i) => {
+    bhdr(o, p, tl[i], 'traf'); p += 8;
+    bhdr(o, p, 16, 'tfhd'); w32(o, p + 8, 0x020000); w32(o, p + 12, T.id); p += 16;
+    bhdr(o, p, 20, 'tfdt'); w32(o, p + 8, 0x01000000); w64(o, p + 12, T.dts); p += 20;
+    bhdr(o, p, 20 + 16 * T.smp.length, 'trun'); w32(o, p + 8, 0x01000f01); w32(o, p + 12, T.smp.length); w32(o, p + 16, doff); p += 20;
+    for (const x of T.smp) { w32(o, p, x[2]); w32(o, p + 4, x[1]); w32(o, p + 8, x[3]); w32(o, p + 12, x[4] >>> 0); p += 16; doff += x[1]; }
+  });
+  bhdr(o, p, 8 + data, 'mdat'); p += 8;
+  for (const T of parts) for (const u of T.data) { o.set(u, p); p += u.length; }
+  return o;
+}
+/* הקטע (o.size בתים, o.a — ההיסט בקובץ) מגיע בהדרגה: feed(buf, n) → moof+mdat קטנים מוכנים. o.lead — הרצועה שמובילה (וידאו);
+   האחרות (קול) נכנסות לכל חלק לפי הזמן. o.drop — רצועות שהוסרו, o.shift — הזזת tfdt, o.ts — יחידות לשנייה, o.trex.
+   sideNeed() — אחרי שה־moof של הזוג האחרון הגיע: איפה הקול שלו (לבקשה מקבילה) ואיפה נגמר הווידאו; addSide — הבתים שהגיעו */
+export function fragSplitter(o) {
+  const ts = o.ts || {}, drop = o.drop || [], shift = o.shift || {}, chunk = o.chunk || CHUNK_SEC, pairs = [], side = [];
+  let pos = 0, seq = o.seq || 1;
+  const avail = (buf, n, off, len) => {
+    if (off + len <= n) return buf.subarray(off, off + len);
+    for (const [st, u] of side) if (st <= off && off + len <= st + u.length) return u.subarray(off - st, off - st + len);
+    return null;
+  };
+  function parse(buf, n) {
+    while (pos < o.size && pos + 8 <= n) {
+      const sz = u32(buf, pos);
+      if (sz < 8) throw new Error('box');
+      if (btyp(buf, pos) !== 'moof') { pos += sz; continue; }
+      if (pos + sz + 8 > n) break;   // ה־moof וכותרת ה־mdat
+      const m = parseMoof(buf.subarray(0, pos + sz), pos, o.trex, o.a || 0);
+      if (!m || btyp(buf, pos + sz) !== 'mdat') throw new Error('moof');
+      const keep = m.tracks.filter((T) => !drop.includes(T.id) && T.smp.length);
+      for (const T of keep) {
+        const q = ts[T.id] || 1;
+        let x = T.dts;
+        T.i = 0; T.c = []; T.t = [];
+        for (const sm of T.smp) { if (sm[0] < pos || sm[0] + sm[1] > o.size) throw new Error('range'); T.c.push(x); T.t.push(x / q); x += sm[2]; }
+      }
+      const lead = keep.find((T) => T.id === o.lead) || keep[0] || null;
+      const next = pos + sz + u32(buf, pos + sz);
+      pairs.push({ lead, sides: keep.filter((T) => T !== lead), next, done: !lead });
+      pos = next;
+    }
+  }
+  function feed(buf, n) {
+    parse(buf, n);
+    const out = [];
+    for (const P of pairs) {
+      if (P.done) continue;
+      const L = P.lead;
+      let j = L.i;
+      while (j < L.smp.length && avail(buf, n, L.smp[j][0], L.smp[j][1])) j++;
+      const all = j === L.smp.length, tEnd = all ? Infinity : L.t[j];
+      if (!all && (j === L.i || L.t[j] - L.t[L.i] < chunk)) break;
+      const ks = [];
+      for (const S of P.sides) {
+        let k = S.i;
+        while (k < S.smp.length && S.t[k] < tEnd && avail(buf, n, S.smp[k][0], S.smp[k][1])) k++;
+        if (k < S.smp.length && S.t[k] < tEnd) return out;   // הקול של הזמן הזה עוד לא כאן
+        ks.push(k);
+      }
+      const parts = [];
+      const take = (T, y) => {
+        if (y > T.i) parts.push({ id: T.id, dts: T.c[T.i] + (shift[T.id] || 0), smp: T.smp.slice(T.i, y), data: T.smp.slice(T.i, y).map((sm) => avail(buf, n, sm[0], sm[1])) });
+        T.i = y;
+      };
+      take(L, j);
+      P.sides.forEach((S, q) => take(S, ks[q]));
+      if (parts.length) out.push(buildFrag(seq++, parts));
+      if (!all || P.sides.some((S) => S.i < S.smp.length)) break;
+      P.done = true;
+    }
+    return out;
+  }
+  return {
+    feed,
+    done: () => pos >= o.size && pairs.every((P) => P.done),
+    sideNeed() {
+      const P = pairs[pairs.length - 1];
+      if (!P || P.next !== o.size || !P.sides.length) return null;
+      let s0 = Infinity, s1 = 0, le = 0;
+      for (const S of P.sides) for (const sm of S.smp) { s0 = Math.min(s0, sm[0]); s1 = Math.max(s1, sm[0] + sm[1]); }
+      for (const sm of P.lead.smp) le = Math.max(le, sm[0] + sm[1]);
+      return s0 >= le ? { s0, s1, lead: le } : null;
+    },
+    addSide(at, u) { side.push([at, u]); },
+  };
+}
+/* עותק הקול לנגן שהעובד בנה מהקובץ הארוז, על אותו ציר (5/12/2026 — ladder.py ALT_SYNC); ישן — נבנה מהמקור ואיבד את ההשהיה */
+export const ALT_SYNC = 'snb-sync1';
+export const PTS_TOL = 86400;   // שניות — הדגל של התיקון ב־hls.js (ראו vendor/hls/VERSION)
 
 /* פרקים (מ"רעיונות" / מהעורך): [{t, title}] — ממוינים, בלי זמן כפול, בתוך אורך הסרטון, עד 30; טקסט נקי בלבד */
 export const CHAP_MAX = 30;
@@ -556,7 +1053,7 @@ export function createPlayer(opts) {
   const curLang = () => { const i = audNow(), L = audList(); return i >= 0 && L[i] ? L[i].l || '' : ''; };
   const ccAuto = () => (orig ? (cues.length ? 'he' : 'off') : autoCc(curLang(), cues.length > 0, !!opts.burned, opts.subLang));
   const savePref = (p) => { pref = normTrackPref(Object.assign({}, pref, p)); if (opts.onPref) opts.onPref(pref); };
-  let cc = orig ? ccAuto() : resolveCc(pref.cc, autoCc('', (opts.cues || []).length > 0, !!opts.burned, opts.subLang), (opts.cues || []).some((c) => c.en), !!opts.burned), hideT = 0, lastTap = 0, tapT = 0, dragging = false, destroyed = false;
+  let cc = orig ? ccAuto() : resolveCc(pref.cc, autoCc('', (opts.cues || []).length > 0, !!opts.burned, opts.subLang), (opts.cues || []).some((c) => c.en), !!opts.burned), hideT = 0, lastTap = 0, tapT = 0, dragging = false, destroyed = false, seekP = -1, seekT = 0;
   const wrap = el('div', 'st-pl' + (opts.burned ? ' burned' : '')); wrap.dir = 'ltr';
   const v = el('video', 'st-pl-v'); v.playsInline = true; v.preload = 'metadata'; v.setAttribute('playsinline', '');
   // 21/10/2026 (בקשת המשתמש — לפי ת־נגן): תמונה לפני הניגון. קפיצה לנקודה (seek) מורידה אותה ומציגה את הפריים של הנקודה
@@ -610,11 +1107,15 @@ export function createPlayer(opts) {
      resumeOffer). לפני הניגון, במקום כפתורי האמצע: "המשך מ־14:28" או "מההתחלה". ניגון בדרך אחרת (מקש, לחיצה ארוכה) = המשך */
   let rsm = null;
   const rsmT = Number(opts.resume) > 0 ? Number(opts.resume) : 0;
-  function rsmGo(cont, go) {
+  function rsmGo(cont, go, to) {
     if (!rsm) return;
     rsm.remove(); rsm = null; wrap.classList.remove('rsm');
-    if (cont) {
-      const at = () => { v.currentTime = rsmT; paintBar(); paintSub(); paintChap(); };
+    const t = cont ? rsmT : Math.max(0, Number(to) || 0);
+    want = t;
+    // 5/12/2026: ב־hls הטעינה כבר התחילה מנקודת ההמשך (startPosition) — בחירה אחרת (מההתחלה / קפיצה) = טוענים משם
+    if (hls && !cont) { hls.config.startPosition = t; if (mode === 'hls') { try { hls.startLoad(t); } catch (e) {} } }
+    if (cont || t > 0 || hls) {
+      const at = () => { v.currentTime = t; paintBar(); paintSub(); paintChap(); };
       if (v.readyState >= 1) at();
       else { const once = () => { v.removeEventListener('loadedmetadata', once); at(); }; v.addEventListener('loadedmetadata', once); }
     }
@@ -636,8 +1137,13 @@ export function createPlayer(opts) {
 
   /* ---- איכות: hls.js על הקבצים שהעובד ארז (opts.ladder), ברירת מחדל = המקור ---- */
   let pq = normPq(opts.pq), hls = null, levels = [], autoNow = -1, mode = 'file', altsNow = [], fbOn = !opts.src;   // fbOn — כבר מנגנים את החלופי
-  // 17/11/2026: איכות אחת (המקור בלבד) = HLS רק כשיש עותק קול לנגן; אחרת הקובץ כמו שהוא
-  const ladder = Array.isArray(opts.ladder) && (opts.ladder.length > 1 || (opts.ladder.length === 1 && opts.alt && (!Array.isArray(opts.alt) || opts.alt.length))) ? opts.ladder : null;
+  /* 5/12/2026 (בקשת המשתמש — חלק ומהיר לפי ת־נגן): כל קובץ ארוז — גם איכות אחת בלי עותק קול (עד היום: הנגן המובנה) —
+     ב־MSE עם הטוען שלנו: הפתיחה בבקשה אחת, הקטעים הבאים מראש, דילוג = בקשה אחת (docs/studio-player-research.md).
+     opts.noHls — הקובץ כמו שהוא */
+  const ladder = !opts.noHls && Array.isArray(opts.ladder) && opts.ladder.length && opts.ladder.every((l) => l && l.url) ? opts.ladder : null;
+  let rc = null, wentPlay = false, want = -1;   // rc — מטמון הטווחים של הנגן הזה; want — נקודת ההתחלה שנבחרה לפני ש־hls.js קם
+  /* לפני הלחיצה על ניגון: עד PRE_PLAY שניות מוכנות (מתחיל מיד, בלי למשוך את הסרטון לפני שרוצים); אחרי — 30 שנ׳ קדימה, עד 2 דק׳ */
+  const bufCfg = () => (wentPlay || opts.preload === 'auto' ? { maxBufferLength: 30, maxMaxBufferLength: 120 } : { maxBufferLength: PRE_PLAY, maxMaxBufferLength: PRE_PLAY });
   function qNow() {
     if (mode !== 'hls' || !levels.length) return '';
     if (pq === 'auto') return T('studioPlAutoNow', { q: autoNow >= 0 && levels[autoNow] ? qLabel(levels[autoNow]) : '' }).replace(/\s*\(\)$/, '');
@@ -656,89 +1162,353 @@ export function createPlayer(opts) {
   }
   function toFile(t) {   // בלי hls (אין MSE / אין hls.js / תקלה) — הקובץ כמו קודם, מאותו מקום
     if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+    if (rc) { rc.clear(); rc = null; }
+    stopLives();
     mode = 'file'; levels = []; altsNow = [];
     fbOn = !opts.src; v.src = opts.src || opts.fallback || '';
     if (t) { const go = () => { v.currentTime = t; v.removeEventListener('loadedmetadata', go); }; v.addEventListener('loadedmetadata', go); }
     paintHd();
   }
   /* 12/11/2026 (דף השיתוף): הכתובות של הקבצים מתחלפות — קישור חתום ל־R2 פג אחרי 15 דקות. opts.mapUrl(כתובת קבועה) → הכתובת
-     התקפה עכשיו, ברגע הבקשה (גם בניסיון חוזר). בלי mapUrl — הכתובת כמו שהיא */
+     התקפה עכשיו, ברגע הבקשה (גם בניסיון חוזר). בלי mapUrl — הכתובת כמו שהיא. המטמון לפי הכתובת הקבועה */
   const mapU = (u) => (typeof opts.mapUrl === 'function' && opts.mapUrl(u)) || u;
-  async function head(url) {
-    let n = HEAD_BYTES;
+  /* תחילת הקובץ: האתחול והאינדקס (sidx). n0 — כמה לבקש בבת אחת (באיכות שמתחילים בה — גם הקטע הראשון) */
+  async function head(url, n0) {
+    let n = n0;
     for (let k = 0; k < 3; k++) {
-      const r = await fetch(mapU(url), { headers: { Range: 'bytes=0-' + (n - 1) } });
-      if (!(r.status === 206 || r.status === 200)) throw new Error('head ' + r.status);
-      const x = parseMp4Head(await r.arrayBuffer());
-      if (!x) throw new Error('head');
-      if (!x.need) return x;
-      n = Math.min(x.need + 1024, 8 * 1024 * 1024);
+      const buf = await rc.read(url, 0, n - 1);
+      const x = parseMp4Head(buf);
+      if (!x || (x.need && x.need <= buf.byteLength)) throw new Error('head');
+      if (!x.need) { x.buf = new Uint8Array(buf); return x; }
+      n = Math.min(x.need + n0, 32 * 1024 * 1024);
     }
     throw new Error('head');
   }
+  /* 5/12/2026: קריאה שזורמת — הבתים נכנסים ל־L.buf כשהם מגיעים, והמנויים (L.subs) מקבלים קריאה. הקטע שבדרך — hls.js מצטרף
+     אליה (liveOf) במקום בקשה חדשה. L.lim — כמה לקרוא (אפשר לקצר תוך כדי); L.stop — מפסיקים. net — הערכת החיבור (לפיצול) */
+  const lives = new Map(), net = { ttfb: 400, bw: 1500 };   // ttfb במ״ש, bw בבתים למ״ש
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  function liveFetch(u, a, b) {
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const L = { a, buf: new Uint8Array(Math.min(b - a + 1, 4 << 20)), n: 0, lim: b - a + 1, done: false, err: null, subs: new Set(), onEnd: null,
+      stop() { try { if (ac) ac.abort(); } catch (e) {} } };
+    const ping = () => L.subs.forEach((f) => { try { f(); } catch (e) {} });
+    let set = lives.get(u);
+    if (!set) lives.set(u, (set = new Set()));
+    set.add(L);
+    const t0 = now();
+    (async () => {
+      const r = await fetch(mapU(u), { headers: { Range: 'bytes=' + a + '-' + b }, signal: ac ? ac.signal : undefined });
+      if (!(r.status === 206 || (r.status === 200 && a === 0)) || !r.body || !r.body.getReader) {
+        try { if (r.body) r.body.cancel(); } catch (e) {}
+        const e = new Error('http ' + r.status); e.status = r.status; throw e;
+      }
+      const t1 = now();
+      net.ttfb = net.ttfb * 0.6 + (t1 - t0) * 0.4;
+      const cr = /\/(\d+)\s*$/.exec((r.headers && r.headers.get('content-range')) || '');
+      if (cr && rc) rc.setSize(u, Number(cr[1]));
+      const rd = r.body.getReader();
+      try {
+        while (L.n < L.lim) {
+          const { done, value } = await rd.read();
+          if (done) break;
+          const k = Math.min(value.length, L.lim - L.n);
+          if (L.n + k > L.buf.length) { const g = new Uint8Array(Math.min(L.lim, Math.max(L.buf.length * 2, L.n + k))); g.set(L.buf.subarray(0, L.n)); L.buf = g; }
+          L.buf.set(value.subarray(0, k), L.n); L.n += k;
+          ping();
+        }
+      } finally { try { rd.cancel(); } catch (e) {} }
+      const t2 = now();
+      if (L.n >= 256 * 1024 && t2 > t1) net.bw = net.bw * 0.6 + (L.n / (t2 - t1)) * 0.4;
+    })().catch((e) => { L.err = e; }).then(() => {
+      L.done = true;
+      set.delete(L);
+      if (!set.size && lives.get(u) === set) lives.delete(u);
+      if (L.onEnd) { try { L.onEnd(); } catch (e) {} }
+      // זרם שאף טוען לא הצטרף אליו (טעינה מראש / נקודת הפתיחה שהנגן עוד לא ביקש / שבוטל בדילוג) — הבתים לזיכרון, לא לפח
+      else if (!L.used && L.n > 0 && rc) { try { rc.put(u, a, L.buf.slice(0, L.n).buffer); } catch (e) {} }
+      ping();
+    });
+    return L;
+  }
+  const liveOf = (u, a, b) => { const set = lives.get(u); if (set) for (const L of set) if (!L.done && L.a <= a && b < L.a + L.lim) return L; return null; };
+  const stopLives = () => { for (const set of lives.values()) for (const L of set) L.stop(); lives.clear(); };
+  /* הראש של האיכות שמתחילים בה — זרם אחד: האתחול והאינדקס, ואז (upto 'seg') ממשיכים באותה בקשה לתוך הקטע הראשון, ש־hls.js
+     מקבל ממנה בחלקים; בהמשך צפייה ('idx') — נעצרים אחרי האינדקס. בלי המתנה שנייה לשרת */
+  async function headLive(url, upto) {
+    const L = liveFetch(url, 0, HEAD_MAX - 1);
+    L.onEnd = () => { if (rc && L.n) rc.put(url, 0, L.buf.slice(0, L.n).buffer); };
+    const x = await new Promise((res, rej) => {
+      const f = () => {
+        const q = L.n >= 16 ? parseMp4Head(L.buf.subarray(0, L.n)) : null;
+        if (q && !q.need) { L.subs.delete(f); res(q); return; }
+        if ((!q && L.n >= 16) || L.done || destroyed) { L.subs.delete(f); L.stop(); rej(L.err || new Error('head')); }
+      };
+      L.subs.add(f); f();
+    });
+    const s0 = groupSegs(x.segs)[0];
+    L.lim = Math.max(L.n, upto === 'seg' && s0 ? s0.o + s0.s : 0);
+    if (L.n >= L.lim) L.stop();
+    x.buf = L.buf.slice(0, L.n);
+    return x;
+  }
   async function startHls() {
+    let rc0 = null;
     try {
-      if (!msOf()) throw new Error('mse');   // 25/10/2026: באייפון אין MediaSource — יש ManagedMediaSource (iOS 17.1+), ו־hls.js יודע לעבוד איתו
-      // 22/10/2026: הקול המקורי שהטלפון לא מנגן (Dolby/DTS…) + עותק Opus → hls.js המלא (רצועות קול חלופיות — הגרסה המקוצרת
-      // לא תומכת), והקול מוסר מהקטעים. טלפון שמנגן את הקול המקורי — כמו קודם, בקול המקורי
-      const isType = (t) => msOf().isTypeSupported(t);
+      const M = msOf();
+      if (!M) throw new Error('mse');   // 25/10/2026: באייפון אין MediaSource — יש ManagedMediaSource (iOS 17.1+), ו־hls.js יודע לעבוד איתו
+      const isType = (t) => { try { return !!M.isTypeSupported(t); } catch (e) { return false; } };
+      /* מטמון הראש: קובץ שהגודל שלו השתנה (הוחלף באותו מזהה) — הרשומה נמחקת, ואם הראש שלו בא מהמטמון — לקובץ מאותה נקודה */
+      const fromHc = new Set();
+      rc0 = rangeCache(rangeGet((u, init) => fetch(mapU(u), init)), RC_MAX, (u) => {
+        hcDel(hcKey(u));
+        if (fromHc.has(u) && !destroyed && rc === rc0) { if (typeof opts.onWhy === 'function') { try { opts.onWhy('stale'); } catch (x) {} } toFile(v.currentTime || 0); }
+      });
+      rc = rc0;
+      const abs = (u) => { try { return new URL(u, location.href).href; } catch (e) { return u; } };
+      const L = ladder.map((l) => Object.assign({}, l, { url: abs(l.url) }));
       // 23/10/2026: כמה רצועות קול — תמיד דרך העותקים (MSE מנגן רק רצועה אחת מהקובץ), כדי שאפשר יהיה לבחור
-      const alts0 = (opts.alt ? (Array.isArray(opts.alt) ? opts.alt : [opts.alt]) : []).filter((a) => a && a.url);
-      const alts = alts0.length && (alts0.length > 1 || !audioPlayable(ladder[0].c, isType)) && isType('audio/mp4; codecs="opus"') ? alts0 : null;
-      const alt = alts ? alts[0] : null;
-      altsNow = alts && alts.length > 1 ? alts : [];
+      const alts0 = (opts.alt ? (Array.isArray(opts.alt) ? opts.alt : [opts.alt]) : []).filter((a) => a && a.url).map((a) => Object.assign({}, a, { url: abs(a.url) }));
+      const si = Math.max(0, pickLevel(L, pq)), ai = Math.max(0, pickAudio(alts0, pref.a)), rs = rsm ? rsmT : want > 0 ? want : 0;
+      // 22/10/2026: הקול המקורי שהטלפון לא מנגן (Dolby/DTS…) + עותק Opus → hls.js המלא (רצועות קול חלופיות); אחרת המקוצר.
+      // 5/12/2026: נטען במקביל לראשי הקבצים (כשהקודק עוד לא ידוע — לפי הניחוש; בטעות — טוענים את המלא אחר כך)
       const full = './vendor/hls/hls.min.js';
-      if (!window.Hls || (alt && !window.HlsAlt)) { await import(alt ? full : (opts.hlsUrl || './vendor/hls/hls.light.min.js')); if (alt) window.HlsAlt = true; }
+      const altLikely = alts0.length > 1 || (alts0.length > 0 && !(L[0].c && audioPlayable(L[0].c, isType)));
+      const hlsP = !window.Hls || (altLikely && !window.HlsAlt) ? import(altLikely ? full : (opts.hlsUrl || './vendor/hls/hls.light.min.js')).then(() => { if (altLikely) window.HlsAlt = true; }) : Promise.resolve();
+      hlsP.catch(() => {});
+      // 6/12/2026: הראשים שכבר במכשיר (hcGet — עד HC_WAIT מ״ש): בלי בקשה, והקטע של נקודת ההתחלה יוצא מיד
+      const hc = await hcGet(L.map((l) => hcKey(l.url)).concat(alts0.map((a) => hcKey(a.url))));
+      const cached = (url) => {
+        const e = hc.get(hcKey(url)), x = e && parseMp4Head(e.b);
+        if (!x || x.need || !x.segs.length || destroyed) return null;
+        x.buf = e.b; rc.setSize(url, e.s); rc.put(url, 0, e.b.slice().buffer); fromHc.add(url);
+        return x;
+      };
+      const early = (url, x) => {   // = warm (למטה), לפני ש־hls.js נטען
+        const g = groupSegs(x.segs);
+        let t = 0, j = 0;
+        while (j < g.length - 1 && rs >= t + g[j].d) { t += g[j].d; j++; }
+        const q = g[j];
+        if (q && !liveOf(url, q.o, q.o + q.s - 1)) liveFetch(url, q.o, q.o + q.s - 1);
+        return x;
+      };
+      // ההתחלה בבקשה אחת: הראש של האיכות שמתחילים בה כולל את הקטע הראשון (בהמשך צפייה — רק הראש; הקטע של הנקודה מיד אחריו, warm)
+      const [heads, ahs] = await Promise.all([
+        Promise.all(L.map((l, i) => { const c = cached(l.url); return c ? (i === si ? early(l.url, c) : c) : (i === si ? headLive(l.url, rs ? 'idx' : 'seg').catch(() => head(l.url, HEAD_BYTES)) : head(l.url, HEAD_BYTES)).catch(() => null); })),
+        Promise.all(alts0.map((a, i) => { const c = cached(a.url); return c ? (i === ai ? early(a.url, c) : c) : head(a.url, i === ai && !rs ? 2 * HEAD_BYTES : HEAD_BYTES).catch(() => null); })),
+      ]);
+      // ראש שהגיע מהרשת — למכשיר (רק עד סוף האינדקס, עם הגודל שהשרת החזיר)
+      const keep = (url, h) => { if (h && !fromHc.has(url) && h.segs.length && rc.size(url) > 0) hcPut(hcKey(url), rc.size(url), h.buf.subarray(0, Math.min(h.buf.length, h.segs[0].o))); };
+      L.forEach((l, i) => keep(l.url, heads[i]));
+      alts0.forEach((a, i) => keep(a.url, ahs[i]));
+      if (rc !== rc0) return;   // כבר עבר לקובץ (ראש ממטמון המכשיר שלא תאם את הגודל)
+      if (!heads[si] || destroyed) throw new Error('top');
+      const initOf = (h) => h.buf.subarray(0, h.init);
+      const tracks = (h) => mp4Info(initOf(h)).tracks;
+      const tr0 = tracks(heads[si]), vt = tr0.find((t) => t.kind === 'vide') || {}, ats = tr0.filter((t) => t.kind === 'soun');
+      // הקודקים — מהעבודה (l.c), ובספרייה (רק הקובץ) — מהאתחול עצמו
+      const aC = splitCodecs(L[si].c)[1] || (ats[0] ? A_FOURCC[ats[0].c] || '' : '');
+      const playable = !ats.length || (!!aC && isType('audio/mp4; codecs="' + aC + '"'));
+      const alts = alts0.length && (alts0.length > 1 || !playable) && isType('audio/mp4; codecs="opus"') && ahs.every(Boolean) ? alts0 : null;
+      if (!alts && !playable) throw new Error('codec');   // אין קול שהטלפון מנגן — הקובץ, עם הפענוח בדפדפן (audioFix)
+      /* 6/12/2026: כמה רצועות קול בלי עותקים (פריט ספרייה ישן, או עותק שלא נטען) — MSE מנגן רצועה אחת: הראשונה, כמו <video>
+         עם הקובץ; השאר יוצאות מהאתחול ומהקטעים. קודם — כל הרצועות נכנסו ל־SourceBuffer אחד */
+      const keepA = !alts && ats.length > 1 ? ats[0].id : null;
+      altsNow = alts && alts.length > 1 ? alts : [];
+      await hlsP.catch(() => {});
+      if (alts && !window.HlsAlt) { await import(full); window.HlsAlt = true; }
+      if (!window.Hls) await import(opts.hlsUrl || './vendor/hls/hls.light.min.js');
       const Hls = window.Hls;
       if (!Hls || !Hls.isSupported()) throw new Error('hls');
-      const heads = await Promise.all(ladder.map((l) => head(l.url).catch(() => null)));
-      if (!heads[0] || destroyed) throw new Error('top');
-      const ahs = alts ? await Promise.all(alts.map((a) => head(a.url).catch(() => null))) : [];
-      if (alts && ahs.some((x) => !x)) throw new Error('alt');
+      if (destroyed || rc !== rc0) return;
+      /* כל קובץ: הקטעים (מקובצים ל־~SEG_TARGET), האתחול המוכן ל־MSE (בלי הקול שהוסר, edit list מנורמל — initTiming) וההזזה */
+      const files = new Map();
+      const rate = (segs) => {
+        let s = 0, d = 0, pk = 0;
+        for (const x of segs) { s += x.s; d += x.d; if (x.d >= 1) pk = Math.max(pk, x.s * 8 / x.d); }
+        const av = d > 0 ? Math.round(s * 8 / d) : 0;
+        return [Math.round(pk) || av, av];
+      };
+      const addFile = (url, h, strip) => {
+        const segs = groupSegs(h.segs);
+        let d = h.buf.slice(0, h.init), ids = [];
+        if (strip) { const x = stripInitAudio(d, strip === true ? null : strip.keep); d = x.data; ids = x.ids; }
+        const ti = initTiming(d), i0 = h.buf.subarray(0, h.init);
+        const f = { u: url, segs, at: new Map(segs.map((x, j) => [x.o, j])), d: ti.data, shift: ti.shift, ids, ready: null,
+          trex: trexOf(i0), ts: initTiming(i0).ts, vid: (mp4Info(i0).tracks.find((t) => t.kind === 'vide') || {}).id, split: true };
+        files.set(url, f);
+        return f;
+      };
       const texts = new Map(), base = new URL('./studio-pl/', location.href).href, lv = [];
-      ladder.forEach((l, i) => {
-        if (!heads[i]) return;
-        const uri = base + i + '.m3u8';
-        texts.set(uri, mediaPlaylist(l.url, heads[i].init, groupSegs(heads[i].segs)));
-        lv.push(Object.assign({}, l, { uri }));
+      L.forEach((l, i) => {
+        const h = heads[i];
+        if (!h) return;
+        const f = addFile(l.url, h, alts ? true : keepA != null ? { keep: keepA } : false), uri = base + i + '.m3u8', t = i === si ? tr0 : tracks(h), v0 = t.find((x) => x.kind === 'vide') || {};
+        const a0 = t.find((x) => x.kind === 'soun'), [bw, abw] = rate(f.segs);
+        const c = l.c || (v0.codec ? [v0.codec, a0 && !alts ? A_FOURCC[a0.c] || '' : ''].filter(Boolean).join(',') : '');
+        texts.set(uri, mediaPlaylist(l.url, h.init, f.segs));
+        lv.push(Object.assign({}, l, { uri, w: l.w || v0.w || 0, h: l.h || v0.h || 0, bw: l.bw || bw, abw: l.abw || abw, c }));
       });
-      (alts || []).forEach((a, i) => texts.set(base + 'a' + i + '.m3u8', mediaPlaylist(a.url, ahs[i].init, groupSegs(ahs[i].segs))));
-      texts.set(base + 'm.m3u8', masterPlaylist(lv, alts ? alts.map((a, i) => Object.assign({}, a, { uri: base + 'a' + i + '.m3u8' })) : null));
-      const Base = Hls.DefaultConfig.loader;
-      const strip = new Map();   // לכל קובץ (כתובת): מזהי רצועות הקול שהוסרו מהאתחול שלו
-      class FL extends Base {    // הקטעים של הווידאו — בלי רצועת הקול המקורית; ועם mapUrl — הכתובת התקפה עכשיו
-        load(ctx, cfg, cb) {
-          const frag = ctx.frag, ok = cb.onSuccess;
-          const k0 = ctx.snbKey || String(ctx.url);
-          if (opts.mapUrl) { ctx.snbKey = k0; ctx.url = mapU(k0); }
-          if (alt && frag && frag.type === 'main') {
-            cb = Object.assign({}, cb, { onSuccess: (r, st, c, n) => {
-              if (r && r.data instanceof ArrayBuffer) {
-                const key = k0.split('#')[0];
-                if (frag.sn === 'initSegment') { const x = stripInitAudio(r.data); strip.set(key, x.ids); r.data = x.data.buffer; }
-                else r.data = stripFragAudio(r.data, strip.get(key) || []).buffer;
-              }
-              ok(r, st, c, n);
-            } });
-          }
-          super.load(ctx, cfg, cb);
+      const al = (alts || []).map((a, i) => {
+        const f = addFile(a.url, ahs[i], false), [bw, abw] = rate(f.segs), uri = base + 'a' + i + '.m3u8';
+        texts.set(uri, mediaPlaylist(a.url, ahs[i].init, f.segs));
+        return Object.assign({}, a, { uri, bw: a.bw || bw, abw: a.abw || abw });
+      });
+      texts.set(base + 'm.m3u8', masterPlaylist(lv, alts ? al : null));
+      /* 5/12/2026 (סנכרון): עותק קול ישן נבנה מהמקור ואיבד את ההשהיה של הקול (נמדד: עד 0.33 שנ׳ מוקדם). התחלת הרצועה
+         המקבילה בקובץ הראשי (tfdt + edit list) מול התחלת העותק — וההפרש = הזזה של הקטעים שלו. במקביל לעלייה של hls.js */
+      if (alts && heads[0]) {
+        const old = alts.map((a, i) => (tracks(ahs[i]).find((t) => t.kind === 'soun') || {}).name !== ALT_SYNC);
+        if (old.some(Boolean)) {
+          const first = async (h, url) => { const x = h.segs[0]; return new Uint8Array(await rc.read(url, x.o, x.o + Math.min(x.s, 65536) - 1)); };
+          const mAud = tracks(heads[0]).filter((t) => t.kind === 'soun');
+          const ready = (async () => {
+            const ms = trackStarts(initOf(heads[0]), await first(heads[0], L[0].url));
+            await Promise.all(alts.map(async (a, i) => {
+              const at = tracks(ahs[i]).find((t) => t.kind === 'soun');
+              if (!old[i] || !at || !mAud[i] || ms[mAud[i].id] == null) return;
+              const ini = initOf(ahs[i]), as = trackStarts(ini, await first(ahs[i], a.url))[at.id], ts = initTiming(ini).ts[at.id];
+              const dt = ms[mAud[i].id] - as;
+              if (as != null && ts > 0 && dt > 0.02 && dt < 10) { const f = files.get(a.url); f.shift = Object.assign({}, f.shift, { [at.id]: Math.round(dt * ts) }); }
+            }));
+          })().catch(() => {});
+          alts.forEach((a) => { files.get(a.url).ready = ready; });
         }
       }
+      const newStats = () => ({ aborted: false, loaded: 0, retry: 0, total: 0, chunkCount: 0, bwEstimate: 0, loading: { start: 0, first: 0, end: 0 }, parsing: { start: 0, end: 0 }, buffering: { start: 0, first: 0, end: 0 } });
+      const toAB = (u8) => (u8.byteOffset === 0 && u8.byteLength === u8.buffer.byteLength ? u8.buffer : u8.slice().buffer);
+      /* אחרי שקטע הגיע לנגן — הבאים אחריו מראש (רק אחרי שלחצו ניגון; עד PRE_MAX בקשות בדרך לכל קובץ) */
+      /* 5/12/2026 (נמדד: טלפון איטי, מפתח כל 10 שנ׳ — עצירה של 4 שנ׳): הטעינה מראש בזרם (liveFetch, pre) ולא בקריאה שלמה —
+         כש־hls.js מבקש קטע שעוד יורד, הוא מצטרף לזרם ומקבל חתיכות תוך כדי (קודם: חיכה לכל הקטע, עד 10MB) */
+      const preBusy = (u) => { let k = rc.busy(u); const set = lives.get(u); if (set) for (const L of set) if (!L.done && L.pre && !L.used) k++; return k; };
+      const stopPre = (u, from, to) => { const set = lives.get(u); if (set) for (const L of [...set]) if (L.pre && !L.used && (L.a + L.lim - 1 < from || L.a > to)) L.stop(); };
+      const ahead = (f, a) => {
+        if (!wentPlay || destroyed || !rc) return;
+        const j = f.at.get(a);
+        if (j == null) return;
+        for (const k of preAhead(f.segs, j)) {
+          const x = f.segs[k], b = x.o + x.s - 1;
+          if (rc.any(f.u, x.o, b) || liveOf(f.u, x.o, b)) continue;
+          if (preBusy(f.u) >= PRE_MAX) break;
+          liveFetch(f.u, x.o, b).pre = true;
+        }
+      };
+      class FL {   // הקטעים: מהזיכרון / מבקשה שכבר בדרך / בקשה אחת לטווח — בלי הקול שהוסר, בזמנים מתוקנים
+        constructor() { this.stats = newStats(); this.context = null; this.cb = null; this.k = null; this.tm = []; this.live = null; }
+        load(ctx, cfg, cb) {
+          this.context = ctx; this.cb = cb;
+          const st = this.stats, frag = ctx.frag, key = String(ctx.url).split('#')[0], f = files.get(key) || files.get(abs(key));
+          const a = ctx.rangeStart || 0, b = (ctx.rangeEnd || 0) - 1;
+          st.loading.start = now();
+          if (!f || !(b >= a) || !rc) { setTimeout(() => this.fail({ code: 0, text: 'range' }), 0); return; }
+          if (frag && frag.sn === 'initSegment') {   // האתחול כבר בזיכרון (מהראש), מוכן
+            st.loading.first = st.loading.end = now(); st.loaded = st.total = f.d.length;
+            setTimeout(() => this.done(f.d.slice().buffer), 0);
+            return;
+          }
+          this.k = [f.u, a, b];
+          rc.cancel(f.u, a, b + PRE_BYTES); stopPre(f.u, a, b + PRE_BYTES);   // דילוג: מה שנטען מראש רחוק מכאן — מתבטל (מה שכבר הגיע — בזיכרון)
+          const lp = (cfg && cfg.loadPolicy) || {}, t1 = lp.maxTimeToFirstByteMs || 0, t2 = (cfg && cfg.timeout) || lp.maxLoadTimeMs || 0;
+          if (t1 > 0) this.tm.push(setTimeout(() => { if (!st.loading.first) this.late(); }, t1));
+          if (t2 > 0) this.tm.push(setTimeout(() => this.late(), t2));
+          // בחלקים, תוך כדי הגעה: מזרם שכבר בדרך (הראש / נקודת הפתיחה) או מזרם חדש — כשאין בזיכרון ואין בקשה שבדרך לטווח
+          const L0 = cb.onProgress && f.split ? liveOf(f.u, a, b) : null;
+          if (L0 || (cb.onProgress && f.split && !rc.any(f.u, a, b))) { this.prog(f, a, b, L0 || liveFetch(f.u, a, b), ctx, cb, st); return; }
+          rc.read(f.u, a, b, false, () => { if (!st.loading.first) st.loading.first = now(); }).then((buf) => {
+            if (this.cb !== cb) return null;
+            let d = new Uint8Array(buf);
+            if (f.ids.length) d = stripFragAudio(d, f.ids);
+            return Promise.resolve(f.ready).then(() => {
+              if (this.cb !== cb) return;
+              d = shiftFrag(d, f.shift);
+              st.loading.end = now(); st.loaded = st.total = buf.byteLength;
+              if (!st.loading.first) st.loading.first = st.loading.end;
+              if (rc) rc.forget(f.u, a, b);   // כבר אצל הנגן (MSE)
+              ahead(f, a);
+              this.done(toAB(d));
+            });
+          }).catch((e) => { if (this.cb === cb) this.fail({ code: (e && e.status) || 0, text: String((e && e.message) || e) }); });
+        }
+        prog(f, a, b, L, ctx, cb, st) {
+          const size = b - a + 1;
+          const sp = fragSplitter({ trex: f.trex, ts: f.ts, drop: f.ids, shift: f.shift, lead: f.vid, a, size });
+          let asked = false, stopAt = -1, sideErr = null, fin = false;
+          this.live = L; L.used = true;
+          const end = () => { fin = true; L.subs.delete(tick); };
+          const tick = () => {
+            if (fin) return;
+            if (this.cb !== cb) { end(); return; }
+            const off = a - L.a, n = Math.max(0, Math.min(size, L.n - off)), buf = L.buf.subarray(off);
+            if (n > 0 && !st.loading.first) st.loading.first = now();
+            let out;
+            try { out = sp.feed(buf, n); } catch (e) { end(); f.split = false; L.stop(); this.fail({ code: 0, text: 'split' }); return; }   // הניסיון הבא — קטע שלם
+            for (const c of out) { st.loaded += c.length; st.chunkCount++; cb.onProgress(st, ctx, c.buffer, null); if (this.cb !== cb) { end(); return; } }
+            if (!asked) {
+              const sn = sp.sideNeed();
+              // הקול בסוף הקטע ורחוק מכאן (יותר ממה שעובר בזמן של בקשה) — בבקשה מקבילה; הזרם נעצר בסוף הווידאו
+              if (sn || sp.done()) asked = true;
+              if (sn && (sn.s0 - n) > Math.max(256 * 1024, net.bw * net.ttfb * 1.25)) {
+                stopAt = sn.lead;
+                rc.read(f.u, a + sn.s0, a + sn.s1 - 1).then((u8) => { sp.addSide(sn.s0, new Uint8Array(u8)); tick(); }, (e) => { sideErr = e || new Error('side'); tick(); });
+              }
+            }
+            if (stopAt >= 0 && n >= stopAt && !L.done) L.stop();
+            if (sp.done()) {
+              end();
+              st.loading.end = now(); st.total = st.loaded;
+              if (!st.loading.first) st.loading.first = st.loading.end;
+              ahead(f, a);
+              this.done(new ArrayBuffer(0));
+              return;
+            }
+            if (sideErr || (L.done && n < (stopAt >= 0 ? stopAt : size))) { end(); this.fail({ code: (L.err && L.err.status) || (sideErr && sideErr.status) || 0, text: 'stream' }); }
+          };
+          L.subs.add(tick);
+          tick();
+        }
+        clr() { this.tm.forEach(clearTimeout); this.tm = []; }
+        take() { const cb = this.cb; this.clr(); this.cb = null; return cb; }
+        done(data) {
+          const cb = this.take();
+          if (!cb) return;
+          // progressive: hls.js לוקח את הנתונים רק מ־onProgress (קטע שלם מהזיכרון — חלק אחד)
+          if (cb.onProgress && data.byteLength) { this.stats.chunkCount++; cb.onProgress(this.stats, this.context, data, null); }
+          cb.onSuccess({ url: this.context.url, data }, this.stats, this.context, null);
+        }
+        fail(er) { const cb = this.take(); if (cb) cb.onError(er, this.context, null, this.stats); }
+        late() { const cb = this.take(); if (!cb) return; if (this.live) this.live.stop(); if (this.k && rc) rc.abort(...this.k); cb.onTimeout(this.stats, this.context, null); }   // הניסיון הבא — בבקשה חדשה
+        abort() { const cb = this.take(); if (!cb) return; this.stats.aborted = true; if (this.live) this.live.stop(); if (this.k && rc) rc.release(...this.k); if (cb.onAbort) cb.onAbort(this.stats, this.context, null); }
+        destroy() { if (this.take()) { if (this.live) this.live.stop(); if (this.k && rc) rc.release(...this.k); } }
+      }
+      const Base = Hls.DefaultConfig.loader;
       class PL extends Base {   // הרשימות נבנו כאן — בלי רשת
         load(ctx, cfg, cb) {
           const t = texts.get(ctx.url);
           if (t == null) { super.load(ctx, cfg, cb); return; }
-          const st = this.stats, now = performance.now();
-          st.loading.start = st.loading.first = st.loading.end = now; st.loaded = st.total = t.length;
+          const st = this.stats, n = now();
+          st.loading.start = st.loading.first = st.loading.end = n; st.loaded = st.total = t.length;
           setTimeout(() => cb.onSuccess({ url: ctx.url, data: t }, st, ctx, null), 0);
         }
       }
-      hls = new Hls({ pLoader: PL, ...(alt || opts.mapUrl ? { fLoader: FL } : {}), enableWorker: false, capLevelToPlayerSize: false, startLevel: -1, abrEwmaDefaultEstimate: 4e6,
-        maxBufferLength: 30, backBufferLength: 30, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 120000,
+      // הקטע הראשון (או של נקודת ההמשך) — מבקשים עכשיו, לפני ש־hls.js מגיע אליו (בתוך הראש — רק מה שחסר)
+      const segAt = (segs, t) => { let x = 0; for (let j = 0; j < segs.length; j++) { if (t < x + segs[j].d) return j; x += segs[j].d; } return segs.length - 1; };
+      const warm = (url) => {
+        const f = files.get(url);
+        if (!f || !f.segs.length) return;
+        const x = f.segs[segAt(f.segs, rs)];
+        if (!liveOf(url, x.o, x.o + x.s - 1) && !rc.has(url, x.o, x.o + x.s - 1)) liveFetch(url, x.o, x.o + x.s - 1);
+      };
+      warm(L[si].url);
+      if (alts) warm(alts[ai].url);
+      /* התיקון שלנו ב־hls.js (tools/hls-patch.js): ציר הזמן לא מתאפס — חתיכות מאמצע קטע ועותק קול ביחידות זמן אחרות נשארים
+         בזמנים של הקובץ (הרשימות מה־sidx = זמני הקובץ). יום שלם — כל סטייה אפשרית בקובץ אחד */
+      if (typeof self !== 'undefined') self.SNB_PTS_TOL = PTS_TOL;
+      hls = new Hls(Object.assign({ pLoader: PL, fLoader: FL, progressive: true, enableWorker: false, capLevelToPlayerSize: false, startLevel: -1, abrEwmaDefaultEstimate: 4e6,
+        startPosition: rs > 0 ? rs : -1, backBufferLength: 30, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 120000,
           timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 3, retryDelayMs: 1000, maxRetryDelayMs: 8000,
-          // 12/11/2026: קישור חתום שפג = 403 בלי CORS (סטטוס 0) — hls.js לא מנסה שוב כאלה, ועובר לאיכות אחרת (קפיצה). עם mapUrl
-          // הניסיון החוזר כבר יוצא עם קישור חדש — לכן כן מנסים
-          ...(opts.mapUrl ? { shouldRetry: (c, n, isTo, resp, def) => def || n < c.maxNumRetry } : {}) } } } });
+          // 12/11/2026: קישור חתום שפג = 403 בלי CORS (סטטוס 0) — hls.js לא מנסה שוב כאלה. 5/12/2026: גם ניתוק רגעי (סטטוס 0) —
+          // ניסיון חוזר (בקשה חדשה; עם mapUrl — עם קישור חדש) לפני שמוותרים ועוברים לקובץ
+          shouldRetry: (c, n, isTo, resp, def) => def || n < c.maxNumRetry } } } }, bufCfg()));
       let healed = false;
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         levels = hls.levels.slice();
@@ -752,12 +1522,17 @@ export function createPlayer(opts) {
       hls.on(Hls.Events.ERROR, (e, d) => {
         if (!d || !d.fatal) return;
         if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !healed) { healed = true; hls.recoverMediaError(); return; }
+        if (typeof opts.onWhy === 'function') { try { opts.onWhy('hls:' + String(d.details || '')); } catch (x) {} }
         toFile(v.currentTime || 0);
       });
       hls.attachMedia(v);
       hls.loadSource(base + 'm.m3u8');
     } catch (e) {
-      if (!destroyed) toFile(0);
+      if (destroyed || (rc0 && rc !== rc0)) return;   // כבר עבר לקובץ (ראש ממטמון המכשיר שלא תאם)
+      /* 6/12/2026: למה לא בנגן המהיר — 'top' (הקובץ לא ארוז), 'codec' (קול שהטלפון לא מנגן בלי עותק) וכו׳. הספרייה זוכרת
+         ולא מנסה שוב, ופריט שצריך עבודה בשרת (עותק קול / אריזה) — מסומן לשדרוג */
+      if (typeof opts.onWhy === 'function') { try { opts.onWhy(String((e && e.message) || 'err')); } catch (x) {} }
+      toFile(rsm ? 0 : want > 0 ? want : 0);
     }
   }
 
@@ -899,7 +1674,7 @@ export function createPlayer(opts) {
   }
   let shown = -2;
   function paintSub() {
-    const i = cc === 'off' ? -1 : cueAt(cues, v.currentTime);
+    const i = cc === 'off' ? -1 : cueAt(cues, tNow());
     const key = i + cc;
     if (key === shown) return;
     shown = key;
@@ -913,7 +1688,7 @@ export function createPlayer(opts) {
     if (cc === 'both' && srcOf(c) && !(c.lg && c.lg === langOf(opts.subLang || 'he'))) { const d = el('div', 'st-pl-sub2'); d.dir = srcDir(c); d.append(el('span', null, srcOf(c))); sub.append(d); }   // 23/10/2026: שתי השפות — המקור מתחת
   }
   function paintBar() {
-    const d = v.duration || 0, t = v.currentTime || 0, f = d > 0 ? Math.min(1, t / d) : 0;
+    const d = v.duration || 0, t = tNow(), f = d > 0 ? Math.min(1, t / d) : 0;
     played.style.width = (f * 100) + '%';
     knob.style.left = (f * 100) + '%';
     let b = 0;
@@ -930,7 +1705,7 @@ export function createPlayer(opts) {
     bins.forEach((h, i) => { if (h > 0) { const s = el('i'); s.style.left = (i / 60 * 100) + '%'; s.style.height = Math.max(20, h * 100) + '%'; heat.append(s); } });
   }
   function paintChap() {
-    const i = chs.length ? chapterAt(chs, v.currentTime || 0) : -1;
+    const i = chs.length ? chapterAt(chs, tNow()) : -1;
     if (i === chNow) return;
     chNow = i;
     chapB.hidden = i < 0;
@@ -976,7 +1751,20 @@ export function createPlayer(opts) {
     fSay(T(on ? 'studioPlFlagged' : 'studioPlUnflagged', { t: fmtT(c.s) }), () => { setFlag(c.i, !on); fToast.hidden = true; });
     poke();
   }
-  function seekTo(t) { if (rsm) rsmGo(false, false); v.currentTime = Math.max(0, t || 0); paintBar(); paintSub(); paintChap(); poke(); }
+  /* 5/12/2026: גרירה על הפס — עד היום כל תזוזה של האצבע הייתה דילוג (בקשה חדשה לרשת, והקודמת מבוטלת באמצע). עכשיו: נקודה
+     שכבר בזיכרון — מיד; אחרת — כשהאצבע נחה SEEK_IDLE או עזבה. בינתיים הפס, הזמן והכתוביות מראים את היעד (tNow) */
+  function tNow() { return seekP >= 0 ? seekP : v.currentTime || 0; }
+  function inBuf(t) {
+    try { for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= t + 0.1 && t < v.buffered.end(i) - 0.3) return true; } catch (e) {}
+    return false;
+  }
+  function goTo(t, now) {
+    clearTimeout(seekT);
+    if (now || inBuf(t)) { seekP = -1; v.currentTime = t; return; }
+    seekP = t;
+    seekT = setTimeout(() => { if (seekP >= 0) { const x = seekP; seekP = -1; v.currentTime = x; } }, SEEK_IDLE);
+  }
+  function seekTo(t) { const x = Math.max(0, t || 0); if (rsm) rsmGo(false, false, x); else goTo(x, true); paintBar(); paintSub(); paintChap(); poke(); }
   function paintPlay() {
     playB.replaceChildren(icon(v.paused ? 'play' : 'pause'));
     playB.setAttribute('aria-label', v.paused ? T('studioPlPlay') : T('studioPlPause'));
@@ -992,9 +1780,10 @@ export function createPlayer(opts) {
   // 1/11/2026 (בקשת המשתמש — לפי ת־נגן): דילוג בהקשה כפולה = 5 שנ׳, וכל הקשה נוספת ברצף באותו צד מוסיפה עוד 5 (התווית מציגה את הסכום)
   let runSide = 0, runSum = 0, runT = 0, ripT = 0;
   function jump(dt, label) {
-    if (rsm) rsmGo(false, false);   // קפיצה / גרירה לפני הבחירה — המקום שבחרת, לא ההמשך
-    const d = v.duration || 0;
-    v.currentTime = Math.max(0, Math.min(d > 0 ? d - 0.05 : Infinity, (v.currentTime || 0) + dt));
+    const d = v.duration || 0, t = Math.max(0, Math.min(d > 0 ? d - 0.05 : Infinity, (rsm ? 0 : tNow()) + dt));
+    if (rsm) rsmGo(false, false, t);   // קפיצה / גרירה לפני הבחירה — המקום שבחרת, לא ההמשך
+    else goTo(t, true);
+    paintBar(); paintSub();
     const sum = label || dt, r = sum < 0 ? rl : rr;
     (sum < 0 ? rr : rl).classList.remove('on');
     r.textContent = (sum < 0 ? '−' : '+') + Math.abs(sum) + ' ' + T('studioPlSec');
@@ -1010,9 +1799,9 @@ export function createPlayer(opts) {
   function seekX(x) {
     const r = bar.getBoundingClientRect(), d = v.duration || 0;
     if (!(r.width > 0) || !(d > 0)) return;
-    if (rsm) rsmGo(false, false);
-    v.currentTime = Math.max(0, Math.min(1, (x - r.left) / r.width)) * d;
-    paintBar(); paintSub();
+    const t = Math.max(0, Math.min(1, (x - r.left) / r.width)) * d;
+    if (rsm) rsmGo(false, false, t); else goTo(t, false);
+    paintBar(); paintSub(); paintChap();
   }
   // נגיעה: אחת = הצגה/הסתרה של הפקדים; כפולה בשליש הימני/השמאלי = ±5, ועוד הקשות ברצף = עוד 5 כל אחת (לפי ת־נגן; לפי הצד הפיזי, גם ב־RTL)
   wrap.addEventListener('click', (e) => {
@@ -1049,7 +1838,7 @@ export function createPlayer(opts) {
   wrap.addEventListener('contextmenu', (e) => { if (holdOn(e)) e.preventDefault(); });
   bar.addEventListener('pointerdown', (e) => { dragging = true; bar.classList.add('cmt-drag'); try { bar.setPointerCapture(e.pointerId); } catch (x) {} seekX(e.clientX); poke(); e.stopPropagation(); });
   bar.addEventListener('pointermove', (e) => { if (dragging) seekX(e.clientX); });
-  const endDrag = () => { if (dragging) { dragging = false; bar.classList.remove('cmt-drag'); poke(); } };   // ת־פס: בגרירה המסילה מתעבה
+  const endDrag = () => { if (dragging) { dragging = false; bar.classList.remove('cmt-drag'); if (seekP >= 0) goTo(seekP, true); paintBar(); poke(); } };   // עזבה — הדילוג מיד   // ת־פס: בגרירה המסילה מתעבה
   bar.addEventListener('pointerup', endDrag); bar.addEventListener('pointercancel', endDrag);
   bar.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); jump(e.key === 'ArrowRight' ? 5 : -5); }
@@ -1089,7 +1878,11 @@ export function createPlayer(opts) {
     };
     stallT = setTimeout(tick, 1500);
   };
-  v.addEventListener('play', () => { if (rsm) rsmGo(true, false); paintPlay(); poke(); if (v.readyState < 1) stallArm(); });   // ניגון בלי לבחור — ממשיכים
+  v.addEventListener('play', () => {
+    if (rsm) rsmGo(true, false);   // ניגון בלי לבחור — ממשיכים
+    if (!wentPlay) { wentPlay = true; if (hls) Object.assign(hls.config, bufCfg()); }   // 5/12/2026: מעכשיו — 30 שנ׳ קדימה וטעינה מראש
+    paintPlay(); poke(); if (v.readyState < 1) stallArm();
+  });   // ניגון בלי לבחור — ממשיכים
   v.addEventListener('pause', () => { paintPlay(); poke(); });
   v.addEventListener('loadedmetadata', () => clearTimeout(stallT));
   /* 18/11/2026: עד היום הבדיקה "כבר בחלופי?" הייתה v.src.indexOf(opts.fallback) — v.src כתובת מלאה ו־fallback יחסית
@@ -1165,6 +1958,9 @@ export function createPlayer(opts) {
       if (bridge) { bridge.destroy(); bridge = null; }
       if (fBridge) { fBridge.destroy(); fBridge = null; }
       if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+      if (rc) { rc.clear(); rc = null; }
+      stopLives();
+      clearTimeout(seekT);
       menu.remove();
       try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {}
     },

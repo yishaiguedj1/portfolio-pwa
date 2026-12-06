@@ -4546,6 +4546,31 @@ async function handler(req, res, deps = {}) {
       for (const j of tg) if (Date.now() < until) { const f = await readJob(deps, j.id).catch(() => null); if (f && f.mv === 1) await drMove(deps, f, now, until).catch(() => {}); }
       return res.status(200).json({ ok: true, n: out.filter((x) => x.ok).length, jobs: out, now });
     }
+    if (op === 'libFix') {
+      // 6/12/2026 (בקשת המשתמש: "שגם כל הסרטונים הקיימים יעבדו לפי העדכון החדש"): פריטי ספרייה שנשמרו לפני הנגן המהיר (בלי pl
+      // במניפסט) — עבודת dx עם fix ישר לתור (S.lfJob): העובד אורז את המקור באותו מזהה, מקודד מחדש כשהמפתחות רחוקים ומוסיף עותקי
+      // קול. כל מניפסט נבדק בתיקייה שלו בגישה של הסטודיו; אחת בכל פעם למשתמש; בלי Claude ובלי עלות
+      if (limited('lf|' + uid, 6)) return res.status(429).json({ ok: false, error: 'rate_limited' });
+      const fx0 = S.normLibFix(body.it);
+      if (!fx0.length) return res.status(400).json({ ok: false, error: 'bad_params' });
+      if ((await readStats(deps, uid)).halt) return res.status(409).json({ ok: false, error: 'halted' });
+      const sbl = await sysBlock(deps, { kind: 'dx', spec: { eng: 'api' } }, now, false, isAdmin(user), uid);   // תחזוקה / משתמש מושהה / דגל כבוי
+      if (sbl) return res.status(409).json(Object.assign({ ok: false }, sbl));
+      const all = (await listJobs(deps, uid)).filter((j) => S.isLibFix(j));
+      if (all.some((j) => S.ACTIVE.includes(S.effState(j, now).state))) return res.status(409).json({ ok: false, error: 'lf_busy' });
+      const fx = [];
+      for (let i = 0; i < fx0.length; i += 10) {
+        const got = await Promise.all(fx0.slice(i, i + 10).map((x) => driveFileInFolder(deps, uid, x.f, x.m).catch(() => null)));
+        const e = got.find((m) => m && m.error);
+        if (e) return res.status(200).json({ ok: false, error: e.error });
+        got.forEach((m, k) => { if (m && m.size > 0 && m.size < 2e6) fx.push(fx0[i + k]); });
+      }
+      if (!fx.length) return res.status(200).json({ ok: false, error: 'lf_none' });
+      for (const old of all) await delDoc(deps, 'studioJobs', old.id);
+      const d = S.lfJob(uid, fx, S.newJobId(), now);
+      await patchJob(deps, d.id, d);
+      return res.status(200).json({ ok: true, n: fx.length });
+    }
     let job = await mine(body.job);
     if (!job) return res.status(404).json({ ok: false, error: 'no_job' });
     if (op === 'job' && await autoRecover(deps, uid, [job], now)) job = await readJob(deps, job.id);   // v368
