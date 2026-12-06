@@ -134,7 +134,7 @@ const { fakeR2, ENV } = require('./_r2fake');
   const src = fs.readFileSync(path.join(root, 'studio.js'), 'utf8');
   ok(/"phpick" -> pick\(d\.getQueryParameter\("nu"\) == "1", d\.getQueryParameter\("m"\) == "1"\)/.test(act) && /FLAG_GRANT_PERSISTABLE_URI_PERMISSION/.test(act) && /takePersistableUriPermission\(u, Intent\.FLAG_GRANT_READ_URI_PERMISSION\)/.test(act),
     'הבחירה ל־nu: הרשאה קבועה ל־URI');
-  const pp = act.slice(act.indexOf('private fun pickPu'), act.indexOf('private fun copy'));
+  const pp = act.slice(act.indexOf('private fun pickPu'), act.indexOf('private fun share('));
   ok(pp.length > 100 && !/outputStream|copyTo/.test(pp) && /\.put\("uri", u\.toString\(\)\)\.put\("pu", true\)/.test(pp) && /\.put\("nu", 1\)/.test(pp), 'pickPu: בלי עותק — הרשומה שומרת את ה־URI, והאתר מקבל nu:1');
   const cap = +(/const val CAP = (\d+)/.exec(core) || [])[1], capW = +(/export const PH_CAP_YD = (\d+)/.exec(src) || [])[1];
   ok(cap === capW && cap === 8 && /export const PH_CAP_Q = 7;/.test(src) && /export const PH_CAP_NU = 5;/.test(src) && /export const PH_CAP_PV = 6;/.test(src), 'CAP של האפליקציה = PH_CAP_YD באתר (8: קישורים בתור ובחירה מרובה; 7 — phq), ו־nu מ־5');
@@ -170,7 +170,7 @@ const { fakeR2, ENV } = require('./_r2fake');
     'nu: התוצרים מהטופס, בלי ph, וכרטיס משלו בדף העבודה');
   // 5/11/2026 (בקשת המשתמש): "חיתוך לפני התרגום" חזר גם כשהסרטון נבחר דרך האפליקציה — תצוגה מקובץ שנבחר שוב באותו גודל
   ok(/if \(!f\.ka && !f\.vi && \(f\.fileObj \|\| nuF \|\| \(f\.drive && !f\.drive\.bx\)\)\)/.test(src) && /if \(nuF && !f\.pv\) pvOpen\(f\); else go\('cutsrc'\)/.test(src)
-    && /phIntent\('phpv', \{ pid: P\.pid \}, 'pvold'\)/.test(src) && /if \(\/\^snbpv:\/\.test\(String\(e\.t \|\| ''\)\)\) return pvGot\(key, file, e\.t\);/.test(src)
+    && /phIntent\('phpv', \{ pid: P\.pid \}, 'pvold'\)/.test(src) && /if \(\/\^snbpv:\/\.test\(et\)\) return pvGot\(key, file, et\);/.test(src)
     && /file\.size !== f\.file\.size\) \{ inboxOp\('del', key\); flashSafe\(T\('studioEdPvNo'\)\)/.test(src) && !/pvInp/.test(src)
     && /URL\.createObjectURL\(form\.fileObj \|\| form\.pv\)/.test(src) && /dur: ed \? edlDur\(ed, P\.dur \|\| 0\) : P\.dur \|\| 0/.test(src) && /if \(ed\) spec\.edl = ed;\n\s*if \(!P\.nu && f\.pw/.test(src),
     'nu: שורת החיתוך בטופס → phpv (בלי בחירה שנייה) → pvGot, תצוגה רק מאותו סרטון, והחיתוך והאורך שאחריו בבקשה');

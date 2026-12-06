@@ -39,7 +39,10 @@ object PhPu {
     /** הרשומה → המקור. ההרשאה בוטלה / הקובץ נמחק — Stop("src_gone") (קבוע, לא מנסים שוב) */
     fun src(ctx: Context, r: JSONObject): UriSrc {
         val u = try { Uri.parse(r.optString("uri")) } catch (e: Throwable) { null }
-        if (u == null || u.scheme != "content") throw PhWork.Stop("src_gone")
+        // 6/12/2026: file:// — רק העותק הפרטי של סרטון ששותף (cp, PhActivity.puCopy), בתיקיית העבודה שלו
+        val ok = u != null && (u.scheme == "content" || (u.scheme == "file" && r.optBoolean("cp") &&
+            (u.path ?: "").startsWith(PhStore.work(ctx, r.optString("pid")).absolutePath + "/")))
+        if (u == null || !ok) throw PhWork.Stop("src_gone")
         val s = UriSrc(ctx, u, r.optLong("size"))
         try { s.open(0).close() } catch (e: Throwable) { throw PhWork.Stop("src_gone") }
         return s

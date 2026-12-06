@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.TypedValue
 import android.view.Gravity
@@ -43,6 +44,10 @@ import java.io.File
  *   snbstudio://phgo?pid=…                 → להמשיך אחרי שנעצר
  *   snbstudio://phpv?pid=…                 → 5/11/2026: חיתוך לפני התרגום (nu) — הסרטון שכבר נבחר עובר לדף לתצוגה בעורך
  *                                            (Web Share Target: ‎/share-file עם "snbpv:<pid>" → ‎#got=), בלי בחירה שנייה
+ *   snbstudio://phshare (+EXTRA_STREAM)   → 6/12/2026: סרטון ששותף ל־Studio (MainActivity.toPh) — כמו phpick עם nu. URI שנשאר
+ *                                            קריא (מסמך / קובץ שלנו ב־MediaStore) — במקומו; הרשאה זמנית — עותק פרטי (cp),
+ *                                            שנמחק כשהסרטון בענן. לא הצליח — לדף, כמו קודם (snbweb:)
+ *   snbstudio://phweb?pid=…                → 6/12/2026: הדף לא יכול להעלות דרך האפליקציה (לא מחובר) — הסרטון של phshare לדף
  *   snbstudio://phgr?j=…&k=…&b=…[&ov=1]    → 1/12/2026: "עובר דרך הטלפון" — האתר חוסם את השרת (המדינה של השרת): הטלפון מושך
  *                                            את הזרמים ומעביר אותם ל־R2 בלי קובץ (PhGr), והעבודה ממשיכה בשרת. host חדש:
  *                                            Studio ישן לא מכיר אותו → הדף מקבל ‎#phpick=!grold
@@ -79,6 +84,8 @@ class PhActivity : Activity() {
             "phgo" -> resume(d)
             "phpv" -> preview(d)
             "phgr" -> gr(d)
+            "phshare" -> share(i)
+            "phweb" -> toWeb(d)
             else -> finish()
         }
     }
@@ -153,29 +160,119 @@ class PhActivity : Activity() {
         }.start()
     }
 
-    /** סרטון אחד (pu): "pid.base64url" או "!קוד" */
-    private fun puOne(u: Uri): String {
+    /** סרטון אחד (pu): "pid.base64url" או "!קוד". t — הטקסט של השיתוף (snbdl:<n> — ההורדה בטלפון: הדף ממשיך את הטופס שלה) */
+    private fun puOne(u: Uri, t: String = ""): String {
         val pid = PhStore.newPid()
         return try {
             try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Throwable) {}
-            var name = "video.mp4"; var size = -1L
-            contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-                if (c.moveToFirst()) { name = c.getString(0) ?: name; if (!c.isNull(1)) size = c.getLong(1) }
-            }
+            val (name, size0) = nameSize(u)
+            var size = size0
             if (size <= 0) size = contentResolver.openFileDescriptor(u, "r")?.use { it.statSize } ?: -1L
             if (size <= 0) throw IllegalArgumentException("probe")
-            if (cancelled) throw IllegalArgumentException("cancel")
-            val info = PhPu.probe(this, u) ?: throw IllegalArgumentException("no_video")
-            if (!info.hasAudio) throw IllegalArgumentException("no_audio")
-            PhStore.put(this, JSONObject().put("pid", pid).put("name", name.take(200)).put("size", size).put("uri", u.toString()).put("pu", true)
-                .put("at", System.currentTimeMillis()).put("web", web).put("st", "picked"))
-            val oh = try { PhPu.osHash(PhPu.UriSrc(this, u, size)) } catch (e: Throwable) { "" }
-            "$pid." + DlEngine.b64(PhCore.pickJson(pid, name, size, info, oh).put("nu", 1).toString())
+            puRec(pid, u, name, size, t, false)
         } catch (e: Throwable) {
             PhStore.drop(this, pid)
             try { contentResolver.releasePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (x: Throwable) {}
             "!" + ((e as? IllegalArgumentException)?.message ?: "probe")
         }
+    }
+
+    private fun nameSize(u: Uri): Pair<String, Long> {
+        var name = "video.mp4"; var size = -1L
+        contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) { name = c.getString(0) ?: name; if (!c.isNull(1)) size = c.getLong(1) }
+        }
+        return name to size
+    }
+
+    /** הבדיקה והרשומה של בחירת nu (u — content:// במקומו, או file:// של עותק פרטי כש־cp) */
+    private fun puRec(pid: String, u: Uri, name: String, size: Long, t: String, cp: Boolean): String {
+        if (cancelled) throw IllegalArgumentException("cancel")
+        val info = PhPu.probe(this, u) ?: throw IllegalArgumentException("no_video")
+        if (!info.hasAudio) throw IllegalArgumentException("no_audio")
+        PhStore.put(this, JSONObject().put("pid", pid).put("name", name.take(200)).put("size", size).put("uri", u.toString()).put("pu", true)
+            .put("at", System.currentTimeMillis()).put("web", web).put("st", "picked").apply { if (cp) put("cp", true); if (t.isNotEmpty()) put("t", t) })
+        val oh = try { PhPu.osHash(PhPu.UriSrc(this, u, size)) } catch (e: Throwable) { "" }
+        return "$pid." + DlEngine.b64(PhCore.pickJson(pid, name, size, info, oh).put("nu", 1).apply { if (DL_T.matches(t)) put("t", t) }.toString())
+    }
+
+    /* ---------------------------------------------------------------- שיתוף (6/12/2026) */
+    /** סרטון ששותף ל־Studio — כמו "בחירת סרטון" באפליקציה (nu): הקול עולה מיד והסרטון ב־UIDT, גם כשהמסך כבוי */
+    private fun share(i: Intent?) {
+        @Suppress("DEPRECATION")
+        val u = (if (android.os.Build.VERSION.SDK_INT >= 33) i?.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else i?.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)?.takeIf { it.scheme == "content" }
+        if (u == null) { finish(); return }
+        val t = (i?.getStringExtra(Intent.EXTRA_TEXT) ?: "").take(200)
+        titleV.text = s(R.string.phPuProbe); subV.text = ""
+        btn.text = s(R.string.dlCancel); btn.setOnClickListener { cancelled = true; back("#phpick=!cancel") }
+        bar.isIndeterminate = true
+        Thread {
+            val r = if (keepable(u)) puOne(u, t) else puCopy(u, t)
+            main.post {
+                if (isFinishing) return@post
+                if (!r.startsWith("!")) back("#phpick=$r")
+                else if (r == "!cancel") back("#phpick=!cancel")
+                else web(u, t)   // לא הצליח כאן (מקום, קובץ שלא נפתח) — הדף מעלה אותו, כמו קודם
+            }
+        }.start()
+    }
+
+    /** האם ה־URI נשאר קריא אחרי שהחלון נסגר: מסמך (הרשאה קבועה), או קובץ שהאפליקציה עצמה שמרה ב־MediaStore (ההורדה בטלפון) */
+    private fun keepable(u: Uri): Boolean {
+        try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); return true } catch (e: Throwable) {}
+        if (u.authority != MediaStore.AUTHORITY || android.os.Build.VERSION.SDK_INT < 29) return false
+        return try {
+            contentResolver.query(u, arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)?.use { c ->
+                c.moveToFirst() && c.getString(0) == packageName } ?: false
+        } catch (e: Throwable) { false }
+    }
+
+    /** הרשאה זמנית בלבד (שיתוף מהגלריה / ממנהל קבצים) — נגמרת כשהחלון נסגר, וההעלאה ב־UIDT נמשכת אחר כך. לכן עותק לאחסון
+     *  הפרטי (רק הסרטון, בלי ffmpeg) וההמשך כמו pu מקובץ. העותק נמחק כשהסרטון בענן והקול עלה (PhStore.cpDone) */
+    private fun puCopy(u: Uri, t: String): String {
+        val pid = PhStore.newPid()
+        return try {
+            val (name, size) = nameSize(u)
+            val work = PhStore.work(this, pid)
+            if (size > 0 && StatFs(work.absolutePath).availableBytes < size + (500L shl 20)) throw IllegalArgumentException("space")
+            main.post { titleV.text = s(R.string.phCopyT); subV.text = s(R.string.phCopyS); bar.isIndeterminate = false; bar.progress = 0 }
+            val ext = name.substringAfterLast('.', "").lowercase().takeIf { Regex("^[a-z0-9]{2,5}$").matches(it) } ?: "mp4"
+            val f = File(work, "src.$ext")
+            contentResolver.openInputStream(u)!!.use { i -> f.outputStream().use { o ->
+                val buf = ByteArray(1 shl 20); var n = 0L; var last = 0L
+                while (true) {
+                    if (cancelled) throw IllegalArgumentException("cancel")
+                    val k = i.read(buf); if (k < 0) break; o.write(buf, 0, k); n += k
+                    val now = System.currentTimeMillis()
+                    if (size > 0 && now - last > 300) { last = now; val p = (n * 100 / size).toInt(); main.post { bar.progress = p } }
+                }
+            } }
+            if (f.length() <= 0) throw IllegalArgumentException("probe")
+            main.post { titleV.text = s(R.string.phPuProbe); bar.isIndeterminate = true }
+            puRec(pid, Uri.fromFile(f), name, f.length(), t, true)
+        } catch (e: Throwable) {
+            PhStore.drop(this, pid)
+            "!" + ((e as? IllegalArgumentException)?.message ?: "copy")
+        }
+    }
+
+    /** הסרטון לדף (MainActivity → Chrome → ‎/share-file), עם snbweb: כדי ש־MainActivity לא יחזיר אותו לכאן */
+    private fun web(u: Uri, t: String) {
+        startActivity(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("video/*")
+            .putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TEXT, "snbweb:$t")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).also { it.clipData = ClipData.newRawUri("", u) })
+        finish()
+    }
+
+    /** הדף קיבל את בחירת phshare ולא יכול להעלות דרך האפליקציה — הסרטון עובר לדף. עותק פרטי (cp) — אי אפשר להעביר: נמחק */
+    private fun toWeb(d: Uri) {
+        val pid = d.getQueryParameter("pid") ?: ""
+        val r = PhStore.get(this, pid)
+        if (r == null || r.optString("job").isNotEmpty()) { back("#phpick=!probe"); return }
+        val u = r.optString("uri").takeIf { r.optBoolean("pu") && !r.optBoolean("cp") && it.startsWith("content://") }?.let { Uri.parse(it) }
+        if (u == null) { PhStore.drop(this, pid); back("#phpick=!nuweb"); return }
+        web(u, r.optString("t"))
     }
 
     private fun copy(u: Uri) {
@@ -376,6 +473,8 @@ class PhActivity : Activity() {
         private const val REQ_PICK_PU = 72
         private const val REQ_PICK_PUM = 73
         /** האתר שאליו חוזרים — רק Studio (ייצור / ניסוי) */
+        /** הטקסט של ההורדה בטלפון (DlState.handoffIntent) — הדף ממשיך את הטופס שלה */
+        private val DL_T = Regex("^snbdl:[A-Za-z0-9_-]{1,64}$")
         private val WEBS = listOf("https://studio.thesnowball.app/", "https://studio-staging.thesnowball.app/")
         fun webOk(w: String?): String? = w?.let { x -> WEBS.firstOrNull { it == x || it == "$x/" } }
     }
