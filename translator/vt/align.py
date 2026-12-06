@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .rmc import cpu
 from .util import log
 
 MODEL_ID = "Qwen/Qwen3-ForcedAligner-0.6B"
@@ -198,7 +199,8 @@ def align_words(words: list[dict], wav_path: str, device: str = "cpu",
                 if al is None:
                     al = Aligner(device, total / 60)
                     stats["engine"] = al.engine
-                res = al.align_chunk(seg, sr, words[i0:i1])
+                with cpu():                       # 6/12/2026 (גל 3): אסימון מעבד לחלון — אותו חישוב, רק מתי
+                    res = al.align_chunk(seg, sr, words[i0:i1])
             pc.put(ci, res, force=ci + 1 == len(chunks))
         for k, r in enumerate(res):
             w = words[i0 + k]

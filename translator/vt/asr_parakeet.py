@@ -11,9 +11,11 @@ import math
 import os
 import re
 import time
+from pathlib import Path
 
 import numpy as np
 
+from .rmc import cpu
 from .util import log
 
 MODEL = "nemo-parakeet-tdt-0.6b-v2"   # אנגלית בלבד, הדיוק הגבוה ביותר במשפחה
@@ -293,7 +295,8 @@ def _vad_segs(vad, audio, **kw) -> list[tuple[int, int]]:
     inner = all(hasattr(vad, k) for k in ("_model", "_find_segments", "_merge_segments"))
     if isinstance(audio, np.ndarray) or not inner or n < 16000 * 60:
         x = np.asarray(audio, dtype=np.float32)
-        return list(next(vad.segment_batch(x[None, :], np.array([n]), 16000, **kw)))
+        with cpu():
+            return list(next(vad.segment_batch(x[None, :], np.array([n]), 16000, **kw)))
     state = np.zeros((2, 1, 128), dtype=np.float32)
 
     def process(frame):
@@ -310,8 +313,9 @@ def _vad_segs(vad, audio, **kw) -> list[tuple[int, int]]:
         for k in range(0, len(starts), per):
             st = starts[k:k + per]
             buf = audio[st[0]:st[-1] + w]
-            for s0 in st:
-                yield process(buf[None, s0 - st[0]:s0 - st[0] + w])
+            with cpu():                                    # 6/12/2026 (גל 3): אסימון מעבד לכל חלק — סבב בין העבודות
+                for s0 in st:
+                    yield process(buf[None, s0 - st[0]:s0 - st[0] + w])
         if last := n % hop:
             yield process(np.pad(audio[n - last - ctx:n][None, :], ((0, 0), (0, hop - last))))
     p = (pr[0] for pr in probs())
@@ -334,7 +338,61 @@ def speech_share(wav_path: str) -> tuple[float, float]:
     return sum(max(0, min(n, b) - max(0, a)) for a, b in segs) / n, n / sr
 
 
-def transcribe(wav_path: str, quantization: str | None = "int8", batch: int = 4) -> dict:
+class _WordCache:
+    """6/12/2026 (גל 3 של מנהל העבודות, שכבה 5 — docs/studio-scheduler-research.md 4.5): המילים של כל מנה נשמרות תוך כדי
+    (asr.part.json), כך שתמלול שנעצר (בלם הזיכרון, חריגה מהתקרה) ממשיך מהמנה האחרונה ולא מההתחלה. אותו מבנה כמו PartCache
+    של היישור: המפתח = המודל, הדיוק, גודל המנה, החלוקה וטביעת הקול — קובץ של תמלול אחר לא נקרא. התוצאה זהה בבייט: JSON
+    שומר float בדיוק (repr). נמחק בסיום — לא נכנס לנקודת השמירה."""
+
+    EVERY = 15.0
+
+    def __init__(self, path, key_src):
+        import hashlib
+        import json
+        self.json = json
+        self.path = Path(path)
+        self.key = hashlib.sha1(json.dumps(key_src, sort_keys=True).encode()).hexdigest()[:16]
+        self.data, self.t = {}, 0.0
+        try:
+            d = json.loads(self.path.read_text(encoding="utf-8"))
+            if isinstance(d, dict) and d.get("k") == self.key and isinstance(d.get("r"), dict):
+                self.data = d["r"]
+        except (OSError, ValueError):
+            pass
+
+    def get(self, i):
+        return self.data.get(str(i))
+
+    def put(self, i, got, force=False):
+        self.data[str(i)] = got
+        if not force and time.time() - self.t < self.EVERY:
+            return
+        self.t = time.time()
+        try:
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(self.json.dumps({"k": self.key, "r": self.data}), encoding="utf-8")
+            os.replace(tmp, self.path)
+        except (OSError, TypeError, ValueError):
+            pass
+
+    def clear(self):
+        try:
+            self.path.unlink()
+        except OSError:
+            pass
+
+
+def _word_cache(path, audio, sr, chunks, quantization, batch):
+    if not path:
+        return None
+    try:
+        from .align import audio_key
+        return _WordCache(path, [MODEL, quantization or "", batch, [[int(a), int(b)] for a, b in chunks], audio_key(audio, sr)])
+    except Exception:                    # noqa: BLE001 — בלי נקודת שמירה: מתמללים כרגיל
+        return None
+
+
+def transcribe(wav_path: str, quantization: str | None = "int8", batch: int = 4, cache: str | None = None) -> dict:
     import onnx_asr
 
     from .wav import load
@@ -353,18 +411,27 @@ def transcribe(wav_path: str, quantization: str | None = "int8", batch: int = 4)
     chunks = _chunks(segs, len(audio), sr, pad=int(0.12 * sr))
     log(f"Parakeet: {len(chunks)} קטעים, {len(audio) / sr / 60:.1f} דקות אודיו")
     parts: list[list[dict]] = []
+    pc = _word_cache(cache, audio, sr, chunks, quantization, batch)
     for i in range(0, len(chunks), batch):
         part = chunks[i:i + batch]
-        res = model.recognize([audio[s:e] for s, e in part], sample_rate=16000)
-        for (s, e), r in zip(part, res):
-            parts.append(tokens_to_words(r.tokens, r.timestamps, s / sr, e / sr, _lps(r)) if r.tokens else [])
+        got = pc.get(i // batch) if pc else None
+        if isinstance(got, list) and len(got) == len(part):
+            parts.extend(got)                            # 6/12/2026 (גל 3, שכבה 5): המנה כבר תומללה לפני העצירה
+        else:
+            with cpu():                                  # 6/12/2026 (גל 3): אסימון מעבד למנה — אותו חישוב, רק מתי
+                res = model.recognize([audio[s:e] for s, e in part], sample_rate=16000)
+            got = [tokens_to_words(r.tokens, r.timestamps, s / sr, e / sr, _lps(r)) if r.tokens else [] for (s, e), r in zip(part, res)]
+            parts.extend(got)
+            if pc:
+                pc.put(i // batch, got, force=i + batch >= len(chunks))
         if (i // batch) % 10 == 0:
             done = part[-1][1] / sr
             log(f"  {done / 60:.1f}/{len(audio) / sr / 60:.1f} דק׳ ({time.time() - t0:.0f} שנ׳)")
     nf = sum(1 for x in parts if flat(x))
     if nf:
         def recog_s(a: int, b: int) -> list[dict]:
-            r = model.recognize(audio[a:b], sample_rate=16000)
+            with cpu():
+                r = model.recognize(audio[a:b], sample_rate=16000)
             return tokens_to_words(r.tokens, r.timestamps, a / sr, b / sr, _lps(r)) if r.tokens else []
         log(f"Parakeet: {nf} חלונות בלי פיסוק — תמלול חוזר בחלונות קצרים החליף {unflatten(parts, chunks, segs, len(audio), sr, recog_s)}")
     words: list[dict] = [w for x in parts for w in x]
@@ -372,7 +439,8 @@ def transcribe(wav_path: str, quantization: str | None = "int8", batch: int = 4)
     found = holes(words, [(a / sr, b / sr) for a, b in segs], total)
     if found:
         def recog(a: float, b: float) -> list[dict]:
-            r = model.recognize(audio[int(a * sr):int(b * sr)], sample_rate=16000)
+            with cpu():
+                r = model.recognize(audio[int(a * sr):int(b * sr)], sample_rate=16000)
             return tokens_to_words(r.tokens, r.timestamps, a, b, _lps(r)) if r.tokens else []
         n = rescue(words, found, recog, total)
         log(f"Parakeet: {len(found)} חורים בדיבור — תמלול חוזר החזיר {n} מילים")
@@ -382,4 +450,6 @@ def transcribe(wav_path: str, quantization: str | None = "int8", batch: int = 4)
     except Exception:                    # noqa: BLE001 — מידע משני, לא מפיל את התמלול
         au = {}
     au.update({"flat": nf, "holes": len(found), "rescued": n if found else 0})
+    if pc:
+        pc.clear()
     return {"engine": "parakeet", "model": MODEL, "language": "en", "words": words, "events": [], "audio": au}

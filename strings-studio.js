@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2721 מפתחות מתוך 7462) */
+/* המחרוזות של studio (2732 מפתחות מתוך 7473) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -1935,6 +1935,17 @@ he: {
   "studioRrSub": "צריבה מהכתוביות הנוכחיות, בלי תרגום מחדש",
   "studioRrTitle": "הפקה מחדש",
   "studioRuleModeQ": "המצב של העבודה הזו מעל המקסימום שקבעת בחוקים. להתחיל בכל זאת?",
+  "studioRwKal": "יישור",
+  "studioRwKasr": "תמלול",
+  "studioRwKlid": "זיהוי שפה",
+  "studioRwKocr": "קריאת המסך",
+  "studioRwKrd": "צריבה",
+  "studioRwKspk": "זיהוי דוברים",
+  "studioRwKx": "שלב כבד",
+  "studioRwQ": "ממתינה לתורה ב{s} ({n} לפניה)",
+  "studioRwQ0": "ממתינה לתורה ב{s} — הבאה בתור",
+  "studioRwS": "{s} · חולקת את השרת עם {n} עבודות",
+  "studioRwS1": "{s} · חולקת את השרת עם עבודה נוספת",
   "studioSample": "עכשיו היא חוזרת לעיר",
   "studioSave": "שמירה",
   "studioSaveErr": "השמירה נכשלה — אין מספיק מקום בטלפון",
@@ -4658,6 +4669,17 @@ en: {
   "studioRrSub": "Burn the current subtitles, no re-translation",
   "studioRrTitle": "Render again",
   "studioRuleModeQ": "This job's mode is above the maximum in your rules. Start anyway?",
+  "studioRwKal": "Alignment",
+  "studioRwKasr": "Transcription",
+  "studioRwKlid": "Language detection",
+  "studioRwKocr": "Screen reading",
+  "studioRwKrd": "Rendering",
+  "studioRwKspk": "Speaker detection",
+  "studioRwKx": "Heavy stage",
+  "studioRwQ": "Waiting for its turn: {s} ({n} ahead)",
+  "studioRwQ0": "Waiting for its turn: {s} — next in line",
+  "studioRwS": "{s} · sharing the server with {n} jobs",
+  "studioRwS1": "{s} · sharing the server with one other job",
   "studioSample": "Now she's heading back to town",
   "studioSave": "Save",
   "studioSaveErr": "Couldn't save — not enough space on this phone",

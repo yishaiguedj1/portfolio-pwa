@@ -1870,7 +1870,12 @@ class Ctx:
             body['p'] = round(max(0.0, min(1.0, p)), 3)
         if msg:
             body['msg'] = msg
+        rw = _RW['v'] or 0
+        if rw != _RW['sent'] and 'rw' not in body:
+            body['rw'] = rw                          # 6/12/2026 (גל 3): מחכה לתורה בשלב כבד / חולקת את השרת — רק כשהשתנה
         j = self.c.call('report', **body)
+        if 'rw' in body:
+            _RW['sent'] = body['rw']
         self.last = (st, now, p if p is not None else -1.0)
         if st:
             mirror_prog(st, p)
@@ -2362,7 +2367,7 @@ def vt(ctx, args, stage=None, lo=0.0, hi=1.0):
         print('· הניסיון הקודם של השלב הזה נקטע באמצע (כנראה נגמר הזיכרון) — עכשיו במצב חיסכון: איטי יותר, בלי סכנת קריסה')
     ok = False
     try:
-        r = _vt(ctx, args, stage, lo, hi, t0)
+        r = rm_vt(ctx, args, stage, lo, hi, t0) if rm_heavy(ctx, args) else _vt(ctx, args, stage, lo, hi, t0)
         ok = True
         return r
     except StepError:
@@ -2383,6 +2388,149 @@ def vt(ctx, args, stage=None, lo=0.0, hi=1.0):
             ladder_start(ctx, held)
         if eh:
             early_shots_hold(False)
+
+
+# ---------------------------------------------------------------- 6/12/2026: מנהל המשאבים (גל 3 של מנהל העבודות)
+# docs/studio-scheduler-research.md, סעיפים 4.1, 4.5 ו־4.7. רק כשהסוכן מריץ את המנהל (SNB_RM=on → SNB_RM_SOCK); אחרת
+# אף שורה כאן לא רצה. לפני שלב כבד (rm.HEAVY) — שריון לשלב (מחכים לתור בלי להפסיק לדווח), תקרה לתהליך (RLIMIT_AS) ו־
+# MALLOC_ARENA_MAX; בסוף — מה שנמדד חוזר למנהל (הוא לומד את השיא של כל פקודה). שלב שנעצר בבלם או שחרג מהזיכרון חוזר
+# (לכל היותר RM_RETRY פעמים) מנקודת השמירה של החלק: בבלם — אותו שריון, לראש התור; בחריגה — שריון כפול ומצב חיסכון
+# (HEAVY_ENV — אותו פלט). כלל האיכות (סעיף 4א, סוג א): אותה פקודה, אותם ארגומנטים — רק *מתי* היא רצה.
+RM_RETRY = 2
+RM_AS_MIN_MB = 8192                  # תקרה וירטואלית לא קטנה מזה (מודלים ממופים, מחסניות של תהליכונים)
+RM_TICK_S = 30.0                     # כל כמה זמן בודקים כמה עבודות חולקות את השלב הכבד (לשורה בטלפון)
+_OOM_RE = re.compile(r'MemoryError|bad_alloc|Failed to allocate memory|Cannot allocate memory')
+# הקוד של השלב לטלפון (rw.k) — = RW_K ב־ibkr-proxy/lib/studio.js וב־studio.js
+RM_KIND = {'asr': 'asr', 'asr-he': 'asr', 'vi-asr': 'asr', 'speakers': 'spk', 'lang': 'lid', 'align': 'al', 'vi-align': 'al',
+           'render': 'rd', 'ocr': 'ocr', 'slides': 'ocr', 'vi-screen': 'ocr'}
+_RW = {'v': None, 'sent': None}      # מה שהטלפון רואה עכשיו (rw בדיווח) — נשלח רק כשהשתנה
+
+
+def rm_heavy(ctx, args) -> bool:
+    if not (args and ctx is not None and os.environ.get('SNB_RM_SOCK')):
+        return False
+    import rm as RM
+    return args[0] in RM.HEAVY
+
+
+def rm_dur(ctx) -> float:
+    """אורך הסרטון (שנ׳) — למודל של השריון. מהקליטה (media.json), אחרת מהטופס; לא ידוע = שעה."""
+    try:
+        md = _read_json(ctx.pdir / 'media.json')
+        du = md.get('duration') if isinstance(md, dict) else None
+        if not (_num_ok(du) and du > 0):
+            du = (ctx.st.get('spec') or {}).get('dur')
+        return float(du) if _num_ok(du) and du > 0 else 3600.0
+    except Exception:            # noqa: BLE001
+        return 3600.0
+
+
+def rw_set(v):
+    _RW['v'] = v or None
+
+
+def rm_vt(ctx, args, stage, lo, hi, t0):
+    """_vt עם שריון לשלב. כל תקלה במנהל = ממשיכים בלי לחכות (כמו היום)."""
+    import rm as RM
+    k = args[0]
+    kk = RM_KIND.get(k, 'x')
+    du = rm_dur(ctx)
+    slot = int(os.environ.get('SNB_SLOT', '0') or 0) if (os.environ.get('SNB_SLOT') or '').isdigit() else 0
+    mb, front, env = 0, False, {'MALLOC_ARENA_MAX': '2'}
+    for tries in range(RM_RETRY + 1):
+        c = RM.Client()
+
+        def waiting(q, h):
+            rw_set({'w': 'q', 'k': kk, 'q': max(1, q), 'h': h})
+            ctx.report(stage, lo, force=True)    # גם כל דקה — כדי שהשרתון לא יסמן אותה "תקועה" (STALE_MS)
+        try:
+            got = c.mem(k, du, mb=mb, sl=slot, front=front, on_wait=waiting)
+        except BaseException:
+            c.close()
+            rw_set(None)
+            raise
+        if not got:                                   # אין מנהל / החיבור נפל — כמו היום
+            c.close()
+            rw_set(None)
+            return _vt(ctx, args, stage, lo, hi, t0)
+        rw_set({'w': 's', 'k': kk, 'n': c.h - 1} if c.h > 1 else None)
+        if tries == 0 and front is False:
+            print('· מנהל המשאבים: שריון ' + str(got) + 'MB ל־vt ' + k + (' (חולקת עם ' + str(c.h - 1) + ')' if c.h > 1 else ''))
+        rmh = {'c': c, 'mb': got, 'env': dict(env), 'k': k, 'vp': 0, 'next': time.time() + RM_TICK_S, 'kk': kk}
+        try:
+            return _vt(ctx, args, stage, lo, hi, t0, rmh)
+        except SystemExit:
+            if tries >= RM_RETRY or not (rmh.get('pre') or rmh.get('oom')):
+                raise
+            if rmh.get('pre'):
+                print('· vt ' + k + ' נעצר בבלם הזיכרון — חוזר לראש התור וממשיך מהחלק האחרון')
+                mb, front = got, True
+            else:
+                print('· vt ' + k + ' חרג מהזיכרון — שוב עם שריון כפול' + (' ובמצב חיסכון' if k in HEAVY_ENV else '') + ', מהחלק האחרון')
+                mb, front = got * 2, True
+                if k in HEAVY_ENV:
+                    env[HEAVY_ENV[k][0]] = HEAVY_ENV[k][1]
+        finally:
+            c.close()
+            rw_set(None)
+    raise SystemExit('✗ vt ' + k + ' נכשל.')          # לא מגיעים לכאן — הניסיון האחרון מעלה את השגיאה שלו
+
+
+def rm_limit(pid: int, mb: int) -> int:
+    """שכבה 2: תקרה וירטואלית לתהליך ה־vt (RLIMIT_AS — gVisor אוכף, אומת בשרת 4/12/2026): חריגה = MemoryError רק בו, לא
+    קריסה של הקונטיינר. רחבה (פי SNB_RM_AS, ברירת מחדל 3, לפחות 8GB) — רק נגד קריסה, לא מגבלה רגילה. off = בלי."""
+    k = os.environ.get('SNB_RM_AS', '3')
+    if k.lower() in ('off', '0'):
+        return 0
+    try:
+        import resource
+        cap = int(max(RM_AS_MIN_MB, mb * float(k))) * 1024 * 1024
+        resource.prlimit(pid, resource.RLIMIT_AS, (cap, cap))
+        return cap // (1024 * 1024)
+    except (ImportError, AttributeError, ValueError, OSError):
+        return 0
+
+
+def _vm_peak(pid: int) -> int:
+    try:
+        m = re.search(r'VmPeak:\s+(\d+)', Path('/proc/%d/status' % pid).read_text())
+        return int(m.group(1)) // 1024 if m else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def rm_started(rmh, pid):
+    try:
+        rmh['as'] = rm_limit(pid, rmh['mb'])
+        rmh['c'].pid(pid)
+    except Exception:            # noqa: BLE001 — המנהל לא מפיל שלב
+        pass
+
+
+def rm_tick(rmh, pid):
+    """מתוך לולאת הפלט: השיא הווירטואלי (למדידת היחס לתקרה), ופעם ב־RM_TICK_S — כמה עבודות חולקות את השלב הכבד."""
+    now = time.time()
+    if now < rmh['next']:
+        return
+    rmh['next'] = now + RM_TICK_S
+    try:
+        rmh['vp'] = max(rmh['vp'], _vm_peak(pid))
+        import rm as RM
+        h = int(RM.status().get('h') or 0)
+        rw_set({'w': 's', 'k': rmh['kk'], 'n': h - 1} if h > 1 else None)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+def rm_ended(rmh, rc, rss, tail):
+    """השריון חוזר; מה שנמדד — למנהל (רק בהצלחה). pre = נעצר בבלם; oom = חרג (MemoryError / נהרג)."""
+    try:
+        rmh['pre'] = rmh['c'].free(rss=rss, vp=rmh.get('vp', 0), bad=rc != 0)
+        rmh['oom'] = rc != 0 and not rmh['pre'] and (rc in (-9, 137) or any(_OOM_RE.search(x) for x in tail))
+        if rmh.get('vp') or rmh.get('as'):
+            print('· vt ' + rmh['k'] + ': שיא ' + str(int(rss or 0)) + 'MB, וירטואלי ' + str(rmh.get('vp', 0)) + 'MB, תקרה ' + str(rmh.get('as', 0)) + 'MB')
+    except Exception:            # noqa: BLE001
+        pass
 
 
 ALIGN_CK_EVERY = float(os.environ.get('SNB_ALIGN_CK', '240'))
@@ -2407,18 +2555,24 @@ def align_ck_watch(ctx, stop):
             continue
 
 
-def _vt(ctx, args, stage, lo, hi, t0):
+def _vt(ctx, args, stage, lo, hi, t0, rmh=None):
     import xflags
     env = vt_env()
     if xflags.on(getattr(ctx, 'st', None), 'gq'):   # 02/11/2026 (PR3): דגל ניסוי — מגדר "לא ודאי" → בלי מגדר (vt.translate.gender_of)
         env['VT_GQ'] = '1'
+    if rmh:
+        env.update(rmh.get('env') or {})             # 6/12/2026 (גל 3): MALLOC_ARENA_MAX, ומצב חיסכון בניסיון חוזר
     proc = subprocess.Popen([VT_PY, '-m', 'vt'] + args, cwd=str(HERE), env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    if rmh:
+        rm_started(rmh, proc.pid)
     tail = []
     rp = RenderProg(args[1:]) if args and args[0] == 'render' else None
     for line in proc.stdout:
         line = line.rstrip()
         tail = (tail + [line])[-12:]
+        if rmh:
+            rm_tick(rmh, proc.pid)
         f = rp.feed(line) if rp else vt_frac(args[0], line)
         if stage and f is not None:
             try:
@@ -2435,6 +2589,8 @@ def _vt(ctx, args, stage, lo, hi, t0):
         cpu = ru.ru_utime + ru.ru_stime          # 27/10/2026: זמן מעבד — מה באמת עולה ליבות ומה רק מחכה
     except (ChildProcessError, OSError, AttributeError, ValueError):
         rc = proc.wait()
+    if rmh:
+        rm_ended(rmh, rc, rss, tail)
     if rc != 0:
         print('\n'.join(tail))
         ctx.event('vt', VT_KIND.get(args[0], 'other'))

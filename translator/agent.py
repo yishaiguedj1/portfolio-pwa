@@ -32,6 +32,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import job as J  # noqa: E402
+import rm as RM  # noqa: E402
 
 TOKEN_RE = re.compile(r'^[A-Za-z0-9_-]{32,128}$')
 POLL_S = float(os.environ.get('SNB_POLL_S', '20'))
@@ -897,7 +898,9 @@ def handle(jb: dict, server: str, tok: str = '') -> int:
 # של הקונטיינר, פחות מרווח בטחון. PSI (לחץ זיכרון של הקרנל) = בלם: בלחץ לא מכניסים כלום.
 # כל עבודה רצה בתהליך בן משלו (agent.py --slot) עם תיקיית מצב ותיקיית עבודה משלה (SNB_STATE/VT_WORK = s<n>) —
 # job.py לא השתנה: הוא בטוח שהוא לבד. השיא האמיתי של כל עבודה נמדד (RSS של כל התהליכים שלה) ונלמד.
-SLOTS_MAX = 4
+SLOTS_MAX = 8                       # 6/12/2026 (גל 3): עם מנהל המשאבים (SNB_RM) — עד 8 עבודות פעילות
+SLOTS_OLD = 4                       # בלעדיו — כמו עד היום
+_rm = None                          # 6/12/2026 (גל 3): הספר של מנהל המשאבים (RM.Ledger, ‏rm_start) — None = כבוי (כמו היום)
 MEM_DB = Path(os.environ.get('SNB_MEM_DB', '/cache/snb-mem.json'))
 # השיא הצפוי לפי סוג העבודה: [קבוע MB, MB לדקת סרטון]. תרגום: היישור ב־ONNX תחת gVisor 4.2GB ל־5 דק׳ (נמדד 10/10),
 # ‏CTC לפני השחרור 5.3GB לשעה ועשרים (20/10) — לכן קבוע גבוה ושיפוע מתון. הפקה מחדש = צריבה; גיליון AI = קריאות בלבד.
@@ -967,9 +970,13 @@ def slots_max() -> int:
     """כמה עבודות לכל היותר במקביל. SNB_SLOTS קובע; אחרת לפי הליבות — לפחות 4 ליבות לעבודה (יישור וצריבה מוגבלים
     במעבד: שתי עבודות על 4 ליבות לא מסיימות מהר יותר מאחת אחרי השנייה, רק מאחרות את שתיהן)."""
     v = os.environ.get('SNB_SLOTS', '')
+    if _rm is not None:
+        # 6/12/2026 (גל 3 — docs/studio-scheduler-research.md 4.4): העבודות נכנסות מיד, והשלבים הכבדים מחכים לתורם במנהל
+        # המשאבים (שריון לשלב + אסימון מעבד). המעבד מתחלק בסבב, ולכן התקרה היא מספר העבודות הפעילות (N = 8), לא הליבות
+        return min(SLOTS_MAX, int(v)) if v.isdigit() and int(v) > 0 else RM.N_JOBS
     if v.isdigit() and int(v) > 0:
-        return min(SLOTS_MAX, int(v))
-    return max(1, min(SLOTS_MAX, cpus_allowed() // 4))
+        return min(SLOTS_OLD, int(v))
+    return max(1, min(SLOTS_OLD, cpus_allowed() // 4))
 
 
 def _read_int(p) -> int | None:
@@ -1218,6 +1225,8 @@ def mem_fit(slots: dict) -> dict | None:
     lim = mem_limit_mb()
     if not lim:
         return None
+    if _rm is not None:
+        return rm_fit(slots, lim)
     # 17/11/2026: אין מקום (לחץ זיכרון / פחות מגיליון AI) — עדיין שואלים את השרתון, עם mb=0: הוא לא נותן עבודה, אבל רושם
     # על הראשונה בתור למה היא מחכה (qw — "צריכה X GB, פנויים Y"). עד היום הסוכן פשוט לא שאל, והטלפון לא ידע למה
     psi = mem_pressure() > PSI_MAX
@@ -1259,6 +1268,62 @@ def mem_fit(slots: dict) -> dict | None:
 
 
 _last_dm = None
+
+
+def rm_cap(lim: float, n: int) -> float:
+    """6/12/2026 (גל 3, שכבה 1): כמה MB מותר לשריונות של השלבים הכבדים יחד — 85% מהתקרה פחות הסוכן, פחות בסיס לכל עבודה פעילה."""
+    return RM.CAP * (lim - MEM_BASE_MB) - RM.BASE_MB * max(1, n)
+
+
+def rm_fit(slots: dict, lim: float) -> dict:
+    """6/12/2026 (גל 3 — docs/studio-scheduler-research.md 4.4): קבלה לפי בסיס. עבודה חדשה נכנסת אם יש מקום לבסיס שלה (שלב
+    קל), גם כשעבודה אחרת בשלב כבד: השיא שלה יתבקש רק בשלב הכבד, שמחכה לתורו במנהל. לשרתון — אותו fit, אבל כל המודלים =
+    הבסיס (בלי שינוי בשרתון): "יש מקום לעוד עבודה", לא "יש מקום לשיא שלה". עדיין גם מול מה שבאמת פנוי, והקבלה החזויה
+    (perf — SNB_SLOW_MAX) נשארת בלם עליון."""
+    n = len(slots)
+    head = max(1024, lim * 0.1)
+    room = rm_cap(lim, n + 1) - _rm.view().get('mb', 0)   # הבסיס של החדשה בא על חשבון השריונות
+    av = _meminfo().get('MemAvailable', 0) / 1024
+    free = min(room, av - head) if av else room
+    hot = RM.used_ratio(lim) >= RM.BRAKE_HI
+    if hot or free < RM.BASE_MB or n >= slots_max():
+        free = 0
+    b = RM.BASE_MB
+    out = {'mb': int(max(0, free)), 'a': b, 'b': 0, 'ra': b, 'rb': 0, 'ai': b, 'va': b, 'vb': 0, 'ka': b, 'ks': 0, 'ha': b, 'hs': 0}
+    if hot:
+        out['ps'] = 1                                    # הזיכרון בפועל מעל 85% — אותה סיבה בשורת התור ("לחץ זיכרון")
+    dm = perf_dmax(slots)
+    if dm is not None:
+        out['dm'] = dm
+    dv = perf_dmax(slots, 'vi')
+    if dv is not None:
+        out['dv'] = dv
+    return out
+
+
+def rm_start():
+    """מנהל המשאבים — רק עם SNB_RM=on. ה־socket ב־/state (בתוך הקונטיינר); כל תהליך יורש את SNB_RM_SOCK (העבודה ו־vt).
+    תקלה כאן = בלי מנהל (כמו היום)."""
+    global _rm
+    if not RM.on():
+        return None
+    try:
+        lim = mem_limit_mb()
+        if not lim:
+            return None
+        cpu_n = os.environ.get('SNB_RM_CPU', '1')
+        lg = RM.Ledger(lambda: rm_cap(lim, len(_slots)), lambda: RM.used_ratio(lim), int(cpu_n) if cpu_n.isdigit() else 1)
+        path = RM.sock_path(J.STATE.parent)
+        RM.Server(path, lg).start()
+        os.environ[RM.SOCK_ENV] = str(path)
+        _rm = lg
+        print('· מנהל המשאבים פעיל: שריון לשלב, ' + str(lg.cpu_n) + ' אסימוני מעבד, עד ' + str(slots_max()) + ' עבודות', flush=True)
+        return lg
+    except Exception as e:     # noqa: BLE001
+        print('· מנהל המשאבים לא עלה (' + type(e).__name__ + ') — כמו היום', flush=True)
+        os.environ.pop(RM.SOCK_ENV, None)
+        _rm = None
+        return None
 
 
 def perf_running(slots: dict) -> list:
@@ -1845,6 +1910,7 @@ def main(once: bool = False) -> int:
     except OSError:
         pass
     warm = None if once else start_warm()
+    rm_start()                                 # 6/12/2026 (גל 3): מנהל המשאבים — רק עם SNB_RM=on
     print('✓ הסוכן פעיל — שואל את השרתון אם יש עבודה', flush=True)
     ev('up')
     if not once:
