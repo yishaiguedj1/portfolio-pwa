@@ -20,6 +20,7 @@ import unicodedata
 
 import numpy as np
 
+from .rmc import cpu
 from .util import log
 
 SR = 16000
@@ -200,7 +201,8 @@ def ctc_align(words: list[dict], wav_path: str, cache: str | None = None) -> dic
             else:
                 if al is None:
                     al = CtcAligner()
-                res = al.align(seg, [spoken(w["w"]) for w in words[i0:i1]])
+                with cpu():                       # 6/12/2026 (גל 3): אסימון מעבד לחלון
+                    res = al.align(seg, [spoken(w["w"]) for w in words[i0:i1]])
             pc.put(ci, res, force=ci + 1 == len(plan))
         for k, r in enumerate(res):
             w = words[i0 + k]

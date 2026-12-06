@@ -1938,6 +1938,17 @@ function resumeProg(prog, now) {
   if (!prog || !prog.st || !prog.stg || !prog.stg[prog.st] || !(prog.stg[prog.st].e > 0)) return null;
   return Object.assign({}, prog, { stg: Object.assign({}, prog.stg, { [prog.st]: { s: now, e: 0, a: stgSpent(prog.stg[prog.st]) } }) });
 }
+/* 6/12/2026 (גל 3 של מנהל העבודות — docs/studio-scheduler-research.md 4.7): השלב הכבד של העבודה מחכה לתורו במנהל
+   המשאבים של השרת (w: 'q' — q = המקום בתור, h = כמה בשלב כבד עכשיו), או רץ וחולק את השרת עם n עבודות (w: 's').
+   k = איזה שלב — = RM_KIND ב־translator/job.py ו־RW_K ב־studio.js. 0 / לא תקין = אין (נמחק) */
+const RW_K = ['asr', 'spk', 'lid', 'al', 'rd', 'ocr', 'x'];
+function normRw(w) {
+  if (!w || typeof w !== 'object' || !RW_K.includes(w.k)) return null;
+  const i = (x, lo, hi) => (Number.isFinite(+x) ? Math.max(lo, Math.min(hi, Math.round(+x))) : lo);
+  if (w.w === 'q') return { w: 'q', k: w.k, q: i(w.q, 1, 99), h: i(w.h, 0, 16) };
+  if (w.w === 's' && +w.n >= 1) return { w: 's', k: w.k, n: i(w.n, 1, 16) };
+  return null;
+}
 /* דיווח מהעובד → התקדמות חדשה. כל שלב מקבל זמן התחלה וסיום אמיתיים (המסך מציג "✓ 8 דק׳") */
 function applyReport(job, r, now) {
   const prog = Object.assign({ st: '', p: 0, stg: {} }, job.prog || {});
@@ -1965,6 +1976,7 @@ function applyReport(job, r, now) {
   if (r.msg != null) prog.msg = clean(r.msg, 240);
   if (r.ex != null) prog.ex = clean(r.ex, 240);
   if (r.eta != null && Number.isFinite(+r.eta)) prog.eta = Math.max(0, Math.min(48 * 3600, Math.round(+r.eta)));   // שניות שנשארו לשלב (העובד יודע הכי טוב)
+  if (r.rw !== undefined) { const w = normRw(r.rw); if (w) prog.rw = w; else delete prog.rw; }   // 6/12/2026 (גל 3): תור / שיתוף בשלב הכבד
   if (r.checks && typeof r.checks === 'object') prog.ck = { drive: r.checks.drive === true, server: true };
   // 28/10/2026 (ניתוח הזמנים): התוצרים עלו והעובד רק משלים ברקע (איכויות צפייה, מאגר הלמידה — ~5 דק׳ בפרק של 22 דק׳).
   // r = מתי הם הגיעו אליך: הטלפון מציג "מוכן" מכאן, והצפי לומד את השמירה עד כאן (לא את הרקע)
@@ -1975,6 +1987,7 @@ function applyReport(job, r, now) {
   prog.at = now;
   const out = { prog, updated: now };
   if (r.rd === true && r.done !== true && r.fail !== true && !job.rdy) { closeCur(); prog.p = 1; out.rdy = now; out.ended = now; }   // 28/10/2026: התוצרים מוכנים — בטלפון העבודה "הסתיימה" (publicJob), והעובד משלים ברקע
+  if (r.done === true || r.fail === true) delete prog.rw;   // 6/12/2026: עבודה שהסתיימה לא "מחכה לתורה"
   if (r.done === true) { closeCur(); prog.p = 1; out.state = 'done'; if (!job.rdy) out.ended = now; }
   if (r.done === true && job.gs && job.spec && job.spec.vi === 1 && VI.normVq(r.vq)) out.vq = VI.normVq(r.vq);
   if (r.done === true && isVj(job) && VI.normVjd(r.vjd)) out.vjd = VI.normVjd(r.vjd);   // PR 1.6: מה שהשופט מצא בזוגות
@@ -2237,7 +2250,7 @@ function fromFields(f) {
   return o;
 }
 
-module.exports = { GR_ERRS, grOk, smView, smEdit, smClean, smName, smNorm, smGlHe, SM_EDIT_MAX, SM_X, UP_STALL_MS, upStallStep, normVcp, bxOk, RATE_WHY, RATE_FLAG_MAX, normRate, normWpo, WPO_MAX_SEC, START_RETRY, startDue, useAdd, PH_BURN, PH_META_MAX, PH_WORDS_MAX, PH_UP_MAX, MAX_SIZE, normPbn, normPpr, PPR_S, SUBS_MAX, SUBS_FPS, MAX_ACTIVE_ADMIN, maxActive, UTL_KEYS, normUtl, crashWhere, glKey, glParse, glFormat, GL_MAX, smKey, seriesOf, normSm, smParse, smMerge, smForWorker, smAlias, smResolve, smRowsMerge, smEvict, smIsName, chKey, jobSeries, SM_BYTES, SM_READ, SM_GL, SM_CH, SM_NEW, SM_DONE, SM_LOCK, SM_UNSURE, SM_FIX, SM_WORKER, dualAb, DUAL_AB_UNTIL, rvAb, RV_AB_UNTIL, JSON_FIELDS, normCpq, cpView, cpWorker, CP_ROLES, CP_N_MAX, CP_FILE_MAX,
+module.exports = { GR_ERRS, grOk, smView, smEdit, smClean, smName, smNorm, smGlHe, SM_EDIT_MAX, SM_X, UP_STALL_MS, upStallStep, normVcp, bxOk, RATE_WHY, RATE_FLAG_MAX, normRate, normWpo, WPO_MAX_SEC, normRw, RW_K, START_RETRY, startDue, useAdd, PH_BURN, PH_META_MAX, PH_WORDS_MAX, PH_UP_MAX, MAX_SIZE, normPbn, normPpr, PPR_S, SUBS_MAX, SUBS_FPS, MAX_ACTIVE_ADMIN, maxActive, UTL_KEYS, normUtl, crashWhere, glKey, glParse, glFormat, GL_MAX, smKey, seriesOf, normSm, smParse, smMerge, smForWorker, smAlias, smResolve, smRowsMerge, smEvict, smIsName, chKey, jobSeries, SM_BYTES, SM_READ, SM_GL, SM_CH, SM_NEW, SM_DONE, SM_LOCK, SM_UNSURE, SM_FIX, SM_WORKER, dualAb, DUAL_AB_UNTIL, rvAb, RV_AB_UNTIL, JSON_FIELDS, normCpq, cpView, cpWorker, CP_ROLES, CP_N_MAX, CP_FILE_MAX,
   MODES, LEGACY_MODES, modeNow, legacyMode, PUBLIC_MODES, DEFAULT_MODE, modeOk, engOk, LANG_READY, langReady,
   SHADOW_N, SH_DIFF, RED_X, thStep, thView, LOOP_N, LOOP_WIN, loopRecent,
   GOLD_MAX, GOLD_MAX_ADMIN, goldMax, GOLD_REF_MAX, normGd, normGq, goldSources, isWaveSrc, waveSources, trimOrder, isGold, isViGold, goldClone, normXe, XF_KEYS, XF_MAX, normXf, GOLD_ARMS, normArms, waveOrder, waveClone, XE_KEYS, XE_EFFORTS, smokeJob, SMOKE_S, VH_MAX, CUES_MAX, RR_OUTS, normEdl, edlPre, AI_Q_MAX, aiJob, DX_MAX, normDx, dxJob, dxName, LIB_MAX, libRole, libIds, normLibMeta, normLibDx, normLibDone, libSwap, libView, burnSuspect, lbJob, cuesSwap, rrSpec, rrJob, VV_MAX, viOut, isVv, canViVerify, vvJob, vvAdopt, VT_X, vtJob, vtOn, isVj, VJ_USD, isVp, VP_MODES, VP_USD, vpJob, viWave, vjPairs, normVjp, vjJob, vjRows, vjDecide,
