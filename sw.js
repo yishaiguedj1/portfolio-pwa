@@ -89,7 +89,7 @@ const HASHES = {
   "./icon-academy-192.png": "b82b5761fdea121b4c7517b5846c4933",
   "./apple-touch-academy.png": "75c0b94a544390ed9ae20cc3f86f0ead",
   "./favicon-academy-48.png": "f6cbfb6ef0edd6cb50bfd3ab8cb69ce2",
-  "./studio.js": "e3e3d737cc2becab494f348bbfcf8054",
+  "./studio.js": "42757850d8c51150c8fe6730fcb84ddd",
   "./studio.css": "3c8b9f74c1d4f610ea93ead3118498fb",
   "./studionet.js": "45ac39bcc1c0432636f7a1396cf8bb66",
   "./studioplay.js": "b645eba186f7a3539412c88ebef02423",

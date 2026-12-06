@@ -7210,8 +7210,8 @@ function formSpec(f, file, pr, sm) {
 }
 function startFromForm() {
   const f = form;
-  if (qeOn(f)) return ui.starting ? null : quEdSave(f);   // 6/12/2026: טיוטה מ־fu (כל מכשיר) — רק שמירת ההגדרות
   pushAuto(true);   // 27/10/2026: ההתראות פעילות כברירת מחדל — הבקשה בלחיצה הזו (פעם אחת)
+  if (qeOn(f)) return ui.starting ? null : quEdSave(f);   // 6/12/2026: טיוטה מ־fu (כל מכשיר) — רק שמירת ההגדרות
   if (f && !ui.starting && !engKnown(connNow(), ui.api)) {
     ui.starting = true; render('none');
     return engSettle().then((ok) => {
