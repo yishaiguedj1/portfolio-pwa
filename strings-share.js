@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של share (141 מפתחות מתוך 7455) */
+/* המחרוזות של share (141 מפתחות מתוך 7458) */
 const STRINGS = {
 he: {
   "studioMoreN": "ועוד {n}",
