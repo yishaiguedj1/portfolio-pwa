@@ -2,6 +2,7 @@ package io.github.yishaiguedj1.snowball
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -43,6 +44,7 @@ class MainActivity : Activity() {
         // נוצרנו מחדש אחרי שהתהליך נהרג ברקע, כשה־TWA מעלינו נסגר ("אחורה") — יוצאים, לא פותחים שוב
         if (savedInstanceState?.getBoolean(KEY_LAUNCHED) == true) { finish(); return }
         if (restartInOwnTask()) { finish(); return }
+        if (toPh(intent)) { finish(); noAnim(); return }
         setContentView(buildSplash())
         Upd.schedule(this)   // 08/11/2026: הבדיקה היומית של עדכון התוכנה (פעם אחת — לא מחליף ג'וב קיים)
         open(urlFor(intent), shareOf(intent), isBook(intent))
@@ -57,6 +59,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (toPh(intent)) return
         open(urlFor(intent), shareOf(intent), isBook(intent))
     }
 
@@ -133,6 +136,26 @@ class MainActivity : Activity() {
         val t = (i.getStringExtra(Intent.EXTRA_TEXT) ?: "").take(200)
         return ShareData(null, t, listOf(u))
     }
+
+    /* 6/12/2026 (בקשת המשתמש — "כשהמסך כבוי ההעלאה מואטת, באפליקציה זה אמור לעבוד בשיא המהירות"): סרטון ששותף ל־Studio
+       (מהגלריה, ממנהל הקבצים, מ־Studio DM, או בסוף ההורדה בטלפון) כבר לא עולה מהדף — Chrome מקפיא דף מוסתר אחרי דקה. PhActivity
+       (‏phshare) מקבל אותו כמו בחירה באפליקציה (nu): הקול עולה מיד, והסרטון במשימת UIDT — במהירות מלאה גם כשהמסך כבוי.
+       snbpv: (תצוגה בעורך) ו־snbweb: (PhActivity / הדף ביקשו את הקובץ עצמו בדף) — לדף, כמו קודם. לא Studio — false */
+    private fun toPh(i: Intent?): Boolean {
+        if (i?.action != Intent.ACTION_SEND || !(i.type ?: "").startsWith("video/")) return false
+        val t = i.getStringExtra(Intent.EXTRA_TEXT) ?: ""
+        if (t.startsWith("snbpv:") || t.startsWith("snbweb:")) return false
+        val u = streamOf(i)?.takeIf { it.scheme == "content" } ?: return false
+        val ph = Intent(Intent.ACTION_VIEW, Uri.parse("snbstudio://phshare")).setPackage(packageName)
+            .putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TEXT, t.take(200))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).also { it.clipData = ClipData.newRawUri("", u) }
+        if (ph.resolveActivity(packageManager) == null) return false
+        return try { startActivity(ph); true } catch (e: Throwable) { false }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun streamOf(i: Intent): Uri? = if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
 
     /* 02/11/2026 (Studio Browser, הגל השישי — 70 מאמר ל־Academy): ספר EPUB ששותף ל־Academy (רק ב־Academy יש intent-filter
        כזה — src/academy/AndroidManifest.xml). אותו מסלול של הסרטון ב־Studio: POST ל־/share-file עם השדה book, ו־sw.js מעביר לדף */

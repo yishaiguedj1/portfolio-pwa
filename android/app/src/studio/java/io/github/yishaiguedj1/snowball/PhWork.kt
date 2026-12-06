@@ -194,7 +194,7 @@ object PhWork {
                 r = PhYt.fetch(ctx, pid, r, stopped) { p -> notify(ctx, progress(ctx, s(ctx, R.string.phYtT), s(ctx, R.string.phYtS), p)) }
                 title = r.optString("name")
             }
-            PhPu.src(ctx, r)   // ההרשאה ל־URI עדיין בתוקף (אחרת src_gone)
+            if (!r.optBoolean("cpGone")) PhPu.src(ctx, r)   // ההרשאה ל־URI עדיין בתוקף (אחרת src_gone). cpGone — העותק כבר נמחק: הכל עלה
             if (r.optString("aId").isEmpty() && !r.optBoolean("noA")) {
                 stage("audio", R.string.phAudio, 0f)
                 val a = PhPu.audio(ctx, Uri.parse(r.optString("uri")), work, stopped) { p -> notify(ctx, progress(ctx, title, s(ctx, R.string.phAudio), p)) }
@@ -219,6 +219,7 @@ object PhWork {
                 r = PhStore.update(ctx, pid) { it.put("started", true) } ?: r
             }
             PhStore.update(ctx, pid) { it.put("st", "wait") }
+            PhStore.cpDone(ctx, pid)   // 6/12/2026: הסרטון כבר בענן (UIDT סיים קודם) — העותק הפרטי לא נחוץ
             nm(ctx).cancel(N_ID)
             if (r.optBoolean("started")) nm(ctx).notify(N_DONE, simple(ctx, s(ctx, R.string.phPuSent), s(ctx, R.string.phPuSentS), webIntent(ctx, r, "")))
         } catch (e: Throwable) {
@@ -391,11 +392,13 @@ object PhWork {
             val fr = n.call("phFile", JSONObject().put("which", "v").put("id", id).put("v", true))
             if (!fr.optBoolean("ok")) throw Stop(fr.optString("error", "file"))
             r = PhStore.update(ctx, pid) { it.put("vId", id) } ?: r
+            PhStore.cpDone(ctx, pid)   // 6/12/2026: העותק הפרטי של סרטון ששותף — אם גם הקול כבר עלה
             // pu בלי קול (קודק שאי אפשר להעתיק): העבודה מתחילה עכשיו, מהסרטון
             if (pu && r.optBoolean("noA") && !r.optBoolean("started")) {
                 val st = n.call("phStart", JSONObject().put("ov", r.optBoolean("ov")).apply { if (r.optDouble("ydur", 0.0) > 0) put("dur", r.optDouble("ydur")); if (gr) put("nm", title) })
                 if (st.optBoolean("ok")) {
                     PhStore.update(ctx, pid) { it.put("started", true) }
+                    PhStore.cpDone(ctx, pid)
                     nm(ctx).notify(N_DONE, simple(ctx, s(ctx, R.string.phSent), s(ctx, R.string.phPuSentS), webIntent(ctx, r, "")))
                 } else nm(ctx).notify(N_DONE, simple(ctx, s(ctx, R.string.phFailed), title, webIntent(ctx, r, st.optString("error", "start"))))
             }
