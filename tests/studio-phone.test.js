@@ -300,7 +300,7 @@ const { fakeR2, ENV } = require('./_r2fake');
   {
     const act = fs.readFileSync(path.join(root, 'android/app/src/studio/java/io/github/yishaiguedj1/snowball/PhActivity.kt'), 'utf8');
     const wk = fs.readFileSync(path.join(root, 'android/app/src/studio/java/io/github/yishaiguedj1/snowball/PhWork.kt'), 'utf8');
-    ok(/"phpick" -> pick\(d\.getQueryParameter\("nu"\) == "1", d\.getQueryParameter\("m"\) == "1"\)/.test(act) && /\.put\("nu", 1\)\.toString\(\)/.test(act), 'nu: האפליקציה מקבלת ומחזירה את הבחירה');
+    ok(/"phpick" -> pick\(d\.getQueryParameter\("nu"\) == "1", d\.getQueryParameter\("m"\) == "1"\)/.test(act) && /\.put\("nu", 1\)(\.apply \{[^\n]*\})?\.toString\(\)/.test(act), 'nu: האפליקציה מקבלת ומחזירה את הבחירה');
     ok(/if \(r\.optBoolean\("pu"\)\) return upPu\(/.test(wk) && !/runCatching \{ f\.delete\(\) \}/.test(wk), 'nu: מסלול משלו, בלי עותק למחוק');
   }
   ok(W.parsePhPick('!space').e === 'space' && W.parsePhPick('!<b>') === null, 'שגיאה מהאפליקציה — רק קוד');

@@ -94,6 +94,14 @@
                 <data android:scheme="snbstudio" android:host="phq2" />
                 <!-- 1/12/2026: phgr — "עובר דרך הטלפון" (האתר חוסם את השרת). host חדש, כדי ש־Studio ישן יחזיר לדף ‎#phpick=!grold -->
                 <data android:scheme="snbstudio" android:host="phgr" />
+                <!-- 6/12/2026: phweb — הדף מבקש את הסרטון של phshare בחזרה (לא מחובר). phshare — רק מ־MainActivity, בלי BROWSABLE (למטה) -->
+                <data android:scheme="snbstudio" android:host="phweb" />
+            </intent-filter>
+            <!-- 6/12/2026: סרטון ששותף ל־Studio (MainActivity.toPh) — ההעלאה מהאפליקציה (UIDT), לא מהדף -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="snbstudio" android:host="phshare" />
             </intent-filter>
         </activity>
         <service
