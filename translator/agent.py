@@ -917,6 +917,21 @@ MEM_OLD_KA_S = 900                  # מדידה ישנה של "תרגום" (ל�
 MEM_VIEW = ('tr', 'ka', 'vi', 'vh', 'rr', 'tt')   # למסך השרת (hb.mm). tt — הזנב של תרגום (4/12/2026)
 MEM_DB_N = 90                       # 4/12/2026: כמה מדידות נשמרות (היו 60) — תרגום רושם עכשיו שתיים: העבודה כולה והזנב
 MEM_ST_RE = re.compile(r'^[a-z0-9_]{1,8}$')
+# 5/12/2026 (גל 2 של מנהל העבודות — docs/studio-scheduler-research.md, סעיף 7.2): הקול נקרא מהדיסק לפי חלק (vt/wav.py),
+# ולכן השיא כמעט לא גדל עם האורך: היישור 4017MB ב־60 דק׳ ו־4485 ב־270 (לפני: 6647 ו־9444). השיפוע של תרגום יורד ל־8 —
+# מעל כל שיפוע שנמדד אחרי (7.3 בין 10 ל־60 דק׳, 2.2 בין 60 ל־270). כל מדידה נרשמת עם הדור שלה (שדה חמישי): מדידה
+# מלפני גל 2 מנוכה בשיפוע הישן, כך שעבודה ארוכה ישנה לא מנפחת את הקבוע. ‏SNB_WAV_LAZY=off — הכל כמו קודם (דור 1).
+# ‏ka/vi/vh לא שונו: לא נמדדו (קריוקי וניתוח בעברית — ivrit ו־CTC ב־torch, לא דרך wav.py)
+MEM_SLOPE_W2 = {'tr': 8}
+
+
+def mem_gen() -> int:
+    return 1 if os.environ.get('SNB_WAV_LAZY', '').lower() in ('off', '0') else 2
+
+
+def mem_slope(kind: str, gen: int | None = None) -> float:
+    gen = mem_gen() if gen is None else gen
+    return MEM_SLOPE_W2[kind] if gen >= 2 and kind in MEM_SLOPE_W2 else MEM_PRIOR.get(kind, MEM_PRIOR['tr'])[1]
 
 
 def perf_kind(jb: dict) -> str:
@@ -992,12 +1007,14 @@ def mem_pressure() -> float:
 
 
 def _mem_raw() -> list:
-    """המדידות כפי שנשמרו: [סוג, שניות, שיא MB] (עד 18/11/2026) או [סוג, שניות, שיא MB, השלב בשיא] — 60 האחרונות."""
+    """המדידות כפי שנשמרו: [סוג, שניות, שיא MB] (עד 18/11/2026), [..., השלב בשיא], ומ־5/12/2026 [..., השלב, הדור]
+    (mem_gen — 2 = הקול לפי חלק) — MEM_DB_N האחרונות."""
     try:
         d = json.loads(MEM_DB.read_text(encoding='utf-8'))
-        return [x for x in d if isinstance(x, list) and len(x) in (3, 4) and x[0] in MEM_PRIOR
+        return [x for x in d if isinstance(x, list) and len(x) in (3, 4, 5) and x[0] in MEM_PRIOR
                 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in x[1:3])
-                and (len(x) == 3 or isinstance(x[3], str))][-MEM_DB_N:]
+                and (len(x) == 3 or isinstance(x[3], str))
+                and (len(x) < 5 or (isinstance(x[4], int) and not isinstance(x[4], bool)))][-MEM_DB_N:]
     except (OSError, ValueError, TypeError):
         return []
 
@@ -1014,7 +1031,7 @@ def mem_samples() -> list:
         elif len(x) == 3 and k == 'vi':
             out += [['vi', d, pk], ['vh', d, pk]]
         else:
-            out.append([k, d, pk])
+            out.append([k, d, pk] + ([x[4]] if len(x) == 5 else []))
     return out
 
 
@@ -1027,7 +1044,7 @@ def mem_note(kind: str, dur_s: float, peak_mb: float, st: str = ''):
     st = st if isinstance(st, str) and MEM_ST_RE.match(st) else ''
     try:
         MEM_DB.parent.mkdir(parents=True, exist_ok=True)
-        MEM_DB.write_text(json.dumps((_mem_raw() + [[kind, round(dur_s or 0), round(peak_mb), st]])[-MEM_DB_N:]), encoding='utf-8')
+        MEM_DB.write_text(json.dumps((_mem_raw() + [[kind, round(dur_s or 0), round(peak_mb), st] + ([mem_gen()] if mem_gen() >= 2 else [])])[-MEM_DB_N:]), encoding='utf-8')
     except OSError:
         pass
 
@@ -1040,8 +1057,10 @@ def mem_model(kind: str, samples: list | None = None) -> tuple[int, float]:
     """[קבוע, לדקה] לסוג העבודה: המעטפת של מה שנמדד בשרת הזה — כל שיא שנמדד נכנס מתחת לקו. השיפוע נשאר של ה־prior.
     עד MEM_LEARN_N מדידות — לא מתחת ל־prior (שמרני). מ־05/11/2026, מ־MEM_LEARN_N ומעלה — גם למטה, עד MEM_FLOOR
     מהקבוע: ה־prior נקבע לפני ONNX (שיא אמיתי ~5.3GB לשעה ועשרים מול 7.2 שהוזמנו), והוא שהשאיר 2 עבודות ארוכות ב־CX53."""
-    a0, b = MEM_PRIOR.get(kind, MEM_PRIOR['tr'])
-    seen = [pk - b * (d / 60) for k, d, pk in (mem_samples() if samples is None else samples) if k == kind]
+    a0 = MEM_PRIOR.get(kind, MEM_PRIOR['tr'])[0]
+    b = mem_slope(kind)              # 5/12/2026: לפי הדור הנוכחי; כל מדידה מנוכה בשיפוע של הדור שבו נמדדה
+    seen = [x[2] - mem_slope(kind, x[3] if len(x) > 3 else 1) * (x[1] / 60)
+            for x in (mem_samples() if samples is None else samples) if x[0] == kind]
     a = max(max(seen), a0 * MEM_FLOOR) if len(seen) >= MEM_LEARN_N else max([a0] + seen)
     return int(round(a)), b
 
@@ -1067,7 +1086,7 @@ def mem_view() -> dict:
     [מסלול, דק׳, MB, שלב]. מספרים וקודים בלבד — בלי מזהים."""
     s = mem_samples()
     out = {k: [mem_need(k, 3600, s), sum(1 for x in s if x[0] == k)] for k in MEM_VIEW}
-    out['pk'] = [[x[0], round(x[1] / 60), round(x[2]), x[3] if len(x) == 4 else ''] for x in _mem_raw()[-6:]]
+    out['pk'] = [[x[0], round(x[1] / 60), round(x[2]), x[3] if len(x) >= 4 else ''] for x in _mem_raw()[-6:]]
     return out
 
 

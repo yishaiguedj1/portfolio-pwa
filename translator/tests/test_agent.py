@@ -12,6 +12,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent.parent
 WTOK = 'w' * 40 + '_-1'
@@ -473,10 +474,14 @@ class SlotsTests(unittest.TestCase):
 
 
 class MemUnit(unittest.TestCase):
+    # 5/12/2026: הבדיקות כאן — המודל של דור 1 (הקול כולו בזיכרון, SNB_WAV_LAZY=off). דור 2 — MemGen2 למטה
     def setUp(self):
         sys.path.insert(0, str(HERE))
         import agent
         self.A = agent
+        p = mock.patch.dict(os.environ, {'SNB_WAV_LAZY': 'off'})
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_need_and_learning(self):
         A = self.A
@@ -757,3 +762,45 @@ class MemUnit(unittest.TestCase):
             os.environ.pop('SNB_SLOTS', None)
             if old is not None:
                 os.environ['SNB_SLOTS'] = old
+
+
+class MemGen2(unittest.TestCase):
+    """5/12/2026 (גל 2 של מנהל העבודות): הקול לפי חלק — שיפוע 8 לתרגום; מדידה נרשמת עם הדור; ישנה מנוכה בשיפוע הישן."""
+    def setUp(self):
+        sys.path.insert(0, str(HERE))
+        import agent
+        self.A = agent
+        p = mock.patch.dict(os.environ, {'SNB_WAV_LAZY': ''})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_slope_and_gen(self):
+        A = self.A
+        with tempfile.TemporaryDirectory() as d:
+            A.MEM_DB = Path(d) / 'm.json'
+            self.assertEqual(A.mem_gen(), 2)
+            self.assertEqual(A.mem_model('tr'), (4600, 8))
+            self.assertEqual(A.mem_need('tr', 3600), round((4600 + 8 * 60) * 1.1))
+            for k in ('ka', 'vi', 'vh', 'tt', 'rr'):           # לא נמדדו בגל 2 — כמו קודם
+                self.assertEqual(A.mem_model(k), A.MEM_PRIOR[k], k)
+            A.mem_note('tr', 3600, 5000, 'al')
+            self.assertEqual(json.loads(A.MEM_DB.read_text())[-1], ['tr', 3600, 5000, 'al', 2])
+            self.assertEqual(A.mem_model('tr')[0], 4600, 'מתחת ל־prior — לא מוריד לפני 3 מדידות')
+
+    def test_old_long_sample_not_inflating(self):
+        """עבודה ארוכה מלפני גל 2 (שיא 9444 ב־270 דק׳) — מנוכה בשיפוע 22, לא ב־8 (אחרת הקבוע היה קופץ ל־7300)."""
+        A = self.A
+        old = [['tr', 270 * 60, 9444]]
+        self.assertEqual(A.mem_model('tr', old), (4600, 8))
+        self.assertEqual(A.mem_model('tr', [['tr', 270 * 60, 9444, 2]])[0], 9444 - 8 * 270)
+        with tempfile.TemporaryDirectory() as d:
+            A.MEM_DB = Path(d) / 'm.json'
+            A.MEM_DB.write_text(json.dumps([['tr', 16200, 9444, 'al'], ['tr', 16200, 4485, 'al', 2], ['tr', 1, 2, '', True]]))
+            self.assertEqual(A.mem_samples(), [['tr', 16200, 9444], ['tr', 16200, 4485, 2]], 'דור לא תקין — נזרק')
+            self.assertEqual(A.mem_view()['pk'][-1], ['tr', 270, 4485, 'al'])
+
+    def test_off_flag_back_to_gen1(self):
+        A = self.A
+        with mock.patch.dict(os.environ, {'SNB_WAV_LAZY': 'off'}):
+            self.assertEqual(A.mem_gen(), 1)
+            self.assertEqual(A.mem_model('tr', []), (4600, 22))
