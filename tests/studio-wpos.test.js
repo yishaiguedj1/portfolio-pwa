@@ -53,7 +53,7 @@ ok((pl.match(/if \(rsm\) rsmGo\(false, false, \w+\)/g) || []).length === 3, 'ק�
 ok(/v\.addEventListener\('loadedmetadata', once\)/.test(pl), 'המשך לפני שהסרטון נטען — הקפיצה אחרי loadedmetadata');
 ok(/\.st-pl\.rsm \.st-pl-mid \{ visibility: hidden; \}/.test(css) && /\.st-pl-rb\.go \{/.test(css), 'עיצוב: הכרטיס במקום כפתורי האמצע');
 ok((st.match(/resume: resumeOffer\(wposOf\(rec\.id\)\)/g) || []).length === 2 && (st.match(/wposTrack\(rec\.id, me\.ctl\.video\)/g) || []).length === 2, 'דף הצפייה: שני הנגנים (קובץ מהטלפון / מהענן) — מציעים ושומרים');
-ok(/resume: rs,\n\s+ladder, alt, pq: store\.settings\.pq, onPq: pqSave \}\);\n    me\.wp = wposTrack\(wposKeyLib\(it\), me\.ctl\.video\);/.test(st) && /if \(!rs\) \{ try \{ me\.ctl\.play\(\); \}/.test(st), 'ספריית הסרטונים: אותה נקודה כמו העבודה; יש ממה להמשיך — קודם הבחירה, בלי ניגון אוטומטי');
+ok(/resume: rs,\n\s+ladder, alt, pq: store\.settings\.pq, onPq: pqSave, onWhy: [^\n]+ \}\);\n    me\.wp = wposTrack\(wposKeyLib\(it\), me\.ctl\.video\);/.test(st) && /if \(!rs\) \{ try \{ me\.ctl\.play\(\); \}/.test(st), 'ספריית הסרטונים: אותה נקודה כמו העבודה; יש ממה להמשיך — קודם הבחירה, בלי ניגון אוטומטי');
 ok(/function lpStop\(\) \{ if \(lp && lp\.wp\) \{ lp\.wp\(\);/.test(st), 'יציאה מנגן הספרייה — הנקודה נשמרת');
 ok(/watchers\.add\(w\);[\s\S]{0,40}let done = false;[\s\S]{0,400}flush\(true\);/.test(st.slice(st.indexOf('export function wposTrack'))), 'ירידה לרקע / pagehide (watchFlush) וסגירה — שומרים ושולחים');
 ok(/const onPlaying = \(\) => \{ on = true;/.test(st) && /if \(!on\) return null;/.test(st), 'רק אחרי ניגון אמיתי — פתיחה וסגירה לא דורסות');

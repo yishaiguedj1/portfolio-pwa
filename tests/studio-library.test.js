@@ -69,7 +69,7 @@ const R = 'R2_jLIBjobAAAAAAAAAAAAAA';
     ok(/libFixSend\(lb\.items\);/.test(sj) && /for \(const x of pick\) lfSent\.add\(x\.id\);\s+net\.api\('libFix', \{ it: pick\.map\(\(x\) => \(\{ f: x\.folder, m: x\.id \}\)\) \}\)\.catch/.test(sj), 'השליחה: אחרי טעינת הספרייה, פעם בהפעלה, בלי לחכות');
     const sc = require(path.join(root, 'ibkr-proxy/lib/appscope.js'));
     ok(JSON.stringify(sc.scopeFor('studio', 'libFix')) === '["studio"]', 'SCOPE: libFix — רק מ־Studio');
-    ok(/if \(!hl && vid && !rec\.spec\.edl && rec\.srv\.lib && rec\.srv\.lib\.home && !lpWhy\.has\(vid\)\)/.test(sj) && (sj.match(/ladder: src \? ladderOf\(rec\) : null, onWhy: whyOf\(rec\),/g) || []).length === 3,
+    ok(/if \(!hl && vid && !rec\.spec\.edl && rec\.srv\.lib && rec\.srv\.lib\.home && !lpWhy\.has\(vid\)\)/.test(sj) && (sj.match(/onWhy: whyOf\(rec\), ladder: src \? ladderOf\(rec\) : null,/g) || []).length === 3,
       'עבודה שעברה הביתה בלי איכויות — המקור ב־Drive בנגן המהיר, ולא ארוז — לקובץ עד סוף ההפעלה');
   }
   const plb = sj.slice(sj.indexOf('async function playLoad'), sj.indexOf('/* ---------------- שיתוף בקישור'));

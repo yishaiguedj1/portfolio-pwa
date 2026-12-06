@@ -56,4 +56,38 @@ class BrShieldTest {
         assertTrue(BrShield.speedJs(9999).contains("__snbRate=4.0"))
         assertTrue(BrShield.SPEEDS.contains(100))
     }
+
+    /** 05/12/2026: הרשימה הלבנה — אתר (כולל השרתים שמתחתיו) או דף אחד */
+    @Test fun allowList() {
+        assertEquals("/", BrShield.pathOf("https://www.ynet.co.il"))
+        assertEquals("/", BrShield.pathOf("https://www.ynet.co.il/?a=1#x"))
+        assertEquals("/news/a1", BrShield.pathOf("https://ynet.co.il:443/news/a1/?utm=1#top"))
+        val rules = BrShield.decode(BrShield.encode(listOf(
+            BrShield.SiteRule("ynet.co.il", shield = false),
+            BrShield.SiteRule("example.com", pages = listOf("/a b|c", "/news/1")))))
+        assertEquals(listOf("/a b|c", "/news/1"), rules["example.com"]!!.pages)    // קידוד הנתיב שורד את ה־"|" והרווח
+        // אתר: גם השרתים שמתחתיו, אבל לא אתר אחר עם אותה סיומת
+        assertTrue(BrShield.allowed(rules, "news.ynet.co.il", "https://news.ynet.co.il/x"))
+        assertTrue(BrShield.allowed(rules, "www.ynet.co.il", "https://www.ynet.co.il/"))
+        assertFalse(BrShield.allowed(rules, "walla.co.il", "https://walla.co.il/"))
+        assertEquals("ynet.co.il", BrShield.allowedAt(rules, "a.b.ynet.co.il"))
+        // דף: רק אותו נתיב (שאילתה, עוגן ו־"/" בסוף לא משנים), לא דף אחר ולא שרת אחר
+        assertTrue(BrShield.allowed(rules, "example.com", "https://www.example.com/news/1/?p=2#c"))
+        assertFalse(BrShield.allowed(rules, "example.com", "https://example.com/news/2"))
+        assertFalse(BrShield.allowed(rules, "m.example.com", "https://m.example.com/news/1"))
+        assertFalse(BrShield.siteAllowed(rules, "example.com"))
+        // שורה ישנה (בלי שדה הדפים) עדיין נקראת
+        assertTrue(BrShield.decode("a.com|0|0|0|0|100|1|0|1|0|1|0")["a.com"]!!.pages.isEmpty())
+        // אתר בלי שום הגדרה חוץ מדפים — לא "ריק", נשמר
+        assertFalse(BrShield.SiteRule("x.com", pages = listOf("/p")).empty)
+    }
+
+    @Test fun parseAllow() {
+        assertEquals("ynet.co.il" to null, BrShield.parseAllow("ynet.co.il"))
+        assertEquals("ynet.co.il" to null, BrShield.parseAllow(" https://www.YNET.co.il/ "))
+        assertEquals("ynet.co.il" to null, BrShield.parseAllow("ynet.co.il/?a=1"))
+        assertEquals("ynet.co.il" to "/news/a1", BrShield.parseAllow("https://www.ynet.co.il/news/a1?x=1#y"))
+        assertEquals("example.com" to "/p", BrShield.parseAllow("user@example.com:8080/p/"))
+        listOf("", "ynet", "not a url", "bad_host.com", ".com", "a..com", "https:///x").forEach { assertEquals(it, null, BrShield.parseAllow(it)) }
+    }
 }

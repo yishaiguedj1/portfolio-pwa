@@ -46,6 +46,28 @@ const R = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   ok(/S\.goldMax\(true\) \* arms\.length/.test(api), 'התקרה של גל = goldMax × מספר הזרועות');
   ok(/if \(sp\.xe \|\| sp\.xg \|\| sp\.xf\) return null/.test(R('ibkr-proxy/lib/studio.js')), 'עבודה עם xf לא נכנסת לנורמת העלות');
 
+  /* ---------- 2ב. "הרץ גל" בלי ייחוס (6/12/2026, בדיקת העומק גל 2 — המדידה) ---------- */
+  { const base = { kind: 'tr', state: 'done', folder: 'folder123456', fa: { id: 'a' }, spec: { mode: 'haiku-medium' } };
+    const mk = (id, x) => Object.assign({ id, created: +id.slice(1) }, base, x);
+    const js = [mk('j1'), mk('j2', { gd: { r: 'refs1234567890' } }), mk('j3', { gs: 'j1' }), mk('j4', { sm: 1 }), mk('j5', { sx: 9 }), mk('j6', { state: 'failed' }),
+      mk('j7', { spec: { vi: 1 } }), mk('j8', { fa: null, fv: null }), mk('j9', { folder: 'x' }), mk('j10', { kind: 'rr' }), mk('j11', { spec: { dry: 1 } })];
+    ok(S.waveSources(js, true).map((j) => j.id).join() === 'j1,j2' && S.waveSources(js, false).map((j) => j.id).join() === 'j2',
+      'waveSources — בלי ייחוס: תרגום שהסתיים עם מקור ותיקייה (גם זהב); בלי עותקי גל, בדיקה, מקור שנמחק, ניתוח או ריצה יבשה. בלי nr — רק זהב');
+    ok(S.publicJob(Object.assign({ updated: 1 }, js[0]), 2).ws === 1 && S.publicJob(Object.assign({ updated: 1 }, js[1]), 2).ws === 0 && S.publicJob(Object.assign({ updated: 1 }, js[2]), 2).ws === 0,
+      'publicJob — ws רק למקור בלי ייחוס (זהב ועותק — 0)');
+    const fin = [mk('j1'), mk('j2', { gs: 'j1' }), mk('j3'), mk('j4', { gs: 'j1' }), mk('j5')];
+    ok(S.trimOrder(fin, 2).map((j) => j.id).join() === 'j2,j4,j1' && S.trimOrder(fin, 5).length === 0 && S.trimOrder(fin, -1).length === 5,
+      'trimOrder — מעבר לתקרה: קודם עותקי גל (הישנים קודם), ואז עבודות אמיתיות (הישנות קודם)');
+  }
+  ok(/const nr = body\.nr === true;[\s\S]{0,200}S\.waveSources\(all, nr\)[\s\S]{0,200}nr && \(arms\.some\(\(a\) => !a\.src\) \|\| new Set\(arms\.flatMap\(\(a\) => a\.src\)\)\.size > S\.goldMax\(true\)\)/.test(api),
+    'goldRun nr — כל זרוע עם רשימת מקורות מפורשת, ועד goldMax מקורות שונים');
+  ok(/const keep = new Set\(wv\.map\(\(x\) => x\[0\]\.id\)\);\s*const fin = all\.filter\([^\n]*!keep\.has\(j\.id\)\)/.test(api), 'הניקוי לפני גל — מקורות הגל לא נמחקים');
+  ok(/S\.trimOrder\(all\.filter\(\(j\) => S\.FINAL\.includes\(S\.effState\(j, now\)\.state\)\), S\.MAX_STORED - 1\)/.test(api), 'יצירת עבודה מעבר לתקרה — קודם עותקי גל (trimOrder)');
+  { const adm = R('admin-app.js');
+    ok(/W\.nr \? \{ nr: true \} : \{\}/.test(adm) && /!W\.nr && x\.length === srcs\.length \? \{\} : \{ src:/.test(adm) && /const ACT_MAX = 50;/.test(adm),
+      'admin-app — גל בלי ייחוס: nr ורשימת מקורות מפורשת לכל זרוע; התקרה של עבודות פתוחות');
+    ok(/const MAX_ACTIVE_ADMIN = 50;/.test(R('ibkr-proxy/lib/studio.js')), 'ACT_MAX במרכז הניהול = MAX_ACTIVE_ADMIN בשרתון'); }
+
   /* ---------- 3. learnPull בעמודים ---------- */
   const id = (k) => String(k).padStart(20, '0');
   ok(LC.pageArgs({ ci: 50 }).items === 20 && LC.pageArgs({ cs: -5, ci: 1 }).skip === 0 && LC.pageArgs({ cx: true }).list === true, 'pageArgs — ci עד 20, דילוג לא שלילי, cx');
@@ -109,8 +131,8 @@ const R = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const adm = R('admin-app.js');
   const ak = /const XF_KEYS = (\[[^\]]*\]), GOLD_ARMS = (\d+);/.exec(adm);
   ok(ak && JSON.stringify(JSON.parse(ak[1].replace(/'/g, '"'))) === JSON.stringify(S.XF_KEYS) && +ak[2] === S.GOLD_ARMS, 'admin-app — XF_KEYS ו־GOLD_ARMS זהים לשרתון');
-  ok(/api\('goldRun', \{ ok: true, arms: arms\.map/.test(adm) && /n > GOLD_MAX \* arms\.length/.test(adm), 'admin-app — הגל בקריאה אחת עם arms, ובתקרה GOLD_MAX × זרועות');
-  ok(/function paintWave[\s\S]{0,4500}askConfirm\(/.test(adm), 'admin-app — אישור לפני הרצת גל');
+  ok(/api\('goldRun', (?:Object\.assign\()?\{ ok: true, arms: arms\.map/.test(adm) && /n > GOLD_MAX \* arms\.length/.test(adm), 'admin-app — הגל בקריאה אחת עם arms, ובתקרה GOLD_MAX × זרועות');
+  ok(/function paintWave[\s\S]{0,6500}askConfirm\(/.test(adm), 'admin-app — אישור לפני הרצת גל');
   ok(/const armSrc = \(a\) =>/.test(adm) && /src: x\.map\(\(j\) => j\.id\)/.test(adm), 'admin-app — מקורות לכל זרוע (M1: זרועות על מקורות שונים)');
 
   console.log(`${n - fail}/${n}`);

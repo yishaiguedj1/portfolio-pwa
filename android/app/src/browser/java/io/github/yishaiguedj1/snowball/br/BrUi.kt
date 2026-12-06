@@ -228,6 +228,7 @@ fun BrApp(a: BrowserActivity) {
                     BrowserActivity.Screen.CHROME -> ChromeScreen(a)
                     BrowserActivity.Screen.SITES -> SitesScreen(a)
                     BrowserActivity.Screen.SITE -> SiteScreen(a)
+                    BrowserActivity.Screen.ALLOW -> AllowScreen(a)
                     BrowserActivity.Screen.VIDEO -> VideoScreen(a)
                     BrowserActivity.Screen.CLOUD -> CloudScreen(a)
                     BrowserActivity.Screen.RECENT -> RecentScreen(a)
@@ -1221,9 +1222,27 @@ private fun InfoSheet(a: BrowserActivity, t: BrTab) {
             }
             @Suppress("UNUSED_VARIABLE") val rv = a.sitesRev
             val host = BrStore.hostOf(t.url)
-            if (a.shield) Group(footer = if (a.shieldOn(host)) stringResource(R.string.brShieldSiteOn, t.blocked) else stringResource(R.string.brShieldSiteOff)) {
-                IRow(stringResource(R.string.brShieldSite), lead = { Tile(BrIcons.Shield, Color(0xFFFF9500)) }, chevron = false,
-                    trailing = { IosSwitch(a.shieldOn(host)) { a.toggleSiteShield(t) } })
+            // חסימת הפרסומות (05/12/2026, הרשימה הלבנה): בכל הדפדפן, באתר הזה, בדף הזה — כל מתג דולק = חוסמים
+            if (host.isNotEmpty()) {
+                val siteOk = a.siteAllowed(t)
+                val pageOk = !siteOk && a.pageAllowed(t)
+                Group(stringResource(R.string.brShield), footer = when {
+                    !a.shield -> stringResource(R.string.brShieldOffFoot)
+                    siteOk -> stringResource(R.string.brAllowSiteFoot)
+                    pageOk -> stringResource(R.string.brAllowPageFoot)
+                    else -> stringResource(R.string.brShieldSiteOn, t.blocked)
+                }) {
+                    IRow(stringResource(R.string.brBlockAll), lead = { Tile(BrIcons.Shield, Color(0xFFFF9500)) }, chevron = false,
+                        trailing = { IosSwitch(a.shield) { a.pickShield(it) } })
+                    if (a.shield) {
+                        Sep()
+                        IRow(stringResource(R.string.brBlockSite), host, chevron = false, ltrSub = true, trailing = { IosSwitch(!siteOk) { a.setSiteBlock(t, it) } })
+                        if (!siteOk) {
+                            Sep()
+                            IRow(stringResource(R.string.brBlockPage), chevron = false, trailing = { IosSwitch(!pageOk) { a.setPageBlock(t, it) } })
+                        }
+                    }
+                }
             }
             if (!t.private) Group(footer = if (!a.siteJs(t)) stringResource(R.string.brSiteJsOff) else null) {
                 IRow(stringResource(R.string.brSiteJs), lead = { Tile(BrIcons.Code, Color(0xFFFF9F0A)) }, chevron = false,
@@ -1720,6 +1739,10 @@ private fun PrivacyScreen(a: BrowserActivity) {
                 if (a.shield) {
                     Sep()
                     IRow(stringResource(R.string.brCookies), lead = { Tile(BrIcons.Cookie, Color(0xFFA2845E)) }, chevron = false, trailing = { IosSwitch(a.cookies) { a.pickCookies(it) } })
+                    Sep()
+                    @Suppress("UNUSED_VARIABLE") val rv = a.sitesRev
+                    val n = a.allowList().size
+                    IRow(stringResource(R.string.brAllowList), lead = { Tile(BrIcons.Check, Color(0xFF34C759)) }, value = n.takeIf { it > 0 }?.toString()) { a.screen = BrowserActivity.Screen.ALLOW }
                 }
             }
         }
@@ -2319,10 +2342,58 @@ private fun SitesScreen(a: BrowserActivity) {
         dismissButton = { TextButton({ ask = false }) { Text(stringResource(R.string.brCancel)) } })
 }
 
+/**
+ * הרשימה הלבנה (05/12/2026, בקשת המשתמש: "כמו בחוסמי הפרסומות"): אתרים ודפים שבהם לא חוסמים. אתר = כל הדפים שלו
+ * והשרתים שמתחתיו; דף = אותו נתיב בלי שאילתה ועוגן. הוספה ידנית (כתובת עם נתיב = דף) והסרה ב־✕.
+ */
+@Composable
+private fun AllowScreen(a: BrowserActivity) {
+    val c = LocalBr.current
+    @Suppress("UNUSED_VARIABLE") val rv = a.sitesRev
+    var add by remember { mutableStateOf(false) }
+    val list = a.allowList()
+    SubPage(stringResource(R.string.brAllowList), back = stringResource(R.string.brPrivacy), onBack = { a.screen = BrowserActivity.Screen.PRIVACY }) {
+        item {
+            Group(footer = stringResource(R.string.brAllowFoot)) {
+                IRow(stringResource(R.string.brAllowAdd), lead = { Tile(BrIcons.Add, Color(0xFF34C759)) }, chevron = false) { add = true }
+            }
+        }
+        if (list.isEmpty()) item { Empty(R.string.brAllowNone) }
+        else item {
+            Group {
+                list.forEachIndexed { i, (h, pg) ->
+                    if (i > 0) Sep()
+                    IRow(h + (pg ?: ""), stringResource(if (pg == null) R.string.brAllowWholeSite else R.string.brAllowOnePage), lead = { Fav(a, "https://$h", 29.dp, 7.dp) }, chevron = false,
+                        trailing = { IBtn(BrIcons.CClose, stringResource(R.string.brDelete), size = 40.dp, iconSize = 20.dp, tint = c.mute) { a.removeAllow(h, pg) } })
+                }
+            }
+        }
+    }
+    if (add) {
+        var q by remember { mutableStateOf("") }
+        var bad by remember { mutableStateOf(false) }
+        AlertDialog(onDismissRequest = { add = false }, title = { Text(stringResource(R.string.brAllowAdd)) },
+            text = {
+                Column {
+                    Row(Modifier.fillMaxWidth().height(48.dp).glass(c, RoundedCornerShape(12.dp), c.fill).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BasicTextField(q, { q = it; bad = false }, Modifier.weight(1f), singleLine = true,
+                            textStyle = TextStyle(color = c.fg, fontSize = 16.sp, textDirection = TextDirection.Ltr), cursorBrush = SolidColor(c.tint),
+                            decorationBox = { inner -> Box { if (q.isEmpty()) Text("example.com", color = c.mute, fontSize = 16.sp, maxLines = 1); inner() } })
+                    }
+                    Text(stringResource(if (bad) R.string.brAllowBad else R.string.brAllowHint), Modifier.padding(top = 8.dp),
+                        color = if (bad) Color(0xFFFF3B30) else c.mute, fontSize = 14.sp, lineHeight = 20.sp)
+                }
+            },
+            confirmButton = { TextButton({ if (a.addAllow(q)) add = false else bad = true }) { Text(stringResource(R.string.brAllowAddBtn)) } },
+            dismissButton = { TextButton({ add = false }) { Text(stringResource(R.string.brCancel)) } })
+    }
+}
+
 @Composable
 private fun siteSummary(r: BrShield.SiteRule): String {
     val parts = buildList {
         if (!r.shield) add(stringResource(R.string.brShieldOffShort))
+        if (r.pages.isNotEmpty()) add(pluralStringResource(R.plurals.brAllowPages, r.pages.size, r.pages.size))
         if (r.cam != 0) add(stringResource(R.string.brCam) + " · " + stringResource(if (r.cam > 0) R.string.brAllowed else R.string.brBlocked))
         if (r.mic != 0) add(stringResource(R.string.brMic) + " · " + stringResource(if (r.mic > 0) R.string.brAllowed else R.string.brBlocked))
         if (r.loc != 0) add(stringResource(R.string.brLoc) + " · " + stringResource(if (r.loc > 0) R.string.brAllowed else R.string.brBlocked))

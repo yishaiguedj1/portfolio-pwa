@@ -4389,7 +4389,9 @@ async function handler(req, res, deps = {}) {
       const all = (await listJobs(deps, uid)).filter(userJob);
       if (dr && DR.drFull(all)) return res.status(409).json(Object.assign({ ok: false, error: 'draft_full' }, drLim(all)));
       if (!dr && all.filter((j) => !DR.isDraft(j) && S.ACTIVE.includes(S.effState(j, now).state)).length >= S.maxActive(isAdmin(user))) return res.status(409).json({ ok: false, error: 'too_many' });   // טיוטות — במגבלה משלהן
-      for (const old of all.filter((j) => S.FINAL.includes(S.effState(j, now).state)).slice(S.MAX_STORED - 1)) { await learnSave(deps, old, now); await delDoc(deps, 'studioJobs', old.id); }
+      // 6/12/2026: מעבר לתקרה — קודם עותקי גל ישנים (gs), ורק אחר כך עבודות אמיתיות, הישנות קודם (כמו בניקוי לפני גל). כך גל של
+      // עשרות עותקים לא דוחק את העבודות של המשתמש ואת מקורות הגל הבא
+      for (const old of S.trimOrder(all.filter((j) => S.FINAL.includes(S.effState(j, now).state)), S.MAX_STORED - 1)) { await learnSave(deps, old, now); await delDoc(deps, 'studioJobs', old.id); }
       const job = { id: S.newJobId(), uid, kind: 'tr', state: 'new', created: now, updated: now, spec };
       if (spec.qu && spec.eng === 'api') job.qu = spec.qu;   // 19/11/2026: תור עבודות — שדה עליון, לשאילתה בלקיחה (spec נשמר כ־JSON)
       if (apiJob(job) && R2.config().ok) job.folder = SR.folderFor(job.id);   // ת4: עבודה במצב שרת — הקבצים ב־R2 (Routine נשאר ב־Drive)
@@ -4438,15 +4440,20 @@ async function handler(req, res, deps = {}) {
         // 02/11/2026 (איכות התרגום, PR1 1.8): "הרץ גל" — עד 3 זרועות (מצב, דגלי xf, מקורות), כל המקורות × כל הזרועות בקריאה
         // אחת ובסדר משולב. מנהל בלבד; רק SRT; קריאה אחת לגל (gold_busy)
         if (!isAdmin(user)) return res.status(403).json({ ok: false, error: 'admin' });
-        const gs0 = S.goldSources(all), arms = S.normArms(body.arms, gs0.map((j) => j.id));
-        if (!arms) return res.status(400).json({ ok: false, error: 'bad_params' });
+        // 6/12/2026 (בדיקת העומק, גל 2): nr = מקורות בלי ייחוס (עבודות תרגום שהסתיימו — S.isWaveSrc). אז כל זרוע חייבת רשימת
+        // מקורות מפורשת, ועד goldMax מקורות שונים בגל — לא "כל העבודות"
+        const nr = body.nr === true;
+        const gs0 = S.waveSources(all, nr), arms = S.normArms(body.arms, gs0.map((j) => j.id));
+        if (!arms || (nr && (arms.some((a) => !a.src) || new Set(arms.flatMap((a) => a.src)).size > S.goldMax(true)))) return res.status(400).json({ ok: false, error: 'bad_params' });
         for (const a of arms) if (await modeLocked(a.mode)) return res.status(403).json({ ok: false, error: 'mode_locked' });
         const wv = S.waveOrder(gs0, arms).slice(0, S.goldMax(true) * arms.length);
         if (!wv.length) return res.status(400).json({ ok: false, error: 'no_gold' });
         if (all.some((j) => j.gs && S.ACTIVE.includes(S.effState(j, now).state))) return res.status(409).json({ ok: false, error: 'gold_busy' });
         if (all.filter((j) => S.ACTIVE.includes(S.effState(j, now).state)).length + wv.length > S.maxActive(true)) return res.status(409).json({ ok: false, error: 'too_many' });
         // הניקוי: קודם עותקי זהב ישנים (gs), ורק אחר כך עבודות רגילות — הישנות קודם
-        const fin = all.filter((j) => S.FINAL.includes(S.effState(j, now).state) && !j.gd);
+        // מקורות הגל לא נמחקים בניקוי (בזהב — gd שומר עליהם; בלי ייחוס — הרשימה של הגל)
+        const keep = new Set(wv.map((x) => x[0].id));
+        const fin = all.filter((j) => S.FINAL.includes(S.effState(j, now).state) && !j.gd && !keep.has(j.id));
         const old = fin.filter((j) => j.gs).sort((a, b) => (a.created || 0) - (b.created || 0))
           .concat(fin.filter((j) => !j.gs).sort((a, b) => (a.created || 0) - (b.created || 0)));
         for (const o of old.slice(0, Math.max(0, all.length + wv.length - S.MAX_STORED))) await delDoc(deps, 'studioJobs', o.id);

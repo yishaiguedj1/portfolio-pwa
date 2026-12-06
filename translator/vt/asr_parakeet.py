@@ -104,17 +104,19 @@ def audio_stats(audio, sr: int, segs: list[tuple[int, int]], words: list[dict]) 
     n = len(audio)
     if not n:
         return out
-    mask = np.zeros(n, dtype=bool)
-    for a, b in segs:
-        mask[max(0, a):min(n, b)] = True
-    sp = float(mask.mean())
+    if not isinstance(audio, np.ndarray):
+        sp, ps, pn = _stats_blocks(audio, segs)
+    else:
+        mask = np.zeros(n, dtype=bool)
+        for a, b in segs:
+            mask[max(0, a):min(n, b)] = True
+        sp = float(mask.mean())
+        x = np.asarray(audio, dtype=np.float32)
+        ps = float(np.mean(x[mask] ** 2)) if mask.any() and (~mask).any() else 0.0
+        pn = float(np.mean(x[~mask] ** 2)) if mask.any() and (~mask).any() else 0.0
     out["sp"] = round(sp, 3)
-    x = np.asarray(audio, dtype=np.float32)
-    if mask.any() and (~mask).any():
-        ps = float(np.mean(x[mask] ** 2))
-        pn = float(np.mean(x[~mask] ** 2))
-        if ps > 0 and pn > 0:
-            out["snr"] = round(10 * math.log10(ps / pn), 1)
+    if ps > 0 and pn > 0:
+        out["snr"] = round(10 * math.log10(ps / pn), 1)
     if sp > 0:
         out["wpm"] = round(len(words) / (sp * n / sr / 60), 1)
     cs = sorted(w["conf"] for w in words if isinstance(w.get("conf"), (int, float)))
@@ -122,6 +124,39 @@ def audio_stats(audio, sr: int, segs: list[tuple[int, int]], words: list[dict]) 
         out["cm"] = cs[len(cs) // 2]
         out["lc"] = round(sum(1 for c in cs if c < 0.5) / len(cs), 4)
     return out
+
+
+def _stats_blocks(audio, segs: list[tuple[int, int]]) -> tuple[float, float, float]:
+    """5/12/2026 (גל 2): אותה סטטיסטיקה על הקול מהדיסק, בחלקים של דקה — בלי מסכה ובלי עותק של כל הקול.
+    sp — ספירה מדויקת (זהה). העוצמות מצטברות ב־float64 (לפני כן — ממוצע float32 על הכל), ולכן snr יכול לזוז
+    בספרה העשרונית האחרונה. snr הוא מדד למאגר הלמידה בלבד — לא נוגע במילים, בזמנים או בדוברים."""
+    n = len(audio)
+    if not n:
+        return 0.0, 0.0, 0.0
+    iv: list[list[int]] = []
+    for a, b in sorted((max(0, a), min(n, b)) for a, b in segs):
+        if b <= a:
+            continue
+        if iv and a <= iv[-1][1]:
+            iv[-1][1] = max(iv[-1][1], b)
+        else:
+            iv.append([a, b])
+    ns = sum(b - a for a, b in iv)
+    if not ns or ns == n:
+        return ns / n, 0.0, 0.0
+    es = et = 0.0
+    k = 0
+    for a0, x in audio.blocks():
+        b0 = a0 + len(x)
+        sq = x.astype(np.float64) ** 2
+        et += float(sq.sum())
+        while k < len(iv) and iv[k][1] <= a0:
+            k += 1
+        j = k
+        while j < len(iv) and iv[j][0] < b0:
+            es += float(sq[max(iv[j][0], a0) - a0:min(iv[j][1], b0) - a0].sum())
+            j += 1
+    return ns / n, es / ns, (et - es) / (n - ns)
 
 
 HOLE_S = 0.9      # דיבור (לפי Silero) בלי אף מילה — חור (25/10/2026: 1.2→0.9 — עוד משפט לפרק בניסוי, בלי מילים מומצאות)
@@ -248,33 +283,63 @@ def rescue(words: list[dict], found: list[tuple[int, float, float]], recog, tota
     return n
 
 
+def _vad_segs(vad, audio, **kw) -> list[tuple[int, int]]:
+    """קטעי הדיבור של Silero. מערך — הקריאה של onnx_asr כמו תמיד. ‏`Wav` (מהדיסק) — אותו חישוב בדיוק, פריים אחרי
+    פריים מחלקים שנקראים מהקובץ (onnx_asr בונה sliding_window_view על המערך המלא, ולכן צריך את כל הקול בזיכרון):
+    אותם פריימים (576 דגימות כל 512, ריפוד בהתחלה ובסוף), אותו מצב, ואותו _find_segments/_merge_segments.
+    בלי הפונקציות הפנימיות (גרסה אחרת של onnx_asr) או בקול קצר — קוראים הכל, כמו קודם."""
+    n = len(audio)
+    hop, ctx = 512, 64
+    inner = all(hasattr(vad, k) for k in ("_model", "_find_segments", "_merge_segments"))
+    if isinstance(audio, np.ndarray) or not inner or n < 16000 * 60:
+        x = np.asarray(audio, dtype=np.float32)
+        return list(next(vad.segment_batch(x[None, :], np.array([n]), 16000, **kw)))
+    state = np.zeros((2, 1, 128), dtype=np.float32)
+
+    def process(frame):
+        nonlocal state
+        output, new_state = vad._model.run(["output", "stateN"], {"input": frame, "state": state, "sr": [16000]})
+        state = new_state
+        return output[:, 0]
+
+    def probs():
+        yield process(np.pad(audio[0:hop][None, :], ((0, 0), (ctx, 0))))
+        w = ctx + hop
+        starts = range(hop - ctx, n - w + 1, hop)
+        per = 2048                                         # פריימים לכל קריאה מהדיסק (~65 שנ׳)
+        for k in range(0, len(starts), per):
+            st = starts[k:k + per]
+            buf = audio[st[0]:st[-1] + w]
+            for s0 in st:
+                yield process(buf[None, s0 - st[0]:s0 - st[0] + w])
+        if last := n % hop:
+            yield process(np.pad(audio[n - last - ctx:n][None, :], ((0, 0), (0, hop - last))))
+    p = (pr[0] for pr in probs())
+    return list(vad._merge_segments(vad._find_segments(p, hop, **kw), int(n), 16000, **kw))
+
+
 def speech_share(wav_path: str) -> tuple[float, float]:
     """09/11/2026: חלק הזמן שבו Silero שומע דיבור (0..1) ואורך הקול בשניות — בלי Parakeet (שניות ספורות לפרק).
     קול "ריק" מהטלפון (העתקה שבורה) = כ־0, ופרק רגיל = ~0.5. התמלול של קול כזה סרק ~390 "חורים" ולקח 18 דק׳."""
     import onnx_asr
-    import soundfile as sf
 
-    audio, sr = sf.read(wav_path, dtype="float32")
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
+    from .wav import load
+    audio, sr = load(wav_path)
     n = len(audio)
     if not n:
         return 0.0, 0.0
     vad = onnx_asr.load_vad("silero")
-    segs = list(next(vad.segment_batch(audio[None, :], np.array([n]), 16000,
-                                       min_silence_duration_ms=150, max_speech_duration_s=3600,
-                                       min_speech_duration_ms=150, speech_pad_ms=0)))
+    segs = _vad_segs(vad, audio, min_silence_duration_ms=150, max_speech_duration_s=3600,
+                     min_speech_duration_ms=150, speech_pad_ms=0)
     return sum(max(0, min(n, b) - max(0, a)) for a, b in segs) / n, n / sr
 
 
 def transcribe(wav_path: str, quantization: str | None = "int8", batch: int = 4) -> dict:
     import onnx_asr
-    import soundfile as sf
 
+    from .wav import load
     t0 = time.time()
-    audio, sr = sf.read(wav_path, dtype="float32")
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
+    audio, sr = load(wav_path)        # 5/12/2026 (גל 2): מהדיסק לפי חלק — לא כל הקול בזיכרון
     if sr != 16000:
         raise ValueError("נדרש WAV ב־16kHz (vt ingest מייצר כזה)")
     so = _sess_options()
@@ -283,9 +348,8 @@ def transcribe(wav_path: str, quantization: str | None = "int8", batch: int = 4)
     except TypeError:                            # גרסה ישנה של onnx_asr בלי sess_options — ברירת המחדל
         model = onnx_asr.load_model(MODEL, quantization=quantization).with_timestamps()
     vad = onnx_asr.load_vad("silero")
-    segs = list(next(vad.segment_batch(audio[None, :], np.array([len(audio)]), 16000,
-                                       min_silence_duration_ms=150, max_speech_duration_s=3600,
-                                       min_speech_duration_ms=150, speech_pad_ms=0)))
+    segs = _vad_segs(vad, audio, min_silence_duration_ms=150, max_speech_duration_s=3600,
+                     min_speech_duration_ms=150, speech_pad_ms=0)
     chunks = _chunks(segs, len(audio), sr, pad=int(0.12 * sr))
     log(f"Parakeet: {len(chunks)} קטעים, {len(audio) / sr / 60:.1f} דקות אודיו")
     parts: list[list[dict]] = []

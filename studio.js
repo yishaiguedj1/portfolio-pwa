@@ -10619,7 +10619,7 @@ async function playLoad(rec, phFile) {
     if (!src && !fb) { me.st = 'err'; me.err = 'nosw'; plPaint(); return; }
     me.cues = cues; me.iss = issuesList(cues);
     me.ctl = createPlayer({ src: src || fb, fallback: src ? fb : '', burned: !src, cues, issues: me.iss, chapters: rec.chap || [], T,
-      ladder: src ? ladderOf(rec) : null, onWhy: whyOf(rec), alt: src ? altOf(rec) : null, pq: store.settings.pq, onPq: pqSave,   // איכויות לפי ת־נגן
+      onWhy: whyOf(rec), ladder: src ? ladderOf(rec) : null, alt: src ? altOf(rec) : null, pq: store.settings.pq, onPq: pqSave,   // איכויות לפי ת־נגן
       pref: store.settings.pt, onPref: ptSave,   // 23/10/2026: קול וכתוביות — אוטומטי, או מה שנבחר ידנית
       ...rateFlagOpts(rec),   // 25/10/2026: דגל — סימון הכתובית שעל המסך (המשוב שלך)
       resume: resumeOffer(wposOf(rec.id)),   // 5/12/2026: "המשך מ־14:28" או "מההתחלה"
@@ -10892,7 +10892,7 @@ function viPlayer(rec, me) {
   if (!src && !fb) return null;
   const chs = normChapters(me.v.chapters.map((c) => ({ t: c.t0, title: c.title })), me.v.video.dur);
   const ctl = createPlayer({ src: src || fb, fallback: src ? fb : '', burned: false, cues: me.cues || [], issues: [], chapters: chs, T, subLang: me.v.lang.src, orig: true,
-    ladder: src ? ladderOf(rec) : null, onWhy: whyOf(rec), alt: src ? altOf(rec) : null, pq: store.settings.pq, onPq: pqSave, pref: store.settings.pt, onPref: ptSave,
+    onWhy: whyOf(rec), ladder: src ? ladderOf(rec) : null, alt: src ? altOf(rec) : null, pq: store.settings.pq, onPq: pqSave, pref: store.settings.pt, onPref: ptSave,
     poster: thumbFor(rec, (u) => { if (va === me && ctl) ctl.setPoster(u); }) });
   const co = outOf(rec, 'cues');
   if (!me.cues && co) net.driveJson(co.id).then((j) => { if (va === me) { me.cues = normCues(j); ctl.setCues(me.cues); } }, () => {});
@@ -11118,7 +11118,7 @@ function pageSubs(p) {
       const me = se;
       const at = me.at >= 0 ? me.at : -1;
       se.ctl = createPlayer({ src: src || fb, fallback: src ? fb : '', burned: !src, cues: se.ed.cues(), T,
-        ladder: src ? ladderOf(rec) : null, onWhy: whyOf(rec), pq: store.settings.pq, onPq: pqSave, pref: store.settings.pt, onPref: ptSave,
+        onWhy: whyOf(rec), ladder: src ? ladderOf(rec) : null, pq: store.settings.pq, onPq: pqSave, pref: store.settings.pt, onPref: ptSave,
         poster: at >= 0 ? '' : thumbFor(rec, (u) => { if (se === me && me.ctl && !(me.at >= 0)) me.ctl.setPoster(u); }),   // 21/10/2026: לפי ת־נגן
         onTime: (t) => { if (me.ed && me.ctl) me.ed.time(t, !me.ctl.video.paused); } });
       se.wt = watchTrack(rec, se.ctl.video);   // 25/10/2026: גם הצפייה בעורך הכתוביות

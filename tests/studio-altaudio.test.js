@@ -91,7 +91,7 @@ function traf(id, off) { return box('traf', box('tfhd', u32(0x020000), u32(id)),
   const pl = read('studioplay.js');
   ok(/const full = '\.\/vendor\/hls\/hls\.min\.js'/.test(pl) && /const altLikely = alts0\.length > 1 \|\| \(alts0\.length > 0 && !\(L\[0\]\.c && audioPlayable\(L\[0\]\.c, isType\)\)\)/.test(pl) && /import\(altLikely \? full :/.test(pl), 'המלא נטען רק כשהקול המקורי לא מתנגן בטלפון ויש עותק');
   // 5/12/2026: הטוען שלנו — ההסרה לפי הקובץ (addFile(..., strip)): הקובץ הראשי כשיש עותקים, אף פעם לא עותק הקול
-  ok(/frag\.sn === 'initSegment'/.test(pl) && /if \(f\.ids\.length\) d = stripFragAudio\(d, f\.ids\)/.test(pl) && /addFile\(l\.url, h, !!alts\)/.test(pl) && /addFile\(a\.url, ahs\[i\], false\)/.test(pl)
+  ok(/frag\.sn === 'initSegment'/.test(pl) && /if \(f\.ids\.length\) d = stripFragAudio\(d, f\.ids\)/.test(pl) && /addFile\(l\.url, h, alts \? true : keepA != null \? \{ keep: keepA \} : false\)/.test(pl) && /addFile\(a\.url, ahs\[i\], false\)/.test(pl)
     && /drop: f\.ids/.test(pl), 'הסרת הקול — רק בקובץ הראשי (וגם בפיצול), לא בעותק הקול');
 
   /* ---------- העובד והשרתון ---------- */
