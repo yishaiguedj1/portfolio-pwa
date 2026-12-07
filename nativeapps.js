@@ -61,27 +61,27 @@ export function getUrl(k) { return DL + NATIVE_APPS[k].file; }
 
 /* הקוד החד־פעמי (120 שניות בשרתון) — נמשך מראש, כדי שהניווט ירוץ מיד בלחיצה ולא אחרי בקשת רשת */
 const CODE_FRESH = 80e3;
-const pre = {};
+const pre = new Map();   // Map — לא אובייקט: המפתח מגיע גם מהכתובת (#hand=)
 function signedIn(auth) { return !!(typeof window !== 'undefined' && window.SnbAcct && window.SnbAcct.hand && auth && auth.user && auth.user()); }
 export function prime(k, auth) {
   if (!NATIVE_APPS[k] || !signedIn(auth)) return null;
-  const e = pre[k];
+  const e = pre.get(k);
   if (e && (e.p || Date.now() - e.at < CODE_FRESH)) return e.p;
   const r = { at: Date.now(), c: '', p: null };
   r.p = Promise.resolve().then(() => window.SnbAcct.hand(k))
     .then((j) => { r.c = j && j.s === 1 && typeof j.c === 'string' ? j.c : ''; }, () => {})
     .then(() => { r.p = null; });
-  pre[k] = r;
+  pre.set(k, r);
   return r.p;
 }
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 /* פתיחה עם החשבון: בלי חשבון / תקלה — פותחים בלי קוד (האפליקציה לא מתנתקת מזה). לא נפתחה — דף ההסבר */
 export async function launch(k, auth) {
   prime(k, auth);
-  const e = pre[k];
+  const e = pre.get(k);
   if (e && e.p) await Promise.race([e.p, wait(2500)]);
   const c = (e && e.c) || '';
-  delete pre[k];   // חד־פעמי
+  pre.delete(k);   // חד־פעמי
   const url = openUrl(k, c);
   const run = () => {
     let left = false;

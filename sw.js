@@ -103,7 +103,7 @@ const HASHES = {
   "./studiobg.js": "9013d96cee956642e0735806ea1e60c3",
   "./studio.html": "53863190ddbad03a89972f31cf047782",
   "./studio-app.js": "dc8059efc671aac02890343ef0ea8582",
-  "./nativeapps.js": "c2c5c56acef474e29df70a6036d5dbec",
+  "./nativeapps.js": "38bca90d2e90a35888f5772f96be033a",
   "./strings-studio.js": "269521950a51770e793476493a903b65",
   "./logo-studio.webp": "0d7c2fa06f0d037782ba1371411e641a",
   "./logo-studio-lg.webp": "607346abe8a670fb1a60499d52575398",
