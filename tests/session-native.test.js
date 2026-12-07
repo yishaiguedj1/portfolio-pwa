@@ -23,6 +23,7 @@ const sec = () => Math.floor(NOW / 1000);
 const docs = new Map();   // uid → fields
 let writes = 0;
 const fakeFetch = async (url, init = {}) => {
+  if (/documents\/sessDev\//.test(url)) return { status: (init.method || 'GET') === 'PATCH' ? 200 : 404, json: async () => ({}) };   // רשומת המכשיר — tests/session-link.test.js
   const m = /documents\/sessions\/([^?]+)(?:\?updateMask\.fieldPaths=(.+))?$/.exec(url);
   if (!m) return { status: 404, json: async () => ({}) };
   if ((init.method || 'GET') === 'PATCH') {

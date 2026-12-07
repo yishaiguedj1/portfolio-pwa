@@ -118,3 +118,4 @@
 - **login CSRF**: intent מזויף יכול להכניס קוד של חשבון אחר — לכן האפליקציה מציגה חלון אישור (`snbAccAsk`) כשה־uid שונה מהנוכחי; אותו uid — בלי שאלה. בצד הווב `#hand=` נשאל ב־`askConfirm` לפני הנפקת קוד.
 - **מגבלה ידועה**: האפליקציות מדברות רק עם השרת של הייצור — קוד מ־Studio של הניסוי לא ייפדה.
 - בדיקות: `tests/session-native.test.js` (37), ‏`SnbAccCoreTest` (JVM), וההחרגה של `SnbAcc.kt` ב־`tests/studio-dm.test.js` (רק `/api/session` עם nat/nwho/nout, הכניסה של Google ו־`studio.thesnowball.app`).
+- **8/12/2026 — הקישור הראשון** (`GET ?op=link`): PKCE S256 + `st`, intent עם package, קוד חד־פעמי; אסימון "משפחה" בלי חשבון ורשומת המכשיר `sessDev/{d}` (uid וזמנים בלבד; הלקוחות חסומים ב־firestore.rules — ברירת המחדל). פירוט: `docs/android-apps.md`.

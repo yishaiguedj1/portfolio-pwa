@@ -41,8 +41,11 @@ for (const f of code) {
   const urls = (acc.match(/https:\/\/[^"\s]+/g) || []).sort();
   ok(JSON.stringify(urls) === JSON.stringify(['https://api.thesnowball.app/api/session', 'https://studio.thesnowball.app/',
     'https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${DmSync.FB_KEY}'].sort()), 'SnbAcc: רק הסשן המשותף, Studio והכניסה של Google');
-  ok((acc.match(/put\("op", "(\w+)"\)/g) || []).map((x) => x.match(/"(\w+)"\)$/)[1]).sort().join() === 'nat,nout,nwho', 'SnbAcc: רק nat, nwho ו־nout');
-  ok(!/launchUrl|snbstudio:\/\/|vercel\.app/.test(acc), 'SnbAcc: בלי TWA ובלי גיבוי Vercel');
+  ok([...new Set((acc.match(/put\("op", "(\w+)"\)/g) || []).map((x) => x.match(/"(\w+)"\)$/)[1]))].sort().join() === 'nat,nout,nwho', 'SnbAcc: רק nat, nwho ו־nout');
+  ok(!/snbstudio:\/\/|vercel\.app|TrustedWebActivity/.test(acc), 'SnbAcc: בלי TWA ובלי גיבוי Vercel');
+  // 8/12/2026: הקישור הראשון — לשונית Chrome בלבד (שם העוגייה), עם PKCE ו־st, והתשובה נבדקת מול st השמור
+  ok(/\$API\?op=link&a=\$aid&st=\$st&cc=\$\{SnbAccCore\.challenge\(cv\)\}/.test(acc) && /tab\.intent\.setPackage\(CHROME\)/.test(acc) && /CHROME = "com\.android\.chrome"/.test(acc), 'SnbAcc: הקישור הראשון — Chrome בלבד, עם האתגר של PKCE');
+  ok(/SnbAccCore\.linkOk\(st, want, at/.test(acc) && /put\("cv", cv\)/.test(acc) && /remove\("lk_st"\)\.remove\("lk_cv"\)/.test(acc), 'SnbAcc: התשובה רק עם st שלנו, הסוד נשלח ל־nat ונמחק אחרי שימוש');
   ok(/AlertDialog/.test(acc) && /snbAccAsk/.test(acc), 'SnbAcc: חשבון אחר — רק אחרי אישור המשתמש (נגד login CSRF)');
 }
 {
