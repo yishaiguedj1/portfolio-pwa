@@ -5,10 +5,12 @@
      בלי תמיכה / APK ישן בלי ההצהרה — לא יודעים, והשורה פותחת את דף ההסבר (ובו גם "כבר מותקנת? פתיחה").
    - פתיחה = intent ל־snbsso, ועם חשבון מחובר — קוד חד־פעמי מהשרתון (op:'hand', ibkr-proxy/lib/session.js): האפליקציה
      מתחברת לאותו חשבון, ומאז מתנתקת / מחליפה משתמש יחד עם Invest/Academy/Studio במכשיר ("משפחת המכשיר").
-   - התקנה: בתוך Studio לאנדרואיד — snbget (GetActivity: הורדה, בדיקת sha256 מ־latest.json והמתקין של המערכת); בדפדפן —
-     הקובץ ישר מהקישור הקבוע (Chrome מוריד, נגיעה בהודעה מתקינה).
+   - התקנה: הקובץ ישר מהקישור הקבוע של ה־Release (Chrome מוריד, נגיעה בהודעה מתקינה). התקנה מתוך Studio — משימה פתוחה.
+   - 7/12/2026 (סרטון המשתמש: "בחירת פעילות" Chrome / Studio Browser, ואז Studio נפתח בתוך הדפדפן ומבקש כניסה ל־Google):
+     ה־intent נפל לכתובת הגיבוי (https), ואותה מקבל גם Studio Browser (דפדפן מלא) — לכן בלי כתובת גיבוי: אם הדף עדיין
+     גלוי אחרי 1.6 שניות — דף ההסבר. הקוד נמשך מראש (prime) והניווט רץ מיד בלחיצה, אחרי ה"אחורה" של התפריט (afterBack).
    - ‎#hand=browser|dm — האפליקציה ביקשה "התחברות עם THE SNOWBALL": אחרי שהחשבון כאן מוכן, חוזרים אליה עם קוד. */
-const DL = 'https://dl.thesnowball.app/android-latest/';
+const DL = 'https://github.com/yishaiguedj1/portfolio-pwa/releases/download/android-latest/';   // כמו APK_URL ב־shell.js
 const SS_HAND = 'pwa_nat_hand';
 const svg = (p) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>';
 const I = {
@@ -31,7 +33,6 @@ export const NATIVE_APPS = {
   dm: { pkg: 'app.thesnowball.studiodm', file: 'the-snowball-studio-dm.apk', name: 'Studio DM', sub: 'natDmSub', intro: 'natDmIntro', cls: 'dm-ic', icon: I.down,
     feats: [[I.bolt, 'natDmF1', 'natDmF1S'], [I.resume, 'natDmF2', 'natDmF2S'], [I.film, 'natDmF3', 'natDmF3S'], [I.wifi, 'natDmF4', 'natDmF4S']] },
 };
-const STUDIO_PKG = 'app.thesnowball.studio';
 
 export const isAndroid = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
 
@@ -49,30 +50,53 @@ export function installed(force) {
   return instP;
 }
 
-/* intent לאפליקציה; c = קוד החיבור (אופציונלי). לא מותקנת → Chrome עובר לכתובת הגיבוי = דף ההסבר כאן */
+/* intent לאפליקציה; c = קוד החיבור (אופציונלי). בלי browser_fallback_url — ראו למעלה */
 export function openUrl(k, c) {
   const A = NATIVE_APPS[k];
-  const back = location.origin + location.pathname + '#natinfo=' + k;
   const lg = (typeof getLang === 'function' ? getLang() : 'he') === 'en' ? 'en' : 'he';
-  return 'intent://' + (c ? 'sso?l=' + lg + '&c=' + encodeURIComponent(c) : 'open?l=' + lg) + '#Intent;scheme=snbsso;package=' + A.pkg
-    + ';S.browser_fallback_url=' + encodeURIComponent(back) + ';end';
+  return 'intent://' + (c ? 'sso?l=' + lg + '&c=' + encodeURIComponent(c) : 'open?l=' + lg) + '#Intent;scheme=snbsso;package=' + A.pkg + ';end';
 }
-/* התקנה: בתוך Studio לאנדרואיד — GetActivity (snbget); APK ישן בלי המסך / דפדפן — הקובץ ישירות */
-export function getUrl(k, inApp) {
-  const A = NATIVE_APPS[k];
-  if (!inApp) return DL + A.file;
-  const lg = (typeof getLang === 'function' ? getLang() : 'he') === 'en' ? 'en' : 'he';
-  return 'intent://get?p=' + A.pkg + '&l=' + lg + '#Intent;scheme=snbget;package=' + STUDIO_PKG + ';S.browser_fallback_url=' + encodeURIComponent(DL + A.file) + ';end';
-}
+/* התקנה: הקובץ ישירות (בתוך Studio לאנדרואיד — נפתח בלשונית של Chrome, שמורידה) */
+export function getUrl(k) { return DL + NATIVE_APPS[k].file; }
 
-/* פתיחה עם החשבון: קוד מהשרתון רק כשיש חשבון מחובר כאן. בלי חשבון / תקלה — פותחים בלי קוד (האפליקציה לא מתנתקת מזה) */
+/* הקוד החד־פעמי (120 שניות בשרתון) — נמשך מראש, כדי שהניווט ירוץ מיד בלחיצה ולא אחרי בקשת רשת */
+const CODE_FRESH = 80e3;
+const pre = {};
+function signedIn(auth) { return !!(typeof window !== 'undefined' && window.SnbAcct && window.SnbAcct.hand && auth && auth.user && auth.user()); }
+export function prime(k, auth) {
+  if (!NATIVE_APPS[k] || !signedIn(auth)) return null;
+  const e = pre[k];
+  if (e && (e.p || Date.now() - e.at < CODE_FRESH)) return e.p;
+  const r = { at: Date.now(), c: '', p: null };
+  r.p = Promise.resolve().then(() => window.SnbAcct.hand(k))
+    .then((j) => { r.c = j && j.s === 1 && typeof j.c === 'string' ? j.c : ''; }, () => {})
+    .then(() => { r.p = null; });
+  pre[k] = r;
+  return r.p;
+}
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/* פתיחה עם החשבון: בלי חשבון / תקלה — פותחים בלי קוד (האפליקציה לא מתנתקת מזה). לא נפתחה — דף ההסבר */
 export async function launch(k, auth) {
-  let c = '';
-  try {
-    const kit = window.SnbAcct;
-    if (kit && kit.hand && auth && auth.user && auth.user()) { const j = await kit.hand(k); if (j && j.s === 1 && typeof j.c === 'string') c = j.c; }
-  } catch (e) {}
-  location.href = openUrl(k, c);
+  prime(k, auth);
+  const e = pre[k];
+  if (e && e.p) await Promise.race([e.p, wait(2500)]);
+  const c = (e && e.c) || '';
+  delete pre[k];   // חד־פעמי
+  const url = openUrl(k, c);
+  const run = () => {
+    let left = false;
+    const gone = () => { if (document.visibilityState === 'hidden') left = true; };
+    const blur = () => { left = true; };
+    document.addEventListener('visibilitychange', gone);
+    window.addEventListener('blur', blur);
+    location.href = url;
+    setTimeout(() => {
+      document.removeEventListener('visibilitychange', gone);
+      window.removeEventListener('blur', blur);
+      if (!left && document.visibilityState === 'visible') nativeInfo(k, auth, null);
+    }, 1600);
+  };
+  if (typeof afterBack === 'function') afterBack(run); else run();
 }
 
 const h = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -82,11 +106,12 @@ export function nativeItems(auth) {
   if (!isAndroid()) return [];
   return Object.keys(NATIVE_APPS).map((k) => {
     const A = NATIVE_APPS[k];
-    return { icon: A.icon, cls: A.cls, title: A.name, sub: t(A.sub), on: () => tap(k, auth), ref: (row) => mark(row, k) };
+    return { icon: A.icon, cls: A.cls, title: A.name, sub: t(A.sub), on: () => tap(k, auth), ref: (row) => mark(row, k, auth) };
   });
 }
-async function mark(row, k) {
+async function mark(row, k, auth) {
   const set = await installed();
+  if (row && set && set.has(NATIVE_APPS[k].pkg)) { prime(k, auth); row.addEventListener('pointerdown', () => prime(k, auth)); }
   if (!row || !set || set.has(NATIVE_APPS[k].pkg)) return;   // מותקנת / לא ידוע — החץ הרגיל
   const ch = row.querySelector('.row-link-chev');
   if (!ch) return;
@@ -107,7 +132,6 @@ export function nativeInfo(k, auth, known) {
   const A = NATIVE_APPS[k];
   if (!A || typeof document === 'undefined') return;
   if (open) open();
-  const inApp = typeof inApk === 'function' && inApk();
   const veil = h('div', 'nat-veil');
   const sh = h('div', 'nat-sheet');
   sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.setAttribute('aria-label', A.name);
@@ -136,14 +160,15 @@ export function nativeInfo(k, auth, known) {
   const note = h('p', 'nat-note');
   const paint = (inst) => {
     go.textContent = inst ? t('natOpen') : t('natInstall');
-    go.onclick = () => { close(); if (inst) launch(k, auth); else location.href = getUrl(k, inApp); };
+    go.onclick = () => { close(); if (inst) launch(k, auth); else location.href = getUrl(k); };
     alt.hidden = !!inst;
     alt.textContent = t('natHave');
     alt.onclick = () => { close(); launch(k, auth); };
-    note.textContent = inst ? '' : t(inApp ? 'natNoteApp' : 'natNoteWeb');
+    note.textContent = inst ? '' : t('natNoteWeb');
     note.hidden = !!inst;
   };
   paint(known === true);
+  if (known !== false) prime(k, auth);
   if (known == null) installed().then((s) => { if (s && s.has(A.pkg) && sh.isConnected) paint(true); });
   const body = h('div', 'nat-body');
   body.append(hero, list, acc);

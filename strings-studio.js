@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2765 מפתחות מתוך 7506) */
+/* המחרוזות של studio (2764 מפתחות מתוך 7505) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -185,7 +185,6 @@ he: {
   "natHandOk": "חיבור",
   "natHave": "כבר מותקנת? פתיחה",
   "natInstall": "הורדה והתקנה",
-  "natNoteApp": "ההורדה וההתקנה מתוך Studio. בפעם הראשונה אנדרואיד יבקש לאשר התקנה מ־Studio.",
   "natNoteWeb": "הקובץ יורד דרך הדפדפן. בסיום — נגיעה בהודעה מתקינה.",
   "natOpen": "פתיחה",
   "newsT": "מה חדש ב־{v}",
@@ -2952,7 +2951,6 @@ en: {
   "natHandOk": "Connect",
   "natHave": "Already installed? Open",
   "natInstall": "Download and install",
-  "natNoteApp": "Downloaded and installed from Studio. The first time, Android asks you to allow installs from Studio.",
   "natNoteWeb": "The file downloads in your browser. When it finishes, tap the notification to install.",
   "natOpen": "Open",
   "newsT": "What’s new in {v}",
