@@ -104,6 +104,55 @@ function setCookieHeader(value, maxAge) {
   return COOKIE + '=' + value + '; Path=/; Max-Age=' + maxAge + '; HttpOnly; Secure; SameSite=Strict';
 }
 
+/* ---------------------------------------------------------------- משפחת המכשיר: Studio Browser ו־Studio DM (7/12/2026)
+   בקשת המשתמש: "שאם מתחברים לחשבון באחד מהם — כולם מחוברים, ואם מתנתקים מאחד או מחליפים משתמש — זה משפיע על כולן".
+   האפליקציות הנייטיב לא רואות את העוגייה של Chrome, ולכן:
+   - hand (מהדף, עם העוגייה): קוד חד־פעמי של שתי דקות לאפליקציה אחת, ובו מזהה המכשיר d. העוגייה מקבלת d (אם עוד אין),
+     ונוצרת עוגיית מכשיר (__Host-snb_d — d והחשבון האחרון) שנשארת גם אחרי התנתקות.
+   - nat (מהאפליקציה, בלי Origin): הקוד → אסימון חיבור של האפליקציה (nt, שבועיים, מתחדש) + טוקן מותאם של Firebase.
+   - nwho: "מי מחובר?" של האפליקציה — לפי sessions/{uid}: התנתקות מכל המכשירים, התנתקות המכשיר (dv), או מעבר
+     לחשבון אחר במכשיר (dv.n) → אסימון חדש לחשבון החדש.
+   - nout: התנתקות מהאפליקציה = התנתקות המכשיר (גם Invest/Academy/Studio בו), או all.
+   החשבון במכשיר עובר לאפליקציה רק מהעוגייה (hand) או מאותה משפחת מכשיר (nwho). קוד שהגיע מבחוץ — האפליקציה מבקשת אישור
+   עם המייל לפני שהיא מתחברת (קוד של חשבון אחר, מדף זדוני, לא מחבר אותה בשקט). */
+const DEV_COOKIE = '__Host-snb_d';
+const DEV_MAX = 400 * 24 * 3600;           // המקסימום של Chrome
+const HAND_TTL = 120;
+const NATIVE = ['browser', 'dm'];
+const NATIVE_OPS = ['nat', 'nwho', 'nout'];
+const handSeen = new Map();
+function subKey(key, label) { return Buffer.from(crypto.hkdfSync('sha256', key, Buffer.from('snb-session/sub'), Buffer.from(label), 32)); }
+function sealAs(pfx, p, key) { const body = b64url(JSON.stringify(p)); return pfx + '.' + body + '.' + mac(key, pfx + '.' + body); }
+function openAs(pfx, v, key) {
+  const parts = String(v || '').split('.');
+  if (parts.length !== 3 || parts[0] !== pfx || String(v).length > 700 || !key) return null;
+  const a = Buffer.from(mac(key, pfx + '.' + parts[1])), b = Buffer.from(parts[2]);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try { const p = JSON.parse(unb64url(parts[1]).toString('utf8')); return p && typeof p === 'object' ? p : null; } catch (e) { return null; }
+}
+function readNamed(req, name) {
+  const raw = String((req.headers || {}).cookie || '');
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return '';
+}
+function devCookieHeader(value, maxAge) { return DEV_COOKIE + '=' + value + '; Path=/; Max-Age=' + maxAge + '; HttpOnly; Secure; SameSite=Strict'; }
+function openDev(req, key) {
+  const p = openAs('d1', readNamed(req, DEV_COOKIE), subKey(key, 'dev/v1'));
+  return p && DEV_RE.test(String(p.d || '')) && UID_RE.test(String(p.u || '')) && p.p === PROJECT() ? p : null;
+}
+const sealDev = (d, u, key) => sealAs('d1', { d, u, p: PROJECT() }, subKey(key, 'dev/v1'));
+/* האסימון של אפליקציה נייטיב: u, d, a (browser/dm), i (הונפק), x (תפוגה), p */
+const sealNt = (o, key) => sealAs('n1', Object.assign({}, o, { p: PROJECT() }), subKey(key, 'native/v1'));
+function openNt(v, key, now) {
+  const p = openAs('n1', v, subKey(key, 'native/v1'));
+  if (!p || !UID_RE.test(String(p.u || '')) || !DEV_RE.test(String(p.d || '')) || !NATIVE.includes(p.a) || !(p.x > now) || !(p.i > 0) || p.i > now + 300 || p.p !== PROJECT()) return null;
+  return p;
+}
+const newDev = () => crypto.randomBytes(16).toString('hex');
+
 /* ---------------------------------------------------------------- טוקן מותאם (custom token) */
 function customToken(uid, app, now, sa) {
   if (!sa || !sa.client_email || !sa.private_key) throw new Error('no_sa');
@@ -139,23 +188,36 @@ async function mintToken(uid, app, now, deps) {
   return head + '.' + body + '.' + b64url(Buffer.from(j.signedBlob, 'base64'));
 }
 
-/* ---------------------------------------------------------------- ההתנתקות מכל המכשירים — sessions/{uid}.vs */
+/* ---------------------------------------------------------------- ההתנתקות מכל המכשירים — sessions/{uid}.vs
+   ומשפחת המכשיר (7/12/2026): dv.d<מזהה> = { o: מתי המכשיר התנתק מהחשבון הזה, n: מי מחובר בו מאז, t: ממתי } —
+   אותו מסמך ואותה קריאה (במטמון), כך שאין קריאה נוספת במכסה */
 const vsCache = new Map();
 const DOC = (uid) => 'https://firestore.googleapis.com/v1/projects/' + PROJECT() + '/databases/(default)/documents/sessions/' + uid;
+const DEV_RE = /^[0-9a-f]{32}$/;
 
-async function readVs(uid, deps, ttl) {
+async function readSess(uid, deps, ttl) {
   const c = vsCache.get(uid);
   const now = deps.now();
-  if (c && now - c.at < (ttl || VS_CACHE_MS)) return c.vs;   // ttl ארוך יותר — לאימות האסימון שלנו (lib/snbat.js)
+  if (c && now - c.at < (ttl || VS_CACHE_MS)) return c;   // ttl ארוך יותר — לאימות האסימון שלנו (lib/snbat.js)
   const tk = await deps.token();
   const r = await deps.fetch(DOC(uid), { headers: { Authorization: 'Bearer ' + tk } });
   let vs = 0;
-  if (r.status === 200) vs = +((((await r.json()).fields || {}).vs || {}).integerValue || 0) || 0;
-  else if (r.status !== 404) throw new Error('fs_http_' + r.status);
+  const dv = {};
+  if (r.status === 200) {
+    const f = (await r.json()).fields || {};
+    vs = +((f.vs || {}).integerValue || 0) || 0;
+    const m = ((f.dv || {}).mapValue || {}).fields || {};
+    for (const [k, v] of Object.entries(m)) {
+      const e = ((v || {}).mapValue || {}).fields || {};
+      dv[k.slice(1)] = { o: +((e.o || {}).integerValue || 0) || 0, n: String((e.n || {}).stringValue || ''), t: +((e.t || {}).integerValue || 0) || 0 };
+    }
+  } else if (r.status !== 404) throw new Error('fs_http_' + r.status);
   if (vsCache.size > 2000) vsCache.clear();
-  vsCache.set(uid, { at: now, vs });
-  return vs;
+  const o = { at: now, vs, dv };
+  vsCache.set(uid, o);
+  return o;
 }
+async function readVs(uid, deps, ttl) { return (await readSess(uid, deps, ttl)).vs; }
 
 async function writeVs(uid, vs, deps) {
   const tk = await deps.token();
@@ -164,8 +226,25 @@ async function writeVs(uid, vs, deps) {
     body: JSON.stringify({ fields: { vs: { integerValue: String(vs) } } }),
   });
   if (r.status !== 200) throw new Error('fs_http_' + r.status);
-  vsCache.set(uid, { at: deps.now(), vs });
+  const c = vsCache.get(uid);
+  vsCache.set(uid, { at: deps.now(), vs, dv: c ? c.dv : {} });
 }
+
+/* רשומת המכשיר בחשבון uid: e = { o, n, t } (n/t רק כשחשבון אחר — או אותו אחד — התחבר במכשיר אחרי ההתנתקות) */
+async function writeDv(uid, d, e, deps) {
+  if (!UID_RE.test(String(uid || '')) || !DEV_RE.test(String(d || ''))) return;
+  const tk = await deps.token();
+  const f = { o: { integerValue: String(e.o | 0) } };
+  if (e.n) { f.n = { stringValue: String(e.n) }; f.t = { integerValue: String(e.t | 0) }; }
+  const r = await deps.fetch(DOC(uid) + '?updateMask.fieldPaths=dv.d' + d, {
+    method: 'PATCH', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: { dv: { mapValue: { fields: { ['d' + d]: { mapValue: { fields: f } } } } } } }),
+  });
+  if (r.status !== 200) throw new Error('fs_http_' + r.status);
+  vsCache.delete(uid);
+}
+/* החיבור (בעוגייה או באסימון של אפליקציה נייטיב) בתוקף מול המסמך: לא לפני "התנתק מכל המכשירים" ולא לפני שהמכשיר התנתק */
+const live = (sess, i, d) => !(i < sess.vs) && !(d && sess.dv[d] && sess.dv[d].o > i);
 
 /* ---------------------------------------------------------------- קצב (לכל כתובת) */
 const hits = new Map();
@@ -307,6 +386,80 @@ const pwFails = new Map();
 function pwFail(k, now) { const a = (pwFails.get(k) || []).filter((t) => now - t < PW_WIN); a.push(now); pwFails.set(k, a); if (pwFails.size > 20000) pwFails.clear(); }
 const pwLocked = (k, now, max) => (pwFails.get(k) || []).filter((t) => now - t < PW_WIN).length >= max;
 
+/* ---------------------------------------------------------------- הפעולות של האפליקציות הנייטיב (ראו "משפחת המכשיר") */
+/* החשבון הנוכחי של המכשיר מנקודת המבט של אסימון האפליקציה: עוקבים אחרי מעבר (dv.n) עד ארבע קפיצות */
+async function nativeResolve(N, deps) {
+  let u = N.u, i = N.i, sw = false;
+  for (let hop = 0; hop < 4; hop++) {
+    const sess = await readSess(u, deps);
+    const e = sess.dv[N.d];
+    if (e && e.n && UID_RE.test(e.n) && e.t >= e.o && e.t > i && e.t >= sess.vs) { sw = sw || e.n !== u; u = e.n; i = e.t; continue; }
+    if (!live(sess, i, N.d)) return { s: 0 };
+    return { s: 1, u, sw, re: i !== N.i };   // re = חזר אחרי התנתקות — אסימון חדש
+  }
+  return { s: 0 };
+}
+async function nativeOp(req, res, deps, body, h) {
+  let len = 0;
+  try { len = JSON.stringify(body).length; } catch (e) { len = 1e9; }
+  if (len > 4096) return res.status(413).json({ ok: false, error: 'too_large' });
+  const nowMs = deps.now(), now = Math.floor(nowMs / 1000);
+  const ip = String(h['x-forwarded-for'] || '').split(',')[0].trim() || 'x';
+  if (limited(ip, nowMs)) return res.status(429).json({ ok: false, error: 'rate' });
+  const key = cookieKey(deps.env);
+  if (!key) return res.status(503).json({ ok: false, error: 'not_configured' });
+  const op = String(body.op || ''), a = String(body.a || '');
+  if (!NATIVE.includes(a)) return res.status(400).json({ ok: false, error: 'bad_app' });
+  const issue = (u, d) => sealNt({ u, d, a, i: now, x: now + MAX_AGE }, key);
+  const ct = async (u) => { try { return await mintToken(u, 'studio', now, deps); } catch (e) { tally('nat:ct_off', a); return ''; } };
+
+  /* הקוד מהדף → אסימון האפליקציה + טוקן מותאם (הטענה app של Studio — DM והדפדפן פונים ל־/api/studio) */
+  if (op === 'nat') {
+    const p = openAs('h1', String(body.c || ''), subKey(key, 'hand/v1'));
+    if (!p || p.a !== a || p.p !== PROJECT() || !UID_RE.test(String(p.u || '')) || !DEV_RE.test(String(p.d || '')) || !(p.x >= now) || p.x > now + HAND_TTL + 5 || typeof p.n !== 'string') {
+      tally('nat:bad', a); return res.status(401).json({ ok: false, error: 'bad_code' });
+    }
+    for (const [k, x] of handSeen) if (x < now) handSeen.delete(k);
+    if (handSeen.has(p.n)) { tally('nat:reused', a); return res.status(401).json({ ok: false, error: 'bad_code' }); }
+    handSeen.set(p.n, p.x);
+    let sess;
+    try { sess = await readSess(p.u, deps, 1); } catch (e) { handSeen.delete(p.n); return res.status(503).json({ ok: false, error: 'store' }); }
+    if (!live(sess, p.ci, p.d)) { tally('nat:logged_out', a); return res.status(200).json({ ok: true, s: 0 }); }
+    const t = await ct(p.u);
+    if (!t) { handSeen.delete(p.n); return res.status(503).json({ ok: false, error: 'not_configured' }); }
+    tally('nat:ok', a);
+    return res.status(200).json({ ok: true, s: 1, u: p.u, nt: issue(p.u, p.d), ct: t });
+  }
+
+  const N = openNt(String(body.nt || ''), key, now);
+  if (!N || N.a !== a) { tally(op + ':bad', a); return res.status(200).json({ ok: true, s: 0, bad: 1 }); }   // bad = למחוק את האסימון
+  let r;
+  try { r = await nativeResolve(N, deps); } catch (e) { tally(op + ':store', a); return res.status(503).json({ ok: false, error: 'store' }); }
+
+  /* "מי מחובר במכשיר?" — אותו חשבון (חידוש פעם ביום), חשבון אחר (sw + טוקן מותאם), או מנותק (האסימון נשמר: התחברות
+     הבאה במכשיר תחזיר את האפליקציה בלי קוד) */
+  if (op === 'nwho') {
+    if (!r.s) { tally('nwho:out', a); return res.status(200).json({ ok: true, s: 0 }); }
+    const out = { ok: true, s: 1, u: r.u };
+    if (r.u !== N.u || r.re || now - N.i > RENEW_AFTER) out.nt = issue(r.u, N.d);
+    if (r.u !== N.u || body.ct) { out.ct = await ct(r.u); if (!out.ct) return res.status(503).json({ ok: false, error: 'not_configured' }); }
+    if (r.u !== N.u) out.sw = 1;
+    tally(out.sw ? 'nwho:switch' : 'nwho:ok', a);
+    return res.status(200).json(out);
+  }
+  /* התנתקות מהאפליקציה = התנתקות המכשיר (Invest/Academy/Studio בו והאפליקציה השנייה), או מכל המכשירים */
+  if (op === 'nout') {
+    if (!r.s) return res.status(200).json({ ok: true });
+    try {
+      if (body.all) await writeVs(r.u, now + 1, deps);
+      await writeDv(r.u, N.d, { o: now + 1 }, deps);
+    } catch (e) { tally('nout:store', a); return res.status(503).json({ ok: false, error: 'store' }); }
+    tally(body.all ? 'nout:all' : 'nout:ok', a);
+    return res.status(200).json({ ok: true });
+  }
+  return res.status(400).json({ ok: false, error: 'bad_op' });
+}
+
 function makeHandler(over = {}) {
   return async function handler(req, res) {
     const deps = {
@@ -334,6 +487,11 @@ function makeHandler(over = {}) {
       // 28/10/2026: fr = קריאות Firestore היום לפי פעולה (lib/fsmeter.js) — לאבחון מכסה בלי גישה ל־Google Cloud; רק שמות פעולות ומספרים
       return res.status(200).json({ ok: true, since: new Date(stats.since).toISOString(), n: stats.n, last: stats.last, fr: require('./fsmeter').view(), ldb: require('./ldbsync').status() });   // ldb — 5/11/2026: המסד שלנו (lib/ldbsync.js)
     }
+    /* האפליקציות הנייטיב (Studio Browser, Studio DM) — בלי Origin ובלי עוגייה, רק עם האסימון שלהן */
+    if (!origin && req.method === 'POST' && req.body && typeof req.body === 'object' && NATIVE_OPS.includes(String(req.body.op || ''))) {
+      cors(res, '', '');
+      return nativeOp(req, res, deps, req.body, h);
+    }
     const app = appForOrigin(origin, sessEnv(deps.env));
     cors(res, origin, app);
     if (!app) return res.status(403).json({ ok: false, error: 'forbidden_origin' });
@@ -350,6 +508,16 @@ function makeHandler(over = {}) {
     const key = cookieKey(deps.env);
     if (!key) return res.status(503).json({ ok: false, error: 'not_configured' });
     const op = String(body.op || '');
+    /* עוגיית החיבור (ומשפחת המכשיר, אם יש — עוגיית המכשיר נשארת גם אחרי התנתקות): החשבון החדש מחליף את הקודם גם
+       באפליקציות הנייטיב של המכשיר (dv.n בחשבון הקודם) */
+    const loginCookies = async (uid, authAt) => {
+      const dev = openDev(req, key);
+      const c = { u: uid, a: authAt, i: now, x: now + MAX_AGE, p: PROJECT() };
+      if (!dev) { res.setHeader('Set-Cookie', setCookieHeader(sealCookie(c, key), MAX_AGE)); return; }
+      c.d = dev.d;
+      try { await writeDv(dev.u, dev.d, { o: now, n: uid, t: now }, deps); tally('dev:switch', app); } catch (e) { tally('dev:switch:store', app); }
+      res.setHeader('Set-Cookie', [setCookieHeader(sealCookie(c, key), MAX_AGE), devCookieHeader(sealDev(dev.d, uid, key), DEV_MAX)]);
+    };
 
     /* התחברות: אסימון Firebase טרי מהתחברות עם Google → עוגייה */
     if (op === 'login') {
@@ -360,14 +528,14 @@ function makeHandler(over = {}) {
       if (u.provider === 'custom' || !(u.authTime > 0)) { tally('login:not_fresh:' + (u.provider || 'none'), app); return res.status(403).json({ ok: false, error: 'not_fresh' }); }
       if (now - u.authTime > LOGIN_FRESH || u.authTime > now + 300) { tally('login:not_fresh:age', app); return res.status(403).json({ ok: false, error: 'not_fresh' }); }
       tally('login:ok', app);
-      res.setHeader('Set-Cookie', setCookieHeader(sealCookie({ u: u.uid, a: u.authTime, i: now, x: now + MAX_AGE, p: PROJECT() }, key), MAX_AGE));
+      await loginCookies(u.uid, u.authTime);
       return res.status(200).json({ ok: true });
     }
 
     const cur = openCookie(readCookie(req), key, now);
     /* עוגייה + טוקן מותאם (כגיבוי — הגישה הישירה ל־Firestore). אין טוקן (IAM לא זמין) — העוגייה תקפה, והטלפון ישאל who */
     const signIn = async (uid, tag) => {
-      res.setHeader('Set-Cookie', setCookieHeader(sealCookie({ u: uid, a: now, i: now, x: now + MAX_AGE, p: PROJECT() }, key), MAX_AGE));
+      await loginCookies(uid, now);
       let ct = '';
       try { ct = await mintToken(uid, app, now, deps); } catch (e) { tally(tag + ':ct_off', app); }
       tally(tag + ':ok', app);
@@ -441,19 +609,19 @@ function makeHandler(over = {}) {
         if (readCookie(req)) res.setHeader('Set-Cookie', setCookieHeader('', 0));
         return res.status(200).json({ ok: true, s: 0 });
       }
-      let vs;
-      try { vs = await readVs(cur.u, deps); } catch (e) { tally('who:store', app); return res.status(503).json({ ok: false, error: 'store' }); }
-      if (cur.i < vs) {
-        tally('who:logged_out', app);
+      let sess;
+      try { sess = await readSess(cur.u, deps); } catch (e) { tally('who:store', app); return res.status(503).json({ ok: false, error: 'store' }); }
+      if (!live(sess, cur.i, cur.d)) {
+        tally(cur.i < sess.vs ? 'who:logged_out' : 'who:dev_out', app);
         res.setHeader('Set-Cookie', setCookieHeader('', 0));
-        return res.status(200).json({ ok: true, s: 0 });
+        return res.status(200).json({ ok: true, s: 0, lo: 1 });   // lo = התנתקות מפורשת (גם מאפליקציה נייטיב במכשיר)
       }
       let tok;
       try { tok = await mintToken(cur.u, app, now, deps); } catch (e) { tally('who:' + ((e && e.message) || 'sign'), app); return res.status(503).json({ ok: false, error: 'not_configured' }); }
       tally('who:ok', app);
       let vsNew = cur.i;
       if (now - cur.i > RENEW_AFTER) {
-        res.setHeader('Set-Cookie', setCookieHeader(sealCookie({ u: cur.u, a: cur.a, i: now, x: now + MAX_AGE, p: PROJECT() }, key), MAX_AGE));
+        res.setHeader('Set-Cookie', setCookieHeader(sealCookie(Object.assign({ u: cur.u, a: cur.a, i: now, x: now + MAX_AGE, p: PROJECT() }, cur.d ? { d: cur.d } : {}), key), MAX_AGE));
         vsNew = now;
       }
       return res.status(200).json(Object.assign({ ok: true, s: 1, u: cur.u, app, ct: tok }, await ownAt(deps, cur.u, vsNew, app)));
@@ -463,9 +631,9 @@ function makeHandler(over = {}) {
     if (op === 'at') {
       if (!deps.accOn()) { tally('at:flag_off', app); return res.status(200).json({ ok: false, error: 'off' }); }
       if (!cur) { tally('at:none', app); return res.status(200).json({ ok: true, s: 0 }); }
-      let vs;
-      try { vs = await readVs(cur.u, deps); } catch (e) { tally('at:store', app); return res.status(503).json({ ok: false, error: 'store' }); }
-      if (cur.i < vs) { tally('at:logged_out', app); res.setHeader('Set-Cookie', setCookieHeader('', 0)); return res.status(200).json({ ok: true, s: 0 }); }
+      let sess;
+      try { sess = await readSess(cur.u, deps); } catch (e) { tally('at:store', app); return res.status(503).json({ ok: false, error: 'store' }); }
+      if (!live(sess, cur.i, cur.d)) { tally('at:logged_out', app); res.setHeader('Set-Cookie', setCookieHeader('', 0)); return res.status(200).json({ ok: true, s: 0 }); }
       const t = await ownAt(deps, cur.u, cur.i, app);
       if (!t.at) return res.status(503).json({ ok: false, error: 'not_configured' });
       tally('at:ok', app);
@@ -479,7 +647,28 @@ function makeHandler(over = {}) {
       if (body.all && cur) {
         try { await writeVs(cur.u, now + 1, deps); } catch (e) { return res.status(503).json({ ok: false, error: 'store' }); }
       }
+      /* משפחת המכשיר: גם Studio Browser ו־Studio DM במכשיר הזה מתנתקים (בבדיקה הבאה שלהן) */
+      if (cur && cur.d) {
+        try { await writeDv(cur.u, cur.d, { o: now + 1 }, deps); tally('dev:out', app); } catch (e) { tally('dev:out:store', app); }
+      }
       return res.status(200).json({ ok: true, all: !!(body.all && cur) });
+    }
+
+    /* קוד חד־פעמי לאפליקציה נייטיב במכשיר (Studio Browser / Studio DM) — רק עם חיבור בתוקף */
+    if (op === 'hand') {
+      const to = String(body.to || '');
+      if (!NATIVE.includes(to)) return res.status(400).json({ ok: false, error: 'bad_app' });
+      if (!cur) { tally('hand:none', app); return res.status(200).json({ ok: true, s: 0 }); }
+      let sess;
+      try { sess = await readSess(cur.u, deps); } catch (e) { tally('hand:store', app); return res.status(503).json({ ok: false, error: 'store' }); }
+      if (!live(sess, cur.i, cur.d)) { tally('hand:logged_out', app); res.setHeader('Set-Cookie', setCookieHeader('', 0)); return res.status(200).json({ ok: true, s: 0, lo: 1 }); }
+      const d = cur.d || newDev();
+      const cks = [devCookieHeader(sealDev(d, cur.u, key), DEV_MAX)];
+      if (!cur.d) cks.unshift(setCookieHeader(sealCookie(Object.assign({}, cur, { d }), key), Math.max(60, cur.x - now)));
+      res.setHeader('Set-Cookie', cks);
+      const c = sealAs('h1', { u: cur.u, d, a: to, ci: cur.i, x: now + HAND_TTL, n: b64url(crypto.randomBytes(12)), p: PROJECT() }, subKey(key, 'hand/v1'));
+      tally('hand:ok:' + to, app);
+      return res.status(200).json({ ok: true, s: 1, c });
     }
 
     /* מיזוג חשבונות (26/10/2026, lib/acmerge.js): המשתמש מחובר ב־A (כל סוג טוקן, גם מותאם) והוכיח שהוא מחזיק גם את B —
@@ -571,7 +760,7 @@ function makeHandler(over = {}) {
         let r = null;
         try { r = await deps.acc().loginEmail(email); } catch (e) { tally('acc:mail:store', app); }
         if (r && r.uid) {
-          res.setHeader('Set-Cookie', setCookieHeader(sealCookie({ u: r.uid, a: now, i: now, x: now + MAX_AGE, p: PROJECT() }, key), MAX_AGE));
+          await loginCookies(r.uid, now);
           let ct = '';
           try { ct = await mintToken(r.uid, app, now, deps); } catch (e) { tally('acc:mail:ct_off', app); }
           tally(r.made ? 'acc:mail:new' : 'acc:mail:ok', app);
@@ -595,8 +784,8 @@ function makeHandler(over = {}) {
 
 module.exports = makeHandler();
 Object.assign(module.exports, {
-  makeHandler, appForOrigin, sessEnv, readVs, sealCookie, openCookie, cookieKey, customToken, mintToken, readCookie, setCookieHeader,
-  COOKIE, MAX_AGE, RENEW_AFTER, LOGIN_FRESH, TOKEN_TTL, APPS, AUD,
+  makeHandler, appForOrigin, sessEnv, readVs, readSess, sealCookie, openCookie, cookieKey, customToken, mintToken, readCookie, setCookieHeader,
+  COOKIE, DEV_COOKIE, NATIVE, NATIVE_OPS, HAND_TTL, MAX_AGE, RENEW_AFTER, LOGIN_FRESH, TOKEN_TTL, APPS, AUD,
   accOn, ACC_OPS,
-  _reset: () => { vsCache.clear(); hits.clear(); pwFails.clear(); accInst = null; },
+  _reset: () => { vsCache.clear(); hits.clear(); handSeen.clear(); pwFails.clear(); accInst = null; },
 });

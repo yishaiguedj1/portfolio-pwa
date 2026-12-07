@@ -64,6 +64,7 @@ class DmActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume(); visible = true
+        SnbAcc.check(this)   // 7/12/2026: התנתקות / החלפת משתמש במכשיר (Studio, Invest, Academy, הדפדפן)
         // חזרה מ"התקנת אפליקציות לא מוכרות": אושר — ממשיכים להתקנה; לא אושר — לא שואלים שוב
         apkWait?.let { t -> apkWait = null; if (canInstall()) install(t) }
     }
@@ -81,6 +82,7 @@ class DmActivity : ComponentActivity() {
 
     private fun handle(i: Intent?) {
         i ?: return
+        if (SnbAcc.handle(this, i)) return   // 7/12/2026: Studio פתח אותנו עם החשבון (snbsso)
         if (i.action == DmTile.ACTION_CLIP) { clipOnFocus = true; return }
         if (i.action == DmR4.ACTION_TRAVEL) { DmR4.travelPrompt.value = true; return }   // סבב 4 (24): מההתראה על נדידה
         // 01/11/2026 (סבב 3): deep link ‏studiodm://add?url=… — תמיד עם הגיליון (דף אינטרנט לא מוסיף הורדות בשקט)

@@ -32,8 +32,18 @@ ok(code.length >= 8, 'קבצי הקוד נמצאו');
 // 24/10/2026: החריג היחיד — DmSync.kt (מאגר הנתונים, בקשת המשתמש): רק יומן ההורדות, רק אחרי כניסה עם Google והסכמה
 for (const f of code) {
   const s = R(f);
-  if (path.basename(f) === 'DmSync.kt') continue;
+  if (path.basename(f) === 'DmSync.kt' || path.basename(f) === 'SnbAcc.kt') continue;
   ok(!/thesnowball\.app|vercel\.app|workers\.dev|\/api\/|snbstudio:\/\/|launchUrl/.test(s), 'בלי שרת/אתר שלנו: ' + path.basename(f));
+}
+// 7/12/2026: החריג השני — SnbAcc.kt (חשבון אחד בכל האפליקציות): רק /api/session (nat/nwho/nout), הכניסה של Google, ו־Studio לחיצת היד
+{
+  const acc = R('android/app/src/dm/java/io/github/yishaiguedj1/snowball/dm/SnbAcc.kt');
+  const urls = (acc.match(/https:\/\/[^"\s]+/g) || []).sort();
+  ok(JSON.stringify(urls) === JSON.stringify(['https://api.thesnowball.app/api/session', 'https://studio.thesnowball.app/',
+    'https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${DmSync.FB_KEY}'].sort()), 'SnbAcc: רק הסשן המשותף, Studio והכניסה של Google');
+  ok((acc.match(/put\("op", "(\w+)"\)/g) || []).map((x) => x.match(/"(\w+)"\)$/)[1]).sort().join() === 'nat,nout,nwho', 'SnbAcc: רק nat, nwho ו־nout');
+  ok(!/launchUrl|snbstudio:\/\/|vercel\.app/.test(acc), 'SnbAcc: בלי TWA ובלי גיבוי Vercel');
+  ok(/AlertDialog/.test(acc) && /snbAccAsk/.test(acc), 'SnbAcc: חשבון אחר — רק אחרי אישור המשתמש (נגד login CSRF)');
 }
 {
   const sync = R('android/app/src/dm/java/io/github/yishaiguedj1/snowball/dm/DmSync.kt');

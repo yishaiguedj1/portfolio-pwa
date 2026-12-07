@@ -138,10 +138,22 @@ object DmSync {
         return r.second.optInt("deleted", 0)
     }
 
-    /** התנתקות: האסימונים נמחקים מהטלפון (הנתונים שכבר נשלחו נשארים עד "מחק") */
+    /** התנתקות: האסימונים נמחקים מהטלפון (הנתונים שכבר נשלחו נשארים עד "מחק").
+        7/12/2026: גם המכשיר כולו — Invest/Academy/Studio והדפדפן (SnbAcc.out, החשבון המשותף) */
     fun signOut(ctx: Context) {
+        SnbAcc.out(ctx)
+        clear(ctx)
+    }
+    /** רק כאן, בלי השרתון — כשהמכשיר כבר התנתק (SnbAcc) */
+    fun clear(ctx: Context) {
         p(ctx).edit().remove("it").remove("rt").remove("ie").remove("em").apply()
         runCatching { kotlinx.coroutines.runBlocking { CredentialManager.create(ctx).clearCredentialState(ClearCredentialStateRequest()) } }
+    }
+    /** 7/12/2026: החשבון של Studio (SnbAcc — טוקן מותאם → Firebase): אותם שדות כמו אחרי כניסה עם Google */
+    fun adopt(ctx: Context, it: String, rt: String, exp: String, email: String) {
+        save(ctx, it, rt, exp)
+        p(ctx).edit().putString("em", email).putBoolean("asked", true).apply()
+        kick(ctx, true)
     }
 
     /** לשרת שלנו (קודם הכתובת הראשית; 421 / רשת → הגיבוי), עם רענון אחד אחרי 401 */

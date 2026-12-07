@@ -291,7 +291,8 @@ internal fun SignInButton(a: DmActivity, onOk: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    GButton(enabled = !busy, onClick = {
+    GButton(enabled = !busy, onClick = click@{
+        if (SnbAcc.viaStudio(a)) { DmSync.setAsked(ctx); onOk(); return@click }   // 7/12/2026: דרך Studio — אותו חשבון בכל האפליקציות; חוזרים עם קוד
         busy = true
         scope.launch {
             val r = DmSync.signIn(a)

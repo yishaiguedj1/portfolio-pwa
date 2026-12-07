@@ -2026,7 +2026,7 @@ private fun CloudScreen(a: BrowserActivity) {
                     Spacer(Modifier.height(6.dp))
                     Text(stringResource(R.string.brCloudHeroSub), color = c.mute, fontSize = 15.sp, textAlign = TextAlign.Center, lineHeight = 21.sp)
                     Spacer(Modifier.height(18.dp))
-                    BigBtn(stringResource(R.string.brCloudSignIn), true) { scope.launch { a.cloudSignIn(BrCloud.signIn(a)) } }
+                    BigBtn(stringResource(R.string.brCloudSignIn), true) { if (!io.github.yishaiguedj1.snowball.dm.SnbAcc.viaStudio(a)) scope.launch { a.cloudSignIn(BrCloud.signIn(a)) } }   // 7/12/2026: דרך Studio — אותו חשבון בכל האפליקציות
                 }
             }
             item { Text(stringResource(R.string.brCloudFootOff), Modifier.padding(horizontal = 32.dp), color = c.mute, fontSize = 13.sp, lineHeight = 18.sp) }

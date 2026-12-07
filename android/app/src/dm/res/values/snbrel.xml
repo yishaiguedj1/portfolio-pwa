@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 7/12/2026: הקשר בין Studio (האתר) ל־DM ולדפדפן — כדי ש־getInstalledRelatedApps באתר יידע שהאפליקציה מותקנת
+     (related_applications ב־manifest-studio.webmanifest). לא מתורגם — לכן בקובץ נפרד ולא ב־dm.xml -->
+<resources>
+    <string name="relSites" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://studio.thesnowball.app\"}}, {\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://studio-staging.thesnowball.app\"}}]</string>
+</resources>
