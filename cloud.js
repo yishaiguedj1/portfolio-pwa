@@ -154,7 +154,8 @@
     if (!j || !j.ok || !user || sessBusy) return;           // תקלה ברשת/בשרתון — לא מנתקים
     if (j.s === 1 && j.u === user.uid) { sessMark(true); return; }
     if (j.s === 1 && j.ct) { try { await flushSave(); await auth.signInWithCustomToken(j.ct); } catch (e) {} return; }
-    if (j.s === 0 && sessMarked()) { sessMark(false); await flushSave(); try { await auth.signOut(); } catch (e) {} }
+    /* lo = התנתקות מפורשת (7/12/2026): גם מ־Studio Browser / Studio DM במכשיר — מתנתקים גם כשהחיבור כאן לא נוצר מהעוגייה */
+    if (j.s === 0 && (sessMarked() || j.lo === 1)) { sessMark(false); await flushSave(); try { await auth.signOut(); } catch (e) {} }
   }
   if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) sessCheck(false); });
@@ -409,6 +410,7 @@
   window.SnbAcct = {
     auth: () => auth,
     base: () => sessBase(),
+    hand: (to) => sessCall({ op: 'hand', to: String(to || '') }, 3000),   // 7/12/2026: קוד חד־פעמי ל־Studio Browser / Studio DM (nativeapps.js)
     busy: (on) => { sessBusy = !!on; },
     login: (u) => sessLogin(u),
     flush: () => flushSave(),

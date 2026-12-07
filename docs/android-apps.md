@@ -83,3 +83,9 @@
 
 ## Studio — "עובר דרך הטלפון" (`snbstudio://phgr`, 1/12/2026, ‏2.214.0 (900))
 סרטון שחסום במדינה של השרת: `PhActivity.gr` (רשומה עם `gr:true`, אותה רשומה לאותה עבודה — `PhStore.byJob`) → `PhWork.upGr` → `PhGr.Src` (טווחים ישר מהאתר ל־R2, בלי קובץ בטלפון). הפירוט, השרתון והעובד: `docs/studio-server.md`, "עובר דרך הטלפון". דורש את ה־flavor עם yt-dlp (`DlEngine.info`).
+
+## DM והדפדפן בתפריט של Studio + חשבון משותף (7/12/2026, ‏2.225.0 (918))
+- **בתפריט**: `nativeapps.js` (מודול של Studio) — שורות רק באנדרואיד; "מותקנת?" דרך `navigator.getInstalledRelatedApps` (`related_applications` ב־`manifest-studio.webmanifest` + `asset_statements` = ‏`@string/relSites` ב־`res/values/snbrel.xml` של dm — קובץ נפרד כי לא מתורגם, ו־`studio-dm.test.js` דורש שכל מחרוזת ב־dm.xml תהיה בשתי השפות). לא מותקנת → כפתור "הורדה" → דף הסבר בזכוכית (`#natinfo=<k>`).
+- **פתיחה**: `intent://sso?c=<h1>#Intent;scheme=snbsso;package=…;S.browser_fallback_url=<studio#natinfo>`. **התקנה**: `intent://get…;package=app.thesnowball.studio;S.browser_fallback_url=<dl.thesnowball.app/android-latest/<apk>>` — אין עדיין `GetActivity` ב־Studio, אז בפועל הנפילה מורידה את ה־APK ישירות (משימה פתוחה: התקנה מתוך Studio עם PackageInstaller ובדיקת sha256 מול latest.json).
+- **בנייטיב**: `SnbAcc.kt` (src/dm, משותף לדפדפן) + `SnbAccCore.kt` (dmcore, נבדק ב־JVM). `handle` (snbsso) → `nat` → `signInWithCustomToken` → `DmSync.adopt` / `BrCloud.adopt` דרך `onAdopt`; `check` ב־onResume (פעם ב־5 דקות) → `nwho`; כניסה מתוך האפליקציה → `viaStudio` (פותח את `studio.thesnowball.app/#hand=<app>`); התנתקות → `nout`.
+- **בנייה**: `android-sdk.sh build` מקמפל רק invest/studio — ל־dm/browser: `ANDROID_HOME=/opt/android-sdk gradle :app:compileDmReleaseKotlin :app:compileBrowserReleaseKotlin :app:testDmReleaseUnitTest`. ‏`return@GButton` בתוך `onClick` — עמום כשיש גם lambda של תוכן; להשתמש בתווית `click@{ … return@click }`.
