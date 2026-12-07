@@ -1596,7 +1596,9 @@ html.studio-open .dlg .dlg-ok{--gb-ontx:#fff}   /* הזכוכית האדומה �
 @media (prefers-reduced-motion: reduce) { .st-lsk .st-lp { animation: none; } }
 
 /* ===== Studio Browser ו־Studio DM (7/12/2026, nativeapps.js): השורות בתפריט ודף ההסבר — אותו חומר זכוכית (--lg-*, studio-glass.css) ===== */
-.browser-ic { background: linear-gradient(135deg, #64D2FF, #0A84FF); }
+.browser-ic { background: linear-gradient(180deg, #FD6C77, #E9364C); }   /* 7/12/2026: האדום של האייקון של הדפדפן (br_launcher) */
+.row-link-ic.browser-ic svg { width: 24px; height: 24px; }   /* הגלובוס ממלא את האריח כמו באייקון של האפליקציה */
+.nat-ic.browser-ic svg { width: 46px; height: 46px; }
 .dm-ic { background: linear-gradient(135deg, #BF5AF2, #5E5CE6); }
 .nat-get {
   flex: none; padding: 4px 10px; border-radius: var(--pill); font-size: 12.5px; font-weight: 700; color: #fff;

@@ -12,7 +12,8 @@ const DL = 'https://dl.thesnowball.app/android-latest/';
 const SS_HAND = 'pwa_nat_hand';
 const svg = (p) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>';
 const I = {
-  globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>'),
+  // 7/12/2026: כמו האייקון של האפליקציה (br_launcher) — קו אמצע, שני קווי רוחב, קו אורך וקשת
+  globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M4.2 7.5h15.6M4.2 16.5h15.6M12 3v18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>').replace('stroke-width="2"', 'stroke-width="1.5"'),
   down: svg('<path d="M12 4v11"/><polyline points="7 10 12 15 17 10"/><path d="M5 20h14"/>'),
   bolt: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
   resume: svg('<path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/>'),
