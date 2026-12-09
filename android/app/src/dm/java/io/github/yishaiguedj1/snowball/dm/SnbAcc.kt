@@ -20,7 +20,11 @@ import java.util.concurrent.Executors
  *    קודם אישור עם המייל (קוד מדף זר לא מחבר בשקט).
  *  - בכל חזרה לאפליקציה (לכל היותר פעם בחמש דקות) nwho: המכשיר התנתק → מתנתקים כאן; החליף משתמש → עוברים אליו.
  *  - "התנתק" כאן → nout: גם Invest/Academy/Studio במכשיר והאפליקציה השנייה.
- *  - "התחברות" כאן → Studio (#hand=<האפליקציה>) — שם מתחברים, וחוזרים עם קוד. בלי Studio ובלי Chrome — הכניסה הישנה.
+ *  - 8/12/2026 — הקישור הראשון (בקשת המשתמש: "סנכרון מלא גם בלי האפליקציות, רק עם Chrome — ובלי לעבור דרך Studio"):
+ *    בפתיחה הראשונה (ובכל "התחברות") לשונית Chrome לשנייה על /api/session?op=link — שם העוגייה של Chrome. השרתון
+ *    מחזיר אותנו (intent עם החבילה שלנו) עם קוד שקשור לסוד שרק אנחנו מחזיקים (PKCE) ול־st. יש חיבור באתר → החשבון;
+ *    אין → אסימון "משפחה" בלי חשבון, ו־nwho יחזיר את החשבון כשיתחברו במכשיר. בלי Chrome — דרך Studio כמו קודם.
+ *  - "התחברות" כאן → הקישור הראשון; אין חיבור באתר → Studio (#hand=<האפליקציה>) — שם מתחברים, וחוזרים עם קוד.
  * הדפדפן מוסיף את הסנכרון שלו (BrCloud) דרך onAdopt / onOut. האסימון nt — ב־SharedPreferences הפרטיות של האפליקציה.
  */
 object SnbAcc {
@@ -41,6 +45,7 @@ object SnbAcc {
     private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences("snb-acc", Context.MODE_PRIVATE)
     private fun app(ctx: Context) = SnbAccCore.appOf(ctx.packageName)
     fun linked(ctx: Context) = p(ctx).getString("nt", "").orEmpty().isNotEmpty()
+    private const val CHROME = "com.android.chrome"
 
     /** intent מ־Studio. true = היה שלנו (גם אם הקוד נדחה) */
     fun handle(a: Activity, i: Intent?): Boolean {
@@ -49,21 +54,74 @@ object SnbAcc {
         val code = SnbAccCore.code(d.scheme, d.host, d.getQueryParameter("c")) ?: return true   // ‎open — רק פתיחה
         val aid = app(a) ?: return true
         i.data = null
+        if (d.host == "link") { linkBack(a, aid, d.getQueryParameter("st"), code); return true }
         ex.execute {
             val got = runCatching { redeem(a, aid, code) }.getOrNull()
             ui.post {
                 if (a.isFinishing || a.isDestroyed) return@post
                 if (got == null) { android.widget.Toast.makeText(a, R.string.snbAccFail, android.widget.Toast.LENGTH_LONG).show(); return@post }
                 if (got.u == p(a).getString("u", "")) { apply(a, a, got); return@post }
-                AlertDialog.Builder(a)
-                    .setTitle(a.getString(R.string.snbAccAskT, a.getString(R.string.app_name)))
-                    .setMessage(a.getString(R.string.snbAccAsk, got.email.ifEmpty { "—" }))
-                    .setPositiveButton(R.string.snbAccYes) { _, _ -> apply(a, a, got) }
-                    .setNegativeButton(R.string.snbAccNo, null)
-                    .show()
+                ask(a, got)
             }
         }
         return true
+    }
+
+    /** הקישור הראשון: לשונית Chrome לשנייה (העוגייה של Chrome נמצאת שם). ui = המשתמש לחץ "התחברות" — אין חיבור באתר →
+        ממשיכים ל־Studio. false = אין Chrome */
+    fun link(a: Activity, ui: Boolean): Boolean {
+        val aid = app(a) ?: return false
+        val cv = SnbAccCore.secret(); val st = SnbAccCore.secret(18)
+        val lg = if (a.resources.configuration.locales[0].language == "en") "en" else "he"
+        val uri = Uri.parse("$API?op=link&a=$aid&st=$st&cc=${SnbAccCore.challenge(cv)}&l=$lg")
+        p(a).edit().putString("lk_st", st).putString("lk_cv", cv).putLong("lk_t", System.currentTimeMillis()).putBoolean("lk_ui", ui).putBoolean("lk_tried", true).apply()
+        val tab = androidx.browser.customtabs.CustomTabsIntent.Builder()
+            .setShowTitle(false).setUrlBarHidingEnabled(true)
+            .setShareState(androidx.browser.customtabs.CustomTabsIntent.SHARE_STATE_OFF).build()
+        tab.intent.setPackage(CHROME)
+        return runCatching { tab.launchUrl(a, uri) }.isSuccess
+    }
+
+    /** חזרנו מהלשונית: st שלנו → nat עם הסוד */
+    private fun linkBack(a: Activity, aid: String, st: String?, code: String) {
+        val pr = p(a)
+        val want = pr.getString("lk_st", "").orEmpty(); val cv = pr.getString("lk_cv", "").orEmpty()
+        val at = pr.getLong("lk_t", 0); val asked = pr.getBoolean("lk_ui", false)
+        pr.edit().remove("lk_st").remove("lk_cv").apply()   // חד־פעמי
+        if (!SnbAccCore.linkOk(st, want, at, System.currentTimeMillis()) || cv.isEmpty()) {
+            if (asked) android.widget.Toast.makeText(a, R.string.snbAccFail, android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        ex.execute {
+            val r = runCatching { post(API, JSONObject().put("op", "nat").put("a", aid).put("c", code).put("cv", cv).toString()) }.getOrNull()
+            val l = if (r == null) SnbAccCore.Link.Fail else SnbAccCore.link(r.first, r.second)
+            val got = (l as? SnbAccCore.Link.Acc)?.let { runCatching { firebase(it.u, it.nt, it.ct) }.getOrNull() }
+            ui.post {
+                if (a.isFinishing || a.isDestroyed) return@post
+                when {
+                    got != null -> {
+                        // מחוברים כאן בעצמנו לחשבון אחר — שואלים; אחרת (לא מחוברים / אותו חשבון) — בשקט: זו העוגייה של Chrome במכשיר
+                        val curU = pr.getString("u", "").orEmpty()
+                        val localOther = curU.isNotEmpty() && curU != got.u && !pr.getBoolean("out", false)
+                        if (!localOther) apply(a, a, got) else ask(a, got)
+                    }
+                    l is SnbAccCore.Link.Family -> {
+                        pr.edit().putString("nt", l.nt).putString("u", "").putBoolean("out", true).apply()
+                        if (asked) studio(a, aid)   // ביקשו להתחבר, ובאתר אין חיבור — מתחברים ב־Studio
+                    }
+                    else -> if (asked) android.widget.Toast.makeText(a, R.string.snbAccFail, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun ask(a: Activity, got: Got) {
+        AlertDialog.Builder(a)
+            .setTitle(a.getString(R.string.snbAccAskT, a.getString(R.string.app_name)))
+            .setMessage(a.getString(R.string.snbAccAsk, got.email.ifEmpty { "—" }))
+            .setPositiveButton(R.string.snbAccYes) { _, _ -> apply(a, a, got) }
+            .setNegativeButton(R.string.snbAccNo, null)
+            .show()
     }
 
     private fun redeem(ctx: Context, aid: String, code: String): Got? {
@@ -95,6 +153,8 @@ object SnbAcc {
         val ctx = a.applicationContext
         val nt = p(ctx).getString("nt", "").orEmpty()
         val aid = app(ctx) ?: return
+        // 8/12/2026: עוד לא קושרנו למכשיר — הקישור הראשון, פעם אחת להתקנה (אחר כך — רק מ"התחברות")
+        if (nt.isEmpty() && !p(ctx).getBoolean("lk_tried", false)) { link(a, false); return }
         if (nt.isEmpty() || (!force && System.currentTimeMillis() - lastCheck < CHECK_GAP)) return
         lastCheck = System.currentTimeMillis()
         val wasOut = p(ctx).getBoolean("out", false)
@@ -140,9 +200,14 @@ object SnbAcc {
         ex.execute { runCatching { post(API, JSONObject().put("op", "nout").put("a", aid).put("nt", nt).put("all", all).toString()) } }
     }
 
-    /** "התחברות": דרך Studio (האפליקציה, ואם אין — Chrome). false = אין דרך — הכניסה הרגילה */
-    fun viaStudio(a: Activity): Boolean {
+    /** "התחברות": קודם הקישור הראשון (אם באתר כבר מחוברים — מיד, בלי מסך כניסה); בלי Chrome — Studio. false = אין דרך */
+    fun signIn(a: Activity): Boolean {
         val aid = app(a) ?: return false
+        return link(a, true) || studio(a, aid)
+    }
+
+    /** Studio (#hand=): מתחברים שם, וחוזרים עם קוד */
+    private fun studio(a: Activity, aid: String): Boolean {
         val uri = Uri.parse("$STUDIO#hand=$aid")
         for (pkg in listOf("app.thesnowball.studio", "com.android.chrome")) {
             val i = Intent(Intent.ACTION_VIEW, uri).setPackage(pkg).addCategory(Intent.CATEGORY_BROWSABLE)

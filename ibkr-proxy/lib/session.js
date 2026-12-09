@@ -141,14 +141,14 @@ function readNamed(req, name) {
 function devCookieHeader(value, maxAge) { return DEV_COOKIE + '=' + value + '; Path=/; Max-Age=' + maxAge + '; HttpOnly; Secure; SameSite=Strict'; }
 function openDev(req, key) {
   const p = openAs('d1', readNamed(req, DEV_COOKIE), subKey(key, 'dev/v1'));
-  return p && DEV_RE.test(String(p.d || '')) && UID_RE.test(String(p.u || '')) && p.p === PROJECT() ? p : null;
+  return p && DEV_RE.test(String(p.d || '')) && (p.u === '' || UID_RE.test(String(p.u || ''))) && p.p === PROJECT() ? p : null;
 }
 const sealDev = (d, u, key) => sealAs('d1', { d, u, p: PROJECT() }, subKey(key, 'dev/v1'));
 /* האסימון של אפליקציה נייטיב: u, d, a (browser/dm), i (הונפק), x (תפוגה), p */
 const sealNt = (o, key) => sealAs('n1', Object.assign({}, o, { p: PROJECT() }), subKey(key, 'native/v1'));
 function openNt(v, key, now) {
   const p = openAs('n1', v, subKey(key, 'native/v1'));
-  if (!p || !UID_RE.test(String(p.u || '')) || !DEV_RE.test(String(p.d || '')) || !NATIVE.includes(p.a) || !(p.x > now) || !(p.i > 0) || p.i > now + 300 || p.p !== PROJECT()) return null;
+  if (!p || !(p.u === '' || UID_RE.test(String(p.u || ''))) || !DEV_RE.test(String(p.d || '')) || !NATIVE.includes(p.a) || !(p.x > now) || !(p.i > 0) || p.i > now + 300 || p.p !== PROJECT()) return null;
   return p;
 }
 const newDev = () => crypto.randomBytes(16).toString('hex');
@@ -242,6 +242,36 @@ async function writeDv(uid, d, e, deps) {
   });
   if (r.status !== 200) throw new Error('fs_http_' + r.status);
   vsCache.delete(uid);
+}
+/* רשומת המכשיר עצמו — sessDev/{d} = { n: מי התחבר בו אחרון, t: מתי, o: מתי התנתק } (8/12/2026). רק בשביל אפליקציה
+   שקושרה למכשיר כשבאתר לא היה חיבור (אסימון "משפחה" בלי חשבון): כך היא יודעת שבאתר התחברו מאז. נכתבת רק כשיש עוגיית
+   מכשיר (כניסה / יציאה), ונקראת רק מאסימון כזה (nwho, לכל היותר פעם בחמש דקות). הלקוחות לא ניגשים (firestore.rules) */
+const DEVDOC = (d) => 'https://firestore.googleapis.com/v1/projects/' + PROJECT() + '/databases/(default)/documents/sessDev/' + d;
+async function readDevDoc(d, deps) {
+  const ck = 'D' + d, c = vsCache.get(ck), now = deps.now();
+  if (c && now - c.at < VS_CACHE_MS) return c;
+  const tk = await deps.token();
+  const r = await deps.fetch(DEVDOC(d), { headers: { Authorization: 'Bearer ' + tk } });
+  const o = { at: now, n: '', t: 0, o: 0 };
+  if (r.status === 200) {
+    const f = (await r.json()).fields || {};
+    o.n = String((f.n || {}).stringValue || ''); o.t = +((f.t || {}).integerValue || 0) || 0; o.o = +((f.o || {}).integerValue || 0) || 0;
+  } else if (r.status !== 404) throw new Error('fs_http_' + r.status);
+  if (vsCache.size > 2000) vsCache.clear();
+  vsCache.set(ck, o);
+  return o;
+}
+async function writeDevDoc(d, e, deps) {
+  if (!DEV_RE.test(String(d || ''))) return;
+  const f = {}, m = [];
+  if (e.n !== undefined) { f.n = { stringValue: String(e.n) }; f.t = { integerValue: String(e.t | 0) }; m.push('n', 't'); }
+  if (e.o !== undefined) { f.o = { integerValue: String(e.o | 0) }; m.push('o'); }
+  const tk = await deps.token();
+  const r = await deps.fetch(DEVDOC(d) + '?' + m.map((k) => 'updateMask.fieldPaths=' + k).join('&'), {
+    method: 'PATCH', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: f }),
+  });
+  if (r.status !== 200) throw new Error('fs_http_' + r.status);
+  vsCache.delete('D' + d);
 }
 /* החיבור (בעוגייה או באסימון של אפליקציה נייטיב) בתוקף מול המסמך: לא לפני "התנתק מכל המכשירים" ולא לפני שהמכשיר התנתק */
 const live = (sess, i, d) => !(i < sess.vs) && !(d && sess.dv[d] && sess.dv[d].o > i);
@@ -416,12 +446,21 @@ async function nativeOp(req, res, deps, body, h) {
   /* הקוד מהדף → אסימון האפליקציה + טוקן מותאם (הטענה app של Studio — DM והדפדפן פונים ל־/api/studio) */
   if (op === 'nat') {
     const p = openAs('h1', String(body.c || ''), subKey(key, 'hand/v1'));
-    if (!p || p.a !== a || p.p !== PROJECT() || !UID_RE.test(String(p.u || '')) || !DEV_RE.test(String(p.d || '')) || !(p.x >= now) || p.x > now + HAND_TTL + 5 || typeof p.n !== 'string') {
+    /* קוד מהקישור הראשון (link): קשור לסוד של האפליקציה ששלחה (PKCE, S256) — קוד שיורט לא שווה כלום בלי cv */
+    if (p && p.cc !== undefined) {
+      const cv = String(body.cv || '');
+      const want = /^[A-Za-z0-9_-]{43,128}$/.test(cv) ? b64url(crypto.createHash('sha256').update(cv).digest()) : '';
+      const ok = !!want && typeof p.cc === 'string' && p.cc.length === want.length && crypto.timingSafeEqual(Buffer.from(want), Buffer.from(p.cc));
+      if (!ok) { tally('nat:pkce', a); return res.status(401).json({ ok: false, error: 'bad_code' }); }
+    }
+    if (!p || p.a !== a || p.p !== PROJECT() || !(p.u === '' ? p.cc !== undefined : UID_RE.test(String(p.u || ''))) || !DEV_RE.test(String(p.d || '')) || !(p.x >= now) || p.x > now + HAND_TTL + 5 || typeof p.n !== 'string') {
       tally('nat:bad', a); return res.status(401).json({ ok: false, error: 'bad_code' });
     }
     for (const [k, x] of handSeen) if (x < now) handSeen.delete(k);
     if (handSeen.has(p.n)) { tally('nat:reused', a); return res.status(401).json({ ok: false, error: 'bad_code' }); }
     handSeen.set(p.n, p.x);
+    /* באתר לא היה חיבור: האפליקציה מקבלת אסימון "משפחה" בלי חשבון — כשיתחברו במכשיר, nwho יחזיר את החשבון */
+    if (p.u === '') { tally('nat:family', a); return res.status(200).json({ ok: true, s: 0, nt: issue('', p.d) }); }
     let sess;
     try { sess = await readSess(p.u, deps, 1); } catch (e) { handSeen.delete(p.n); return res.status(503).json({ ok: false, error: 'store' }); }
     if (!live(sess, p.ci, p.d)) { tally('nat:logged_out', a); return res.status(200).json({ ok: true, s: 0 }); }
@@ -433,6 +472,21 @@ async function nativeOp(req, res, deps, body, h) {
 
   const N = openNt(String(body.nt || ''), key, now);
   if (!N || N.a !== a) { tally(op + ':bad', a); return res.status(200).json({ ok: true, s: 0, bad: 1 }); }   // bad = למחוק את האסימון
+  /* אסימון משפחה (בלי חשבון): מי מחובר עכשיו במכשיר — לפי רשומת המכשיר, ובתנאי שהחיבור הזה עדיין בתוקף */
+  if (N.u === '') {
+    if (op !== 'nwho') return res.status(200).json({ ok: true });
+    let e, sess;
+    try {
+      e = await readDevDoc(N.d, deps);
+      if (!(e.n && UID_RE.test(e.n) && e.t > e.o)) { tally('nwho:family_out', a); return res.status(200).json({ ok: true, s: 0 }); }
+      sess = await readSess(e.n, deps);
+    } catch (x) { tally('nwho:store', a); return res.status(503).json({ ok: false, error: 'store' }); }
+    if (!live(sess, e.t, N.d)) { tally('nwho:family_out', a); return res.status(200).json({ ok: true, s: 0 }); }
+    const t = await ct(e.n);
+    if (!t) return res.status(503).json({ ok: false, error: 'not_configured' });
+    tally('nwho:family_in', a);
+    return res.status(200).json({ ok: true, s: 1, u: e.n, sw: 1, nt: issue(e.n, N.d), ct: t });
+  }
   let r;
   try { r = await nativeResolve(N, deps); } catch (e) { tally(op + ':store', a); return res.status(503).json({ ok: false, error: 'store' }); }
 
@@ -454,10 +508,72 @@ async function nativeOp(req, res, deps, body, h) {
       if (body.all) await writeVs(r.u, now + 1, deps);
       await writeDv(r.u, N.d, { o: now + 1 }, deps);
     } catch (e) { tally('nout:store', a); return res.status(503).json({ ok: false, error: 'store' }); }
+    try { await writeDevDoc(N.d, { o: now + 1 }, deps); } catch (e) { tally('nout:dev_store', a); }   // משני — dv כבר נכתב
     tally(body.all ? 'nout:all' : 'nout:ok', a);
     return res.status(200).json({ ok: true });
   }
   return res.status(400).json({ ok: false, error: 'bad_op' });
+}
+
+/* ---------------------------------------------------------------- הקישור הראשון של אפליקציה נייטיב (8/12/2026)
+   בקשת המשתמש: "שזה יעבוד גם בלי האפליקציות — רק Chrome לאפליקציות ה־web, והדפדפן ו־DM מותקנים — ועדיין סנכרון מלא,
+   בלי לעבור דרך Studio". אפליקציה לא רואה את העוגיות של Chrome, ולכן בפתיחה הראשונה שלה (או ב"התחברות") היא פותחת לשנייה
+   לשונית Chrome על הכתובת הזו: GET עם העוגייה של Chrome (SameSite=Strict נשלחת — הניווט התחיל מחוץ לדף).
+   - חיבור בתוקף → קוד חד־פעמי לחשבון; אין → קוד "משפחה" בלי חשבון. בשניהם המכשיר מקבל מזהה (d) ועוגיית מכשיר.
+   - הקוד קשור ל־cc = SHA-256 של סוד שרק האפליקציה מחזיקה (PKCE) — nat דורש את הסוד; st חוזר אליה כמו שהוא (state).
+   - 302 ל־intent עם package של האפליקציה (לא סכימה פתוחה — אפליקציה זרה לא תקבל). Chrome חוסם → כתובת הגיבוי:
+     דף קטן עם כפתור (linkback) — נגיעה אחת. בלי סקריפטים; CSP סגור. */
+const LINK_PKG = { browser: 'app.thesnowball.browser', dm: 'app.thesnowball.studiodm' };
+const ST_RE = /^[A-Za-z0-9_-]{16,64}$/, CC_RE = /^[A-Za-z0-9_-]{43}$/, HCODE_RE = /^h1\.[A-Za-z0-9_-]{20,600}\.[A-Za-z0-9_-]{20,90}$/;
+const linkIntent = (a, st, c, fb) => 'intent://link?st=' + st + '&c=' + c + '#Intent;scheme=snbsso;package=' + LINK_PKG[a] + (fb ? ';S.browser_fallback_url=' + encodeURIComponent(fb) : '') + ';end';
+const LINK_TXT = {
+  he: { t: 'חוזרים לאפליקציה', b: 'חזרה לאפליקציה' },
+  en: { t: 'Back to the app', b: 'Back to the app' },
+};
+function linkPage(lg, href) {
+  const T = LINK_TXT[lg] || LINK_TXT.he, dir = lg === 'en' ? 'ltr' : 'rtl';
+  const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return '<!DOCTYPE html><html lang="' + lg + '" dir="' + dir + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<meta name="color-scheme" content="light dark"><title>THE SNOWBALL</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:17px system-ui,sans-serif}'
+    + 'a{display:inline-block;padding:14px 26px;border-radius:999px;background:#E9364C;color:#fff;text-decoration:none;font-weight:600}p{margin:0 0 18px;opacity:.7;text-align:center}</style></head>'
+    + '<body><main><p>' + esc(T.t) + '</p><a href="' + esc(href) + '">' + esc(T.b) + '</a></main></body></html>';
+}
+async function linkGet(req, res, deps, q, h) {
+  const a = String(q.a || ''), st = String(q.st || ''), lg = q.l === 'en' ? 'en' : 'he';
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  if (!NATIVE.includes(a) || !ST_RE.test(st)) return res.status(400).json({ ok: false, error: 'bad_req' });
+  const nowMs = deps.now(), now = Math.floor(nowMs / 1000);
+  const ip = String(h['x-forwarded-for'] || '').split(',')[0].trim() || 'x';
+  if (limited(ip, nowMs)) return res.status(429).json({ ok: false, error: 'rate' });
+  if (q.op === 'linkback') {
+    const c = String(q.c || '');
+    if (!HCODE_RE.test(c)) return res.status(400).json({ ok: false, error: 'bad_req' });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    tally('link:back', a);
+    return res.status(200).send(linkPage(lg, linkIntent(a, st, c)));
+  }
+  const cc = String(q.cc || '');
+  if (!CC_RE.test(cc)) return res.status(400).json({ ok: false, error: 'bad_req' });
+  const key = cookieKey(deps.env);
+  if (!key) return res.status(503).json({ ok: false, error: 'not_configured' });
+  const cur = openCookie(readCookie(req), key, now), dev = openDev(req, key);
+  let u = '', ci = 0;
+  if (cur) {
+    try { const sess = await readSess(cur.u, deps); if (live(sess, cur.i, cur.d)) { u = cur.u; ci = cur.i; } } catch (e) { tally('link:store', a); return res.status(503).json({ ok: false, error: 'store' }); }
+  }
+  const d = (cur && cur.d) || (dev && dev.d) || newDev();
+  const cks = [devCookieHeader(sealDev(d, u || (dev && dev.u) || '', key), DEV_MAX)];
+  if (u && !cur.d) cks.unshift(setCookieHeader(sealCookie(Object.assign({}, cur, { d }), key), Math.max(60, cur.x - now)));
+  res.setHeader('Set-Cookie', cks);
+  const c = sealAs('h1', { u, d, a, ci, cc, x: now + HAND_TTL, n: b64url(crypto.randomBytes(12)), p: PROJECT() }, subKey(key, 'hand/v1'));
+  const host = String(h['x-forwarded-host'] || h.host || '');
+  const base = /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? 'https://' + host + '/api/session' : 'https://api.thesnowball.app/api/session';
+  const fb = base + '?op=linkback&a=' + a + '&st=' + st + '&l=' + lg + '&c=' + c;
+  tally(u ? 'link:ok' : 'link:family', a);
+  res.setHeader('Location', linkIntent(a, st, c, fb));
+  return res.status(302).send('');
 }
 
 function makeHandler(over = {}) {
@@ -484,6 +600,8 @@ function makeHandler(over = {}) {
     const origin = String(h.origin || '');
     if (req.method === 'GET') {
       res.setHeader('Cache-Control', 'no-store');
+      const q = req.query || {};
+      if (q.op === 'link' || q.op === 'linkback') return linkGet(req, res, deps, q, h);
       // 28/10/2026: fr = קריאות Firestore היום לפי פעולה (lib/fsmeter.js) — לאבחון מכסה בלי גישה ל־Google Cloud; רק שמות פעולות ומספרים
       return res.status(200).json({ ok: true, since: new Date(stats.since).toISOString(), n: stats.n, last: stats.last, fr: require('./fsmeter').view(), ldb: require('./ldbsync').status() });   // ldb — 5/11/2026: המסד שלנו (lib/ldbsync.js)
     }
@@ -515,7 +633,11 @@ function makeHandler(over = {}) {
       const c = { u: uid, a: authAt, i: now, x: now + MAX_AGE, p: PROJECT() };
       if (!dev) { res.setHeader('Set-Cookie', setCookieHeader(sealCookie(c, key), MAX_AGE)); return; }
       c.d = dev.d;
-      try { await writeDv(dev.u, dev.d, { o: now, n: uid, t: now }, deps); tally('dev:switch', app); } catch (e) { tally('dev:switch:store', app); }
+      try {
+        if (dev.u) await writeDv(dev.u, dev.d, { o: now, n: uid, t: now }, deps);
+        await writeDevDoc(dev.d, { n: uid, t: now }, deps);
+        tally('dev:switch', app);
+      } catch (e) { tally('dev:switch:store', app); }
       res.setHeader('Set-Cookie', [setCookieHeader(sealCookie(c, key), MAX_AGE), devCookieHeader(sealDev(dev.d, uid, key), DEV_MAX)]);
     };
 
@@ -649,7 +771,7 @@ function makeHandler(over = {}) {
       }
       /* משפחת המכשיר: גם Studio Browser ו־Studio DM במכשיר הזה מתנתקים (בבדיקה הבאה שלהן) */
       if (cur && cur.d) {
-        try { await writeDv(cur.u, cur.d, { o: now + 1 }, deps); tally('dev:out', app); } catch (e) { tally('dev:out:store', app); }
+        try { await writeDv(cur.u, cur.d, { o: now + 1 }, deps); await writeDevDoc(cur.d, { o: now + 1 }, deps); tally('dev:out', app); } catch (e) { tally('dev:out:store', app); }
       }
       return res.status(200).json({ ok: true, all: !!(body.all && cur) });
     }
