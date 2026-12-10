@@ -1984,7 +1984,7 @@ async function updatePending(deps, ver, now) {
    המנהל מדביק את cookies.txt במרכז הניהול (adminYt) → מוצפן בכספת (studioVault/_ytck). שרת התרגום מושך אותו עם הטוקן שלו
    (ytCk) רק כשהגרסה (v) השתנתה, מחזיר את הגרסה ש־yt-dlp עדכן (put — רק לאותה גרסה: עוגיות חדשות של המנהל גוברות),
    ומדווח הצלחה/חסימה (rep). שתי חסימות ברצף = "נחסם": הטלפון חוזר להסביר שיוטיוב רק באנדרואיד, ובדיקת המוכנות שולחת התראה */
-const YT_DOC = '_ytck', YT_AAD = 'ytck|cookies', YT_BAD_N = 2;
+const YT_DOC = '_ytck', YT_AAD = 'ytck|cookies', YT_PX_AAD = 'ytck|proxy', YT_BAD_N = 2;   // 10/12/2026: YT_PX_AAD — היציאה הביתית
 let ytC = { at: 0, v: null };
 async function ytDoc(deps, now, fresh) {
   if (!fresh && ytC.v && Math.abs(now - ytC.at) < 60e3) return ytC.v;
@@ -1998,7 +1998,8 @@ async function ytCkOp(deps, body, now) {
   const v = +d.yv || 0;
   const patch = {};
   const rp = YT.normRep(body.rep);
-  if (rp && d.yk && +body.v === v) {
+  const on = !!(d.yk || d.yx);     // 10/12/2026: כתובת ביתית בלי חשבון — גם מדווחת
+  if (rp && on && +body.v === v) {
     if (rp.ok) { if (d.ys !== 'ok' || now - (+d.yo || 0) > 600e3 || +d.yb) Object.assign(patch, { ys: 'ok', yo: now, yb: 0 }); }
     else {
       const yb = (+d.yb || 0) + 1;
@@ -2010,10 +2011,12 @@ async function ytCkOp(deps, body, now) {
     if (!c.error) Object.assign(patch, { yk: vault.seal({ t: c.text }, YT_AAD), yn: c.n, ye: c.exp, yp: now });
   }
   if (Object.keys(patch).length) { await patchDoc(deps, 'studioVault', YT_DOC, patch); ytC = { at: 0, v: null }; }
-  if (!d.yk) return { ok: true, v };
-  if (+body.v === v) return { ok: true, v, same: true };
-  const o = vault.open(d.yk, YT_AAD);
-  return o && o.t ? { ok: true, v, ck: o.t } : { ok: true, v: 0 };
+  const st = patch.ys || d.ys || '';      // 10/12/2026: העובד בודק לבד (yt-canary) — כל חצי שעה כשנחסם, כל כמה שעות כשעובד
+  if (!on) return { ok: true, v, st };
+  if (+body.v === v) return { ok: true, v, same: true, st };
+  const o = d.yk ? vault.open(d.yk, YT_AAD) : null, px = d.yx ? vault.open(d.yx, YT_PX_AAD) : null;
+  if ((d.yk && !(o && o.t)) || (d.yx && !(px && Array.isArray(px.l)))) return { ok: true, v: 0 };
+  return Object.assign({ ok: true, v, st }, o ? { ck: o.t } : {}, px ? { px: px.l.slice(0, YT.PX_MAX) } : {});
 }
 /* 26/10/2026: אימות שרת בזיכרון לפעולות הקלות (ראו server). שרת שהוסר / טוקן שהוחלף — עד SRV_AUTH_MS בפעולות האלה בלבד;
    poll (לקיחת עבודה) תמיד מול Firestore */
@@ -3723,6 +3726,15 @@ async function handler(req, res, deps = {}) {
       } else if (body.clear === true) {
         await patchDoc(deps, 'studioVault', YT_DOC, { yk: '', yv: now, ya: now, yn: 0, ye: 0, ys: '', yc: '', yt: 0, yo: 0, yp: 0, yb: 0 });
         await adminLog(deps, user, 'yt_clr', '', now);
+      } else if (typeof body.proxy === 'string') {
+        // 10/12/2026: היציאה הביתית (lib/ytck.js normProxy) — הכתובות לא חוזרות לעולם, רק המארחים (host:port)
+        const x = YT.normProxy(body.proxy);
+        if (x.error) return res.status(400).json({ ok: false, error: x.error });
+        await patchDoc(deps, 'studioVault', YT_DOC, { yx: vault.seal({ l: x.list }, YT_PX_AAD), yxn: x.list.length, yxh: x.hosts.join(' '), yxa: now, yv: now, ys: '', yc: '', yt: 0, yo: 0, yb: 0 });
+        await adminLog(deps, user, 'yt_px', String(x.list.length), now);
+      } else if (body.proxyClear === true) {
+        await patchDoc(deps, 'studioVault', YT_DOC, { yx: '', yxn: 0, yxh: '', yxa: now, yv: now, ys: '', yc: '', yt: 0, yo: 0, yb: 0 });
+        await adminLog(deps, user, 'yt_pxc', '', now);
       }
       return res.status(200).json({ ok: true, yt: YT.ytView(await ytDoc(deps, now, true), now), now });
     }

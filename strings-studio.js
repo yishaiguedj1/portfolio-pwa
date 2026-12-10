@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2764 מפתחות מתוך 7505) */
+/* המחרוזות של studio (2764 מפתחות מתוך 7519) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",

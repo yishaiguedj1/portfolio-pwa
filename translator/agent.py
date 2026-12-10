@@ -587,7 +587,8 @@ def proc_snapshot(pgid: int) -> list:
                 continue
             rss = int((d / 'statm').read_text().split()[1]) * page
             cl = (d / 'cmdline').read_bytes().replace(b'\0', b' ').decode('utf-8', 'replace').strip()
-            cl = re.sub(r'(--key[ =])\S+', r'\1⟨key⟩', cl)[:300]
+            cl = re.sub(r'(--key[ =])\S+', r'\1⟨key⟩', cl)
+            cl = re.sub(r'(--proxy[ =])\S+', r'\1⟨px⟩', cl)[:300]     # 10/12/2026: היציאה הביתית — משתמש וסיסמה בכתובת
             out.append({'pid': int(d.name), 'cm': re.sub(r'[^\w.:@/+-]', '_', comm)[:40], 's': f[0][:1],
                         'wc': re.sub(r'[^\w.]', '', _read(d / 'wchan').decode('ascii', 'replace'))[:48],
                         'rss': rss, 'cpu': round((int(f[11]) + int(f[12])) / tick, 1), 'th': int(f[17]), 'cl': cl})
@@ -1572,14 +1573,27 @@ def probe_loop(server: str, tok: str):
 # (ck.dirty) חוזר לשרתון, וההצלחה/החסימה האחרונה (ck.rep) מדווחת — כך מרכז הניהול יודע כשהחשבון נחסם. לא מדפיסים אותן לעולם
 YT_DIR = Path(os.environ.get('SNB_YT_DIR', '/cache/yt'))
 YT_SYNC_S = float(os.environ.get('SNB_YT_SYNC_S', '300'))
+# 10/12/2026: + היציאה הביתית (px.txt — עד 3 כתובות, 0600, אותה גרסה ck.v) ובדיקת הבריאות (fetchurl.py yt-canary):
+# מיד אחרי שהמנהל שינה משהו / אחרי כשל, כל חצי שעה כשנחסם (כך "נחסם" חוזר לבד), כל 6 שעות כשעובד (תקלה מתגלה לפני משתמש)
+YT_CANARY_OK_S = float(os.environ.get('SNB_YT_CANARY_OK_S', str(6 * 3600)))
+YT_CANARY_BAD_S = float(os.environ.get('SNB_YT_CANARY_BAD_S', '1800'))
+_yt = {'st': '', 'fail': False, 'cf': False}   # st = המצב בשרתון, fail = דיווח כשל של עבודה, cf = הבדיקה האחרונה נכשלה
+
+
+def _yt_write(path: Path, text: str):
+    tmp = YT_DIR / ('.' + path.name + '.' + str(os.getpid()))
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as fh:
+        fh.write(text)
+    os.replace(str(tmp), str(path))
 
 
 def yt_sync(server: str, tok: str, http=None) -> int:
-    """סבב אחד: גרסה, דיווח ועדכון. מחזיר את הגרסה שבקובץ אחרי הסבב (0 = אין חשבון)."""
+    """סבב אחד: גרסה, דיווח ועדכון. מחזיר את הגרסה שבקובץ אחרי הסבב (0 = אין חשבון ואין יציאה ביתית)."""
     http = http or J.http
-    ck, vf, rep, dirty = YT_DIR / 'ck.txt', YT_DIR / 'ck.v', YT_DIR / 'ck.rep', YT_DIR / 'ck.dirty'
+    ck, vf, rep, dirty, px = YT_DIR / 'ck.txt', YT_DIR / 'ck.v', YT_DIR / 'ck.rep', YT_DIR / 'ck.dirty', YT_DIR / 'px.txt'
     try:
-        v = int(vf.read_text().strip() or 0) if vf.is_file() and ck.is_file() else 0
+        v = int(vf.read_text().strip() or 0) if vf.is_file() and (ck.is_file() or px.is_file()) else 0
     except (OSError, ValueError):
         v = 0
     body = {'op': 'ytCk', 'v': v}
@@ -1591,7 +1605,7 @@ def yt_sync(server: str, tok: str, http=None) -> int:
         sent.append(rep)
     except (OSError, ValueError, AttributeError):
         pass
-    if v and dirty.exists():
+    if v and dirty.exists() and ck.is_file():
         try:
             body['put'] = ck.read_text()[:70000]
         except OSError:
@@ -1608,6 +1622,8 @@ def yt_sync(server: str, tok: str, http=None) -> int:
             f.unlink()
         except OSError:
             pass
+    _yt['st'] = str(j.get('st') or '')
+    _yt['fail'] = bool(body.get('rep') and body['rep'].get('ok') is not True)
     nv = int(j.get('v') or 0)
     if nv == v and j.get('same'):
         return v
@@ -1615,30 +1631,67 @@ def yt_sync(server: str, tok: str, http=None) -> int:
         YT_DIR.mkdir(parents=True, exist_ok=True)
         os.chmod(YT_DIR, 0o700)
         text = j.get('ck')
-        if nv and isinstance(text, str) and text.startswith('# Netscape HTTP Cookie File'):
-            tmp = YT_DIR / ('.ck.' + str(os.getpid()))
-            fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, 'w') as fh:
-                fh.write(text)
-            os.replace(str(tmp), str(ck))
+        good_ck = isinstance(text, str) and text.startswith('# Netscape HTTP Cookie File')
+        pl = j.get('px')
+        pl = [x for x in pl if isinstance(x, str) and re.match(r'^(https?|socks5h?)://\S{3,300}$', x)][:3] if isinstance(pl, list) else []
+        if nv and (good_ck or pl):
+            if good_ck:
+                _yt_write(ck, text)
+            elif ck.exists():
+                ck.unlink()
+            if pl:
+                _yt_write(px, '\n'.join(pl) + '\n')
+                (YT_DIR / 'px.sel').write_text('0')
+            elif px.exists():
+                px.unlink()
             vf.write_text(str(nv))
-            print('· חשבון היוטיוב של השרת עודכן', flush=True)
+            print('· יוטיוב בשרת עודכן' + (' · ' + str(len(pl)) + ' כתובות ביתיות' if pl else '') + (' · חשבון' if good_ck else ''), flush=True)
             return nv
-        if ck.exists():
-            ck.unlink()
-            print('· חשבון היוטיוב של השרת הוסר', flush=True)
+        for f in (ck, px):
+            if f.exists():
+                f.unlink()
+                print('· יוטיוב בשרת: ' + ('החשבון הוסר' if f == ck else 'הכתובות הביתיות הוסרו'), flush=True)
         vf.write_text('0')
     except OSError:
         pass
     return 0
 
 
+def yt_canary(run=subprocess.run) -> dict:
+    """בדיקת הבריאות בתהליך נפרד (כמו בדיקת קישור) — התוצאה נכתבת ל־ck.rep ומדווחת בסבב הבא (מיד אחריה)."""
+    try:
+        r = run([sys.executable, str(Path(__file__).with_name('fetchurl.py')), 'yt-canary'], capture_output=True, text=True,
+                timeout=600)
+        out = json.loads((r.stdout or '').strip().splitlines()[-1]) if (r.stdout or '').strip() else {}
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        out = {}
+    print('· בדיקת יוטיוב בשרת: ' + ('עובד' + (' · כתובת ' + str(int(out['i']) + 1) if out.get('i') is not None else '')
+                                    if out.get('ok') else 'נכשלה (' + str(out.get('error') or '?') + ')'), flush=True)
+    return out
+
+
+def yt_due(v: int, lv: int, last: float, now: float) -> bool:
+    """מתי בודקים: יש מה לבדוק, ו(הגרסה התחלפה / עבודה דיווחה כשל / עבר הזמן — חצי שעה כשנחסם או כשהבדיקה הקודמת
+    נכשלה, 6 שעות אחרת)"""
+    if not v:
+        return False
+    if v != lv or _yt['fail']:
+        return True
+    return now - last >= (YT_CANARY_BAD_S if _yt['st'] == 'bad' or _yt['cf'] else YT_CANARY_OK_S)
+
+
 def yt_loop(server: str, tok: str):
+    lv, last = 0, 0.0
     while not _stop:
         try:
-            yt_sync(server, tok)
+            v = yt_sync(server, tok)
+            if yt_due(v, lv, last, time.time()):
+                lv, last = v, time.time()
+                _yt['cf'] = not yt_canary().get('ok')
+                yt_sync(server, tok)          # התוצאה מיד — לא בעוד 5 דק׳
+                _yt['fail'] = False           # כשל של הבדיקה עצמה לא מזמין בדיקה נוספת בעוד 5 דק׳ (cf → חצי שעה)
         except Exception as e:     # noqa: BLE001 — חוט רקע
-            print('· סנכרון חשבון היוטיוב נכשל (' + type(e).__name__ + ')', flush=True)
+            print('· סנכרון יוטיוב בשרת נכשל (' + type(e).__name__ + ')', flush=True)
         for _ in range(int(YT_SYNC_S)):
             if _stop:
                 return
