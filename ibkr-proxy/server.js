@@ -186,17 +186,30 @@ function createServer(opts = {}) {
 }
 
 /* ---------------------------------------------------------------- הקרון (crons ב־vercel.json) */
-// רק הצורה "דקה שעה * * *" (UTC) — מה שיש לנו; צורה אחרת לא נתמכת ולא רצה (ולא רצה בשקט — נרשם)
+// הצורה "דקות שעות * * *" (UTC): מספר, רשימה ("5,35") או טווח ("4-11") בכל אחד מהשניים — מה שיש לנו;
+// צורה אחרת לא נתמכת ולא רצה (ולא רצה בשקט — נרשם). 10/12/2026: הרשימה והטווח — לחלון הבוקר של IBKR
+function cronField(f, max) {
+  const out = [];
+  for (const part of String(f).split(',')) {
+    const r = /^(\d{1,2})(?:-(\d{1,2}))?$/.exec(part);
+    if (!r) return null;
+    const a = +r[1], b = r[2] === undefined ? a : +r[2];
+    if (a > max || b > max || b < a) return null;
+    for (let i = a; i <= b; i++) out.push(i);
+  }
+  return out;
+}
 function parseCron(expr) {
-  const m = /^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(String(expr || '').trim());
-  if (!m || +m[1] > 59 || +m[2] > 23) return null;
-  return { m: +m[1], h: +m[2] };
+  const m = /^(\S+) (\S+) \* \* \*$/.exec(String(expr || '').trim());
+  const ms = m && cronField(m[1], 59), hs = m && cronField(m[2], 23);
+  if (!ms || !hs) return null;
+  return { m: ms[0], h: hs[0], ms, hs };
 }
 
 function cronDue(jobs, now, last) {
   const d = new Date(now);
   const key = d.toISOString().slice(0, 16);           // דקה ב־UTC — פעם אחת לכל דקה
-  return jobs.filter((j) => j.m === d.getUTCMinutes() && j.h === d.getUTCHours() && last[j.path] !== key)
+  return jobs.filter((j) => (j.ms || [j.m]).includes(d.getUTCMinutes()) && (j.hs || [j.h]).includes(d.getUTCHours()) && last[j.path] !== key)
     .map((j) => { last[j.path] = key; return j; });
 }
 

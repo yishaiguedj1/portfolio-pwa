@@ -4834,12 +4834,12 @@ const IBKR_MAIN = 'main';
 function ibkrAccts(cfg) { return Array.isArray(cfg && cfg.accts) ? cfg.accts.filter((a) => a && a.id) : []; }
 function ibkrOwnData(cfg) { const c = cfg || {}; return ibkrAccts(c).length ? (c.own || null) : (c.data || null); }
 function ibkrDataAt(cfg) { const c = cfg || {}; return Math.max(+c.dataAt || 0, +c.lastSync || 0); }
-/* חשבון לפי מזהה (טהורה, נבדקת): {id, main, name, token, queryId, data, lastSync, autoTry, autoRetry, autoRetryMs, autoOn} או null */
+/* חשבון לפי מזהה (טהורה, נבדקת): {id, main, name, token, queryId, data, lastSync, autoTry, autoRetry, autoRetryMs, autoLag, autoOn} או null */
 function ibkrAcct(cfg, id) {
   const c = cfg || {};
   if (!id || id === IBKR_MAIN) {
     return { id: IBKR_MAIN, main: true, name: '', token: c.token, queryId: c.queryId, data: ibkrOwnData(c),
-      lastSync: c.lastSync, autoTry: c.autoTry, autoRetry: c.autoRetry, autoRetryMs: c.autoRetryMs, autoOn: c.autoOn };
+      lastSync: c.lastSync, autoTry: c.autoTry, autoRetry: c.autoRetry, autoRetryMs: c.autoRetryMs, autoLag: c.autoLag, autoOn: c.autoOn };
   }
   const a = ibkrAccts(c).find((x) => x.id === id);
   return a ? Object.assign({}, a, { main: false, autoOn: c.autoOn }) : null;
@@ -4897,36 +4897,51 @@ function ibkrClearErr() {
   if (e) { e.textContent = ''; e.classList.add('hidden'); }
 }
 /* v298 (בקשת המשתמש): עדכון אוטומטי מ־IBKR פעם ביממה.
-   השעה: 14:00 שעון ישראל (07:00 בניו־יורק) — הרבה אחרי שדוח Flex של יום המסחר הקודם מתפרסם
-   (בחצות בישראל הוא עוד לא קיים — flex_1003, לקח v136), ולפני פתיחת המסחר ב־16:30.
+   10/12/2026 (בקשת המשתמש — "כמה שיותר מוקדם"): החלון עבר מ־14:00 בישראל ל־00:30 בניו־יורק (07:30 בישראל).
+   מה IBKR אומרים: שעת החיתוך של מניות 20:20 בניו־יורק (סחורות 17:15) — עסקה לפני החיתוך נכנסת לדוח של אותו יום;
+   הדוח היומי מוכן "בסביבות חצות" בניו־יורק, ו"בדרך כלל עד 05:00". נבדק בפועל: משיכה ב־07:00–08:00 בישראל הביאה
+   את העסקאות של אתמול. החישוב בשעון ניו־יורק — גם בשבועות שבהם מעברי השעון בישראל ובארה"ב לא חופפים.
+   אין שעה מובטחת, לכן: אם אחרי הריצה הנתונים עדיין לא מגיעים ליום המסחר האחרון שנסגר (הדוח עוד לא פורסם —
+   flex_1003, או שהמשיכה נעצרה ביום הקודם) — autoLag, וניסיון נוסף כל חצי שעה עד 06:30 בניו־יורק (13:30 בישראל).
    PWA לא רצה ברקע, וה־token נשמר רק בטלפון (אסור בענן) — לכן המשיכה רצה כשהאפליקציה פתוחה:
-   בפתיחה/חזרה לאפליקציה, ובדיקה כל 5 דקות כשהיא פתוחה. אם לא נפתחה אחרי 14:00 — הפתיחה הבאה משלימה,
+   בפתיחה/חזרה לאפליקציה, ובדיקה כל 5 דקות כשהיא פתוחה. אם לא נפתחה אחרי שעת היעד — הפתיחה הבאה משלימה,
    כך שאף פעם לא עוברות יותר מ־24 שעות משימוש לשימוש בלי עדכון. */
-const IBKR_AUTO_HOUR_IL = 14;
+const IBKR_AUTO_TZ = 'America/New_York';
+const IBKR_AUTO_HM = [0, 30];                       // 00:30 בניו־יורק = 07:30 בישראל (ברוב השנה)
 const IBKR_AUTO_RETRY_MS = 3 * 3600 * 1000;
 const IBKR_NET_RETRY_MS = 15 * 60 * 1000;   // v311: תקלת רשת רגעית — ניסיון חוזר מהיר
-/* רגע היעד האחרון (ms): היום ב־14:00 שעון ישראל, או אתמול אם עוד לא הגענו (טהורה, נבדקת) */
+const IBKR_LAG_RETRY_MS = 30 * 60 * 1000;   // הדוח של היום האחרון עוד לא פורסם — שוב בעוד חצי שעה
+const IBKR_LAG_WINDOW_MS = 6 * 3600 * 1000; // ...עד 6 שעות אחרי היעד (06:30 בניו־יורק); אחר כך — בחלון של מחר
+/* רגע היעד האחרון (ms): היום ב־00:30 שעון ניו־יורק, או אתמול אם עוד לא הגענו (טהורה, נבדקת) */
 function ibkrAutoTargetMs(now) {
   const ms = (typeof now === 'number') ? now : Date.now();
   let p;
   try {
     p = {};
-    new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' })
+    new Intl.DateTimeFormat('en-US', { timeZone: IBKR_AUTO_TZ, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' })
       .formatToParts(new Date(ms)).forEach((x) => { p[x.type] = +x.value; });
   } catch (e) { p = null; }
-  if (!p || !p.year) { const d = new Date(ms); p = { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours(), minute: d.getMinutes(), second: d.getSeconds() }; }
-  const offset = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000; // שעון ישראל מול UTC
-  let target = Date.UTC(p.year, p.month - 1, p.day, IBKR_AUTO_HOUR_IL, 0, 0) - offset;
+  if (!p || !p.year) { const d = new Date(ms - 5 * 3600000); p = { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), hour: d.getUTCHours(), minute: d.getUTCMinutes(), second: d.getUTCSeconds() }; }
+  const offset = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000; // שעון ניו־יורק מול UTC
+  let target = Date.UTC(p.year, p.month - 1, p.day, IBKR_AUTO_HM[0], IBKR_AUTO_HM[1], 0) - offset;
   if (target > ms) target -= 24 * 3600 * 1000;
   return target;
+}
+/* 10/12/2026: האם הנתונים (תאריך הסיום, YYYY-MM-DD) עוד לא מגיעים ליום המסחר האחרון שנסגר בניו־יורק — טהורה, נבדקת */
+function ibkrAutoLagging(toIso, now) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(toIso || ''))) return false;
+  const end = ibkrYmd(ibkrLastClosedDate(new Date(typeof now === 'number' ? now : Date.now())));
+  return ibkrHasWeekday(ibkrDefaultFromYmd({ meta: { toDate: toIso } }), end);
 }
 /* האם הגיע זמן העדכון האוטומטי (טהורה, נבדקת) — רק לחשבון מחובר עם נתונים שכבר יובאו */
 function ibkrAutoSyncDue(cfg, now) {
   if (!cfg || !cfg.token || !cfg.queryId || !ibkrHasImportedData(cfg.data)) return false;
   if (cfg.autoOn === false) return false;          // v312: "סנכרון אוטומטי" כבוי
   const target = ibkrAutoTargetMs(now);
-  if ((cfg.lastSync || 0) >= target) return false;
   const tried = cfg.autoTry || 0;
+  // 10/12/2026: ניסיון בחלון הזה כבר רץ, והיום האחרון עוד לא הגיע — כל חצי שעה, עד סוף חלון הבוקר
+  if (cfg.autoLag && tried >= target) return now - tried >= IBKR_LAG_RETRY_MS && now < target + IBKR_LAG_WINDOW_MS;
+  if ((cfg.lastSync || 0) >= target) return false;
   if (tried >= target && !(cfg.autoRetry && now - tried >= (cfg.autoRetryMs || IBKR_AUTO_RETRY_MS))) return false; // ניסיון אחד לחלון (+ אחד אחרי 3 שעות בתקלה חולפת)
   return true;
 }
@@ -4942,11 +4957,17 @@ async function ibkrAutoSyncTick() {
     for (const id of [IBKR_MAIN].concat(ibkrAccts(ibkrCfg()).map((a) => a.id))) {
       const now = Date.now();
       if (!ibkrAutoSyncDue(ibkrAcct(ibkrCfg(), id), now) || state.ibkrSyncing) continue;
+      const A0 = ibkrAcct(ibkrCfg(), id);
+      // 10/12/2026: ניסיון חוזר על יום שעוד לא הגיע — ישר מ־IBKR (לא נעצרים במה שהשרתון כבר הכין)
+      const lagRun = !!(A0.autoLag && (A0.autoTry || 0) >= ibkrAutoTargetMs(now));
       ibkrSaveAcct(id, { autoTry: now, autoRetry: false });
-      _ibkrLastRes = '';
-      const r0 = await ibkrSyncImport({ silent: true, acct: id });
+      _ibkrLastRes = ''; _ibkrLastTo = '';
+      const r0 = await ibkrSyncImport({ silent: true, acct: id, direct: lagRun });
       const res = (typeof r0 === 'string' && r0 !== 'fail') ? r0 : _ibkrLastRes;
       if (res === 'retry') ibkrSaveAcct(id, { autoRetry: true, autoRetryMs: _ibkrLastNet ? IBKR_NET_RETRY_MS : 0 });
+      const A1 = ibkrAcct(ibkrCfg(), id) || {};
+      const to = [String(((A1.data || {}).meta || {}).toDate || ''), _ibkrLastTo].sort().pop();
+      ibkrSaveAcct(id, { autoLag: (res === 'ok' || res === 'uptodate' || res === 'retry') && ibkrAutoLagging(to, Date.now()) });
       if ((res === 'ok' || res === 'uptodate') && id === IBKR_MAIN) ibkrClearErr();
     }
   } catch (e) {
@@ -7851,7 +7872,7 @@ async function ibkrSyncImport(opts) {
       const plan = ibkrBgPlan(((await ibkrBgPull(cfg0)) || {}).chunks, startYmd);
       if (plan) {
         prefetched = plan.map;
-        if (silent && plan.lastTd < endYmd) { endD = new Date(+plan.lastTd.slice(0, 4), +plan.lastTd.slice(4, 6) - 1, +plan.lastTd.slice(6, 8)); endYmd = plan.lastTd; }
+        if (silent && !(opts && opts.direct) && plan.lastTd < endYmd) { endD = new Date(+plan.lastTd.slice(0, 4), +plan.lastTd.slice(4, 6) - 1, +plan.lastTd.slice(6, 8)); endYmd = plan.lastTd; }
       }
     }
     // כבר מעודכן (או שנותרו רק ימי סופ"ש, שעליהם IBKR לא מפיק דוח)
@@ -7964,12 +7985,15 @@ async function ibkrSyncImport(opts) {
     try { if (wakeLock) wakeLock.release(); } catch (e) {}
     ibkrSetBusy(false);
     renderIbkrCard();
-    if (silent) { _ibkrLastRes = ibkrSilentResult(result, incomingRef, errRef); _ibkrLastNet = ibkrSilentIsNet(incomingRef, errRef); }
+    if (silent) {
+      _ibkrLastRes = ibkrSilentResult(result, incomingRef, errRef); _ibkrLastNet = ibkrSilentIsNet(incomingRef, errRef);
+      _ibkrLastTo = (incomingRef && ibkrSyncIsComplete(incomingRef) && String((incomingRef.meta || {}).toDate || '')) || ''; // 10/12/2026: עד איפה הגיע הדוח (גם כשנעצר בחלון אישור)
+    }
   }
   return result;
 }
 /* תוצאת עדכון שקט לתזמון (טהורה, נבדקת): ok / retry (תקלה חולפת — ניסיון נוסף בעוד 3 שעות) / fail (נעילה/קצב — לא היום) */
-let _ibkrLastRes = '', _ibkrLastNet = false;
+let _ibkrLastRes = '', _ibkrLastNet = false, _ibkrLastTo = '';
 function ibkrSilentResult(result, incoming, err) {
   if (result === 'ok') return 'ok';
   if (err) return (ibkrIsLockoutErr(err) || ibkrIsThrottleErr(err)) ? 'fail' : 'retry';
@@ -8504,8 +8528,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.226.0';
-const APP_VERSION = 'v920';
+const APP_RELEASE = '2.226.1';
+const APP_VERSION = 'v921';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');

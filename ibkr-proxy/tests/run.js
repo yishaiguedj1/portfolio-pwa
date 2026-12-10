@@ -912,9 +912,9 @@ function stubFetch(text, status = 200) {
     // התאריכים בשרתון = התאריכים באפליקציה (אחרת החלקים לא יתאימו)
     const appSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'app.js'), 'utf8');
     const grab = (name) => appSrc.match(new RegExp('function ' + name + '\\([\\s\\S]*?\\n}\\n'))[0];
-    const A = new Function(['ibkrYmd', 'ibkrDateChunks', 'ibkrLastClosedDate', 'ibkrHasWeekday', 'ibkrAutoTargetMs'].map(grab).join('\n') + '\nconst IBKR_AUTO_HOUR_IL = ' + (appSrc.match(/const IBKR_AUTO_HOUR_IL = (\d+)/) || [])[1] + ';\nreturn { ibkrYmd, ibkrDateChunks, ibkrLastClosedDate, ibkrHasWeekday, ibkrAutoTargetMs };')();
+    const A = new Function(['ibkrYmd', 'ibkrDateChunks', 'ibkrLastClosedDate', 'ibkrHasWeekday', 'ibkrAutoTargetMs'].map(grab).join('\n') + '\n' + appSrc.match(/const IBKR_AUTO_TZ = [^\n]*/)[0] + '\n' + appSrc.match(/const IBKR_AUTO_HM = [^\n]*/)[0] + '\nreturn { ibkrYmd, ibkrDateChunks, ibkrLastClosedDate, ibkrHasWeekday, ibkrAutoTargetMs };')();
     const ranges = [['20261001', '20261004'], ['20251215', '20260105'], ['20240101', '20241231'], ['20230601', '20260930'], ['20261003', '20261004']];
-    const times = [Date.UTC(2026, 9, 5, 12, 10), Date.UTC(2026, 9, 4, 22, 30), Date.UTC(2026, 0, 1, 3, 0), Date.UTC(2026, 2, 29, 11, 59), Date.UTC(2026, 10, 2, 12, 5)];
+    const times = [Date.UTC(2026, 9, 5, 12, 10), Date.UTC(2026, 9, 4, 22, 30), Date.UTC(2026, 0, 1, 3, 0), Date.UTC(2026, 2, 29, 11, 59), Date.UTC(2026, 10, 2, 12, 5), Date.UTC(2026, 2, 10, 4, 31), Date.UTC(2026, 11, 10, 5, 29), Date.UTC(2026, 11, 10, 5, 31)];
     ok(ranges.every(([a, b]) => JSON.stringify(D.dateChunks(a, b)) === JSON.stringify(A.ibkrDateChunks(a, b)) && D.hasWeekday(a, b) === A.ibkrHasWeekday(a, b))
       && times.every((t) => D.lastClosedYmd(t) === A.ibkrYmd(A.ibkrLastClosedDate(new Date(t))) && D.autoTargetMs(t) === A.ibkrAutoTargetMs(t)), 'סנכרון ברקע: חלוקה לחלקים, יום סגירה ושעת היעד — זהים לאפליקציה');
 
@@ -987,6 +987,18 @@ function stubFetch(text, status = 200) {
     ib = { send: 0, get: 0, mode: 'ok' }; store.get('ownerUid0001').fields.run = { integerValue: String(NOW) };
     r = await cronRun();
     ok(r.payload.runs.fake === 'bad' && ib.send === 0, 'קרון: רשומה מזויפת בלי המפתח — נפסלת, בלי פנייה ל־IBKR');
+
+    // 10/12/2026: הדוח של היום האחרון עוד לא פורסם (1003) — ניסיון נוסף בריצה הבאה, רק בחלון הבוקר
+    store.delete('fakeUid00003');
+    const own = store.get('ownerUid0001').fields;
+    const lagT = D.autoTargetMs(NOW);
+    ok(lagT === Date.UTC(2026, 9, 5, 4, 30) && D.autoTargetMs(Date.UTC(2026, 11, 10, 5, 31)) === Date.UTC(2026, 11, 10, 5, 30), 'שעת היעד: 00:30 בניו־יורק (קיץ 04:30 UTC, חורף 05:30 UTC)');
+    const lagRun = async (runAt, err, at) => { own.run = { integerValue: String(runAt) }; own.err = { stringValue: err }; ib = { send: 0, get: 0, mode: 'ok' }; const x = mockRes(); await sync._handler({ method: 'GET', headers: {}, query: {} }, x, Object.assign({}, deps, { now: at })); return x.payload.runs.owne; };
+    ok(await lagRun(lagT + 60e3, 'flex_1003', lagT + 31 * 60e3) === 'ok' && ib.send === 1, 'קרון: 1003 בריצה הקודמת → ניסיון נוסף אחרי חצי שעה');
+    ok(await lagRun(lagT + 60e3, 'flex_1003', lagT + 10 * 60e3) === 'skip' && ib.send === 0, 'קרון: 1003 — לא לפני חצי שעה');
+    ok(await lagRun(lagT + 60e3, 'flex_1003', lagT + 6 * 3600e3 + 60e3) === 'skip' && ib.send === 0, 'קרון: 1003 — לא אחרי סוף חלון הבוקר (6 שעות)');
+    ok(await lagRun(lagT + 60e3, 'flex_1018', lagT + 60 * 60e3) === 'skip' && ib.send === 0, 'קרון: שגיאה אחרת (קצב) — לא חוזרים באותו חלון');
+    own.run = { integerValue: String(NOW) }; own.err = { stringValue: '' };
 
     process.env.CRON_SECRET = 'cron-secret-123';
     r = await cronRun();

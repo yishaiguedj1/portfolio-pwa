@@ -4,17 +4,17 @@
  * הגרסה הקודמת נשארת, והדפדפן מנסה שוב בבדיקת העדכון הבאה. לכן תוכן ו־sw.js עולים יחד, ב־PR אחד.
  */
 /* <swgen> נוצר ב־node tools/swgen.js — לא לערוך ביד. הבדיקות ושומר הפריסה משווים לקבצים */
-const CACHE_NAME = 'portfolio-pwa-v920';
+const CACHE_NAME = 'portfolio-pwa-v921';
 const HASHES = {
-  "./": "d64a9edc8b9c5bcbd6592f84f79125b9",
-  "./index.html": "d64a9edc8b9c5bcbd6592f84f79125b9",
+  "./": "fb4582c0d4ab496a68c00cc75290db4a",
+  "./index.html": "fb4582c0d4ab496a68c00cc75290db4a",
   "./styles.css": "e80dd5f31b989570675ca12cf371def1",
   "./glass-btn.css": "edbc5ea6a5a23ff7ff75c5b2585ab7ef",
   "./invest-glass.css": "bb596638bf74e7c75f836691e77d3822",
   "./academy-glass.css": "689d316e8872779cdf9808f3cf285272",
   "./studio-glass.css": "fe1f16b58384c8591cea880a3724ee72",
   "./desktop.css": "22dcb3bea6e645027d3146b31d66712a",
-  "./app.js": "302006072092bedc3ae5da655256f759",
+  "./app.js": "650adbcd8cb841e5b3f316c567271fa7",
   "./returns.js": "afe0d262348852fd10982ef2d0239545",
   "./cloud.js": "5c54d11deac10fb388956f5e1e47f452",
   "./firebase-config.js": "a4adfadcd5fe3b79a29e9fa0eeb94df0",
@@ -80,7 +80,7 @@ const HASHES = {
   "./academy.html": "9c6de2f5fd2634d07d9c0e0a6dc9ebe7",
   "./academy-app.js": "8f943cfa4b1bbb60bc8d83d4304d9978",
   "./strings-academy.js": "9079a023e54d7a635f4eaf4ebf0c86ae",
-  "./core.js": "f107c1f4e246acea1070e846ef1ee524",
+  "./core.js": "dc5c25bb7feaf25f3389a308f96639f3",
   "./auth.js": "79a20d2f197b870f17eeaa23b3331620",
   "./shell.js": "f8108e1ea0fe5c4b4213fa5fcf23f17f",
   "./logo-academy.webp": "1861cb325f7ac8b9a82f90ef41e2b940",
