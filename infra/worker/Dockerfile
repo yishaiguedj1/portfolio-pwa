@@ -76,6 +76,36 @@ RUN set -eu; \
     elif [ "$TARGETARCH" = arm64 ]; then echo 'bgutil: בלי PO token בארכיטקטורה הזו'; else exit 1; fi; \
     chmod -R a+rX /opt/bgutil
 
+# ---------------------------------------------------------------- המסלול החינמי ליוטיוב (WARP) — 10/12/2026
+# wgcf (MIT) רושם מכשיר WARP חינמי; wireproxy (ISC) מריץ את WireGuard במרחב המשתמש — בלי TUN ובלי הרשאות (מתאים ל־gVisor,
+# ל־cap_drop ALL ולמשתמש 10001) — ומקשיב רק ב־127.0.0.1 (translator/warp.py). נבנים מהמקור: Go נעול ב־sha256 (go.dev/dl),
+# הכלים בגרסה נעולה, וכל מודול נבדק מול ה־go.sum שלהם ומול מסד הסכומים הציבורי של Go (sum.golang.org, ברירת המחדל).
+# בלי Go בתמונה הסופית — רק שני הקבצים והרישיונות
+FROM ${PY_IMAGE} AS warp
+ARG TARGETARCH
+ARG GO_VERSION=1.26.12
+ARG GO_SHA256_AMD64=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f
+ARG GO_SHA256_ARM64=f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428
+ARG WGCF_VERSION=v2.3.1
+ARG WIREPROXY_VERSION=v1.1.3
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) s="$GO_SHA256_AMD64" ;; \
+      arm64) s="$GO_SHA256_ARM64" ;; \
+      *) echo "ארכיטקטורה לא נתמכת: $TARGETARCH"; exit 1 ;; \
+    esac; \
+    apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null; \
+    curl -fsSL -o /tmp/go.tgz "https://go.dev/dl/go${GO_VERSION}.linux-${TARGETARCH}.tar.gz"; \
+    echo "$s  /tmp/go.tgz" | sha256sum -c -; \
+    tar -C /usr/local -xzf /tmp/go.tgz; \
+    export PATH=/usr/local/go/bin:$PATH GOPATH=/tmp/gp GOCACHE=/tmp/gc GOTOOLCHAIN=local CGO_ENABLED=0 GOBIN=/opt/warp GOFLAGS=-trimpath; \
+    go install -ldflags='-s -w' "github.com/ViRb3/wgcf/v2@${WGCF_VERSION}"; \
+    go install -ldflags='-s -w' "github.com/windtf/wireproxy/cmd/wireproxy@${WIREPROXY_VERSION}"; \
+    cp "/tmp/gp/pkg/mod/github.com/!vi!rb3/wgcf/v2@${WGCF_VERSION}/LICENSE" /opt/warp/LICENSE.wgcf; \
+    cp "/tmp/gp/pkg/mod/github.com/windtf/wireproxy@${WIREPROXY_VERSION}/LICENSE" /opt/warp/LICENSE.wireproxy; \
+    /opt/warp/wgcf --help >/dev/null; /opt/warp/wireproxy --version; \
+    chmod 755 /opt/warp/wgcf /opt/warp/wireproxy; chmod 644 /opt/warp/LICENSE.*
+
 # ---------------------------------------------------------------- ספריות Python (נעולות)
 FROM ${PY_IMAGE} AS deps
 ARG TARGETARCH
@@ -264,6 +294,8 @@ RUN apt-get update -qq \
       tesseract-ocr-ara tesseract-ocr-rus >/dev/null \
  && rm -rf /var/lib/apt/lists/* \
  && for l in heb eng ara rus; do tesseract --list-langs 2>&1 | grep -qx "$l" || exit 1; done
+# 10/12/2026: המסלול החינמי ליוטיוב (WARP) — אחרי השכבות הכבדות, כדי שהן יישארו משותפות עם התמונה הקודמת
+COPY --from=warp /opt/warp /opt/warp
 COPY --chown=root:root translator /app/translator
 # 16/10/2026: הגדרת השרת לעדכון ידני בלי שרת חדש — נתונים בלבד, שום דבר לא מריץ אותם לבד (infra/worker/snb-host-apply)
 COPY --chown=root:root infra/host/snb-common.sh infra/compose.yaml infra/host/snb-update infra/host/snb-update.timer infra/host/snb-update.service /opt/snb-host/
@@ -278,6 +310,9 @@ RUN rm -rf /app/translator/tests /app/translator/research /app/translator/__pyca
 # בלי רשת. anthropic 1.x עבר ל־httpx2 ודחה httpx.Timeout ב־TypeError: כל עבודה בשרת קרסה בקריאה הראשונה, והבנייה עברה
 # 22/10/2026: הורדה מקישור — yt-dlp רואה את Deno (מנוע ה־JavaScript של יוטיוב) ואת ההתחזות לדפדפן, בלי רשת
 RUN PATH=/opt/vt/bin:/opt/deno:$PATH /opt/vt/bin/python -c "import shutil, yt_dlp, curl_cffi; assert shutil.which('deno'), 'deno'; print(yt_dlp.version.__version__)"
+# 10/12/2026: שני הכלים של המסלול החינמי רצים, והקונפיגורציה ש־warp.py כותב עוברת את הבדיקה של wireproxy (בלי רשת)
+RUN /opt/warp/wgcf --help >/dev/null && cd /app/translator && /opt/vt/bin/python -B -c \
+    "import warp, subprocess, tempfile, os; p = {'priv': 'A' * 43 + '=', 'pub': 'B' * 43 + '=', 'ep': '162.159.192.1:2408', 'v4': '172.16.0.2/32', 'v6': '2606:4700:110::2/128'}; f = tempfile.NamedTemporaryFile('w', suffix='.conf', delete=False); f.write(warp.config(p, '6')); f.close(); r = subprocess.run(['/opt/warp/wireproxy', '-n', '-c', f.name], capture_output=True, text=True); os.unlink(f.name); assert r.returncode == 0 and 'Config OK' in r.stdout, r; assert warp.Warp('/tmp/w').available(); print('warp ok')"
 # 25/10/2026: הפלאגין של ה־PO token נטען (ובאמד64 גם הסקריפט שלו קיים)
 RUN /opt/vt/bin/python -c "import os, yt_dlp_plugins.extractor.getpot_bgutil_script as g; f = os.path.isfile('/opt/bgutil/server/src/generate_once.ts'); print('bgutil', f); assert f or os.uname().machine != 'x86_64'"
 # 25/10/2026: מודל שבירת השורות נטען ומנתח משפט, בלי רשת (בלי זה ה־build נופל בשקט לכללים)

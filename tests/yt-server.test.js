@@ -27,8 +27,24 @@ const GOOD = ['# Netscape HTTP Cookie File', '# comment', L('.youtube.com', 'SAP
   ok(YT.normCookies('x'.repeat(YT.IN_MAX + 1)).error === 'too_large', 'גדול מדי — נדחה');
   ok(YT.normCookies(L('.youtube.com', 'SAPISID', 'a b')).error === 'no_cookies' && YT.normCookies(L('.youtube.com', 'SA PISID', 'ab')).error === 'no_cookies', 'ערך/שם עם רווח — לא נכנס');
   ok(YT.normRep({ ok: true }).ok === true && YT.normRep({ ok: false, code: 'blocked' }).code === 'blocked' && YT.normRep({ ok: false, code: 'rm -rf' }) === null, 'דיווח מהשרת — רק קודים מוכרים');
-  ok(YT.ytView({}).st === 'off' && YT.ytView({ yk: 'x', ys: 'bad', yc: 'login' }).st === 'bad' && !('yk' in YT.ytView({ yk: 'x' })), 'המצב למסך — בלי העוגיות');
+  ok(YT.ytView({ ywo: true }).st === 'off' && YT.ytView({ yk: 'x', ys: 'bad', yc: 'login' }).st === 'bad' && !('yk' in YT.ytView({ yk: 'x' })), 'המצב למסך — בלי העוגיות');
+  // 10/12/2026: המסלול החינמי (WARP בעובד) — דלוק כברירת מחדל; לענן רק אחרי שהבדיקה של העובד הצליחה
+  ok(YT.ytView({}).w === true && YT.ytView({}).st === 'new' && YT.ytView({ ywo: true }).w === false, 'WARP דלוק בלי הגדרה, המנהל יכול לכבות');
+  ok(YT.ytView({ ys: 'ok', yr: 'w' }).rt === 'w' && YT.ytView({ yr: 'rm' }).rt === '' && YT.ytView({ yr: 'p2' }).rt === 'p2', 'המסלול שעבד — רק ערכים מוכרים');
+  ok(!YT.ytCloud({}) && YT.ytCloud({ ys: 'ok' }) && !YT.ytCloud({ ys: 'ok', ywo: true }) && !YT.ytCloud({ ys: 'bad' }), 'הטלפון: WARP בלבד — לענן רק אחרי "עובד", ולא כשכבוי');
+  ok(YT.normRep({ ok: true, rt: 'w' }).rt === 'w' && !('rt' in YT.normRep({ ok: true, rt: 'evil' })) && YT.normRep({ ok: true, rt: 'p0' }).rt === 'p0', 'דיווח: המסלול — רק w/p0–p2/d');
   ok(YT.ytCloud({ yk: 'x' }) && !YT.ytCloud({ yk: 'x', ys: 'bad' }) && !YT.ytCloud({}), 'הטלפון: יש חשבון ולא נחסם');
+  // 10/12/2026: היציאה הביתית
+  ok(YT.ytCloud({ yx: 'x' }) && !YT.ytCloud({ yx: 'x', ys: 'bad' }), 'הטלפון: כתובת ביתית בלי חשבון — גם לענן');
+  const P = (x) => YT.normProxy(x);
+  ok(P('http://u:p@1.2.3.4:8080').list[0] === 'http://u:p@1.2.3.4:8080' && P('http://u:p@1.2.3.4:8080').hosts[0] === '1.2.3.4:8080', 'פרוקסי בפורמט URL');
+  ok(P('geo.example.net:12321:user_x:pa@ss').list[0] === 'http://user_x:pa%40ss@geo.example.net:12321' && P('5.6.7.8:3128').list[0] === 'http://5.6.7.8:3128', 'host:port:user:pass ו־host:port (כמו בלוח של הספק) → http');
+  ok(P('socks5h://u:p@h.example.com:1080').list && P('http://x.example.com:80').list[0] === 'http://x.example.com:80', 'socks5h ו־:80');
+  ok(['http://127.0.0.1:80', '10.0.0.1:80:a:b', 'http://[::1]:80', 'http://localhost:8080', 'http://x.example.com', 'ftp://x.example.com:21', 'http://x.example.com:80/p', 'a b', 'http://h.local:1'].every((x) => P(x).error === 'px_fmt'), 'פנימי / בלי פורט / נתיב / סכימה אחרת — נדחה');
+  ok(P('').error === 'px_empty' && P('a.example.com:1\nb.example.com:2\nc.example.com:3\nd.example.com:4').error === 'px_many', 'ריק / יותר מ־3 — נדחה');
+  ok(YT.normRep({ ok: false, code: 'px' }).code === 'px', 'דיווח: px = הכתובת הביתית לא עונה');
+  const pv = YT.ytView({ yx: 'sealed', yxn: 2, yxh: 'a.example.com:1 b.example.com:2' });
+  ok(pv.on && !pv.ac && pv.px === 2 && pv.ph.join() === 'a.example.com:1,b.example.com:2' && pv.st === 'new' && !JSON.stringify(pv).includes('sealed'), 'המצב למסך — רק המארחים, בלי הכתובות');
   const SS = require(path.join(root, 'ibkr-proxy/lib/studio.js'));
   ok(['yk', 'yv', 'ya', 'yn', 'ye', 'ys', 'yc', 'yt', 'yo', 'yp', 'yb'].every((k) => !SS.JSON_FIELDS.includes(k)), 'שמות השדות לא ב־JSON_FIELDS (חל על כל האוספים)');
 
@@ -97,11 +113,15 @@ const GOOD = ['# Netscape HTTP Cookie File', '# comment', L('.youtube.com', 'SAP
   const S = require(path.join(root, 'ibkr-proxy/lib/studio.js'));
   const SID = 'ytsrv0000001', STOK = S.newServerToken(SID);
   db.set('studioServers/' + SID, { fields: S.toFields({ th: S.keyHash(STOK), name: 'test', created: NOW, by: 'ownerUid0001' }), ut: 't0' });
-  const srv = async (b) => {
+  // 10/12/2026: שרת שני — מגבלת הקצב (20 בדקה לשרת, לפי השעון האמיתי) לא נוגעת בבלוק של המסלול החינמי
+  const SID2 = 'ytsrv0000002', STOK2 = S.newServerToken(SID2);
+  db.set('studioServers/' + SID2, { fields: S.toFields({ th: S.keyHash(STOK2), name: 'test2', created: NOW, by: 'ownerUid0001' }), ut: 't0' });
+  const srvAs = (tok) => async (b) => {
     const res = { code: 0, j: null, setHeader() {}, status(x) { res.code = x; return res; }, json(o) { res.j = o; return res; }, end() { return res; } };
-    await studio._handler({ method: 'POST', query: {}, body: Object.assign({ op: 'ytCk' }, b), headers: { authorization: 'Bearer ' + STOK }, socket: { remoteAddress: '9.9.9.8' } }, res, deps());
+    await studio._handler({ method: 'POST', query: {}, body: Object.assign({ op: 'ytCk' }, b), headers: { authorization: 'Bearer ' + tok }, socket: { remoteAddress: '9.9.9.8' } }, res, deps());
     return res;
   };
+  let srv = srvAs(STOK);
   /* ---------- 2. השרתון ---------- */
   let r = await srv({ v: 0 });
   ok(r.code === 200 && r.j.v === 0 && !r.j.ck, 'בלי חשבון — השרת מקבל גרסה 0 ובלי עוגיות');
@@ -147,9 +167,54 @@ const GOOD = ['# Netscape HTTP Cookie File', '# comment', L('.youtube.com', 'SAP
   r = await srv({ v: V, put: PUT.replace('rotated999', 'stale000') });
   ok(r.j.v > V && r.j.ck && !r.j.ck.includes('stale000') && r.j.ck.includes('aaaBBB'), 'put על גרסה ישנה — לא דורס עוגיות חדשות של המנהל');
   ok((await api('adminYt', {})).yt.st === 'new', 'עוגיות חדשות — המצב מתאפס (לא "נחסם")');
+  NOW += 1000;
   a = await api('adminYt', { clear: true });
   r = await srv({ v: r.j.v });
-  ok(!a.yt.on && r.j.v > V && !r.j.ck && !r.j.same, 'הסרה — גרסה חדשה בלי עוגיות (השרת מוחק את הקובץ)');
+  ok(!a.yt.ac && r.j.v > V && !r.j.ck && !r.j.same && r.j.w === 1, 'הסרה — גרסה חדשה בלי עוגיות (השרת מוחק את הקובץ); WARP נשאר');
+  // 10/12/2026: היציאה הביתית — בלי חשבון
+  ok((await raw('adminYt', { proxy: 'http://u:pw9@1.2.3.4:8080' }, OTHER)).code === 403, 'כתובת ביתית — לא מנהל: 403');
+  ok((await raw('adminYt', { proxy: 'http://127.0.0.1:8080' })).j.error === 'px_fmt', 'כתובת פנימית — 400 px_fmt');
+  NOW += 1000;
+  a = await api('adminYt', { proxy: 'http://u:pw9secret@1.2.3.4:8080\n5.6.7.8:3128:u2:pw8secret' });
+  ok(a.ok && a.yt.on && !a.yt.ac && a.yt.px === 2 && a.yt.ph.join() === '1.2.3.4:8080,5.6.7.8:3128' && a.yt.st === 'new' && !JSON.stringify(a).includes('secret'), 'כתובת ביתית נשמרת — המסך מקבל רק את המארחים');
+  ok(!JSON.stringify(db.get('studioVault/_ytck')).includes('secret'), 'בכספת — הכתובות מוצפנות');
+  ok([...db.entries()].filter(([k]) => k.startsWith('sysLog/')).some(([, v]) => v.fields.k.stringValue === 'yt_px') && ![...db.entries()].filter(([k]) => k.startsWith('sysLog/')).some(([, v]) => JSON.stringify(v).includes('secret')), 'יומן הפעולות: yt_px, בלי הסיסמה');
+  r = await srv({ v: 0 });
+  const PV = r.j.v;
+  ok(PV > 0 && !r.j.ck && r.j.px.join() === 'http://u:pw9secret@1.2.3.4:8080,http://u2:pw8secret@5.6.7.8:3128' && r.j.st === '', 'השרת מקבל את הכתובות (מפוענחות), בלי עוגיות');
+  await srv({ v: PV, rep: { ok: false, code: 'px' } });
+  r = await srv({ v: PV, rep: { ok: false, code: 'blocked' } });
+  a = await api('adminYt', {});
+  ok(a.yt.st === 'bad' && a.yt.sc === 'blocked' && r.j.st === 'bad' && r.j.same, 'כתובת ביתית בלי חשבון — דיווחים נספרים, ו"נחסם" חוזר לשרת (בדיקה כל חצי שעה)');
+  r = await srv({ v: PV, rep: { ok: true } });
+  ok((await api('adminYt', {})).yt.st === 'ok', 'בדיקת הבריאות הצליחה — חוזר ל"עובד" לבד');
+  a = await api('adminYt', { set: GOOD });
+  r = await srv({ v: 0 });
+  ok(r.j.ck && r.j.px && r.j.px.length === 2 && a.yt.ac && a.yt.px === 2, 'חשבון + כתובת ביתית — שניהם יוצאים לשרת');
+  a = await api('adminYt', { proxyClear: true });
+  r = await srv({ v: 0 });
+  ok(a.yt.on && a.yt.ac && !a.yt.px && r.j.ck && !r.j.px, 'הסרת הכתובות — החשבון נשאר');
+  a = await api('adminYt', { clear: true });
+  ok(a.yt.on && a.yt.w && !a.yt.ac && !a.yt.px && a.yt.st === 'new', 'בלי שניהם — רק המסלול החינמי');
+  // 10/12/2026: המסלול החינמי — דיווחים בלי חשבון ובלי כתובת, המסלול שעבד נשמר, מתג במרכז הניהול
+  srv = srvAs(STOK2);
+  r = await srv({ v: 0 });
+  const WV = r.j.v;
+  ok(r.j.w === 1 && !r.j.ck && !r.j.px, 'השרת מקבל w=1 בלי הגדרה');
+  await srv({ v: WV, rep: { ok: true, rt: 'w' } });
+  a = await api('adminYt', {});
+  ok(a.yt.st === 'ok' && a.yt.rt === 'w' && db.get('studioVault/_ytck').fields.yr.stringValue === 'w', 'WARP עבד — "עובד · דרך המסלול החינמי"');
+  ok((await raw('adminYt', { warp: false }, OTHER)).code === 403, 'מתג WARP — לא מנהל: 403');
+  NOW += 1000;
+  a = await api('adminYt', { warp: false });
+  r = await srv({ v: WV });
+  ok(!a.yt.on && !a.yt.w && a.yt.st === 'off' && r.j.w === 0 && r.j.v > WV, 'כיבוי WARP — כבוי, גרסה חדשה, והשרת מקבל w=0');
+  await srv({ v: r.j.v, rep: { ok: true, rt: 'w' } });
+  ok((await api('adminYt', {})).yt.st === 'off', 'כבוי — דיווח לא נספר');
+  ok([...db.entries()].filter(([k]) => k.startsWith('sysLog/')).some(([, v]) => v.fields.k.stringValue === 'yt_w'), 'יומן הפעולות: yt_w');
+  NOW += 1000;
+  a = await api('adminYt', { warp: true });
+  ok(a.yt.w && a.yt.st === 'new', 'הדלקה — "נבדק בדקות הקרובות"');
   ok((await (async () => { const x = { code: 0, setHeader() {}, status(q) { x.code = q; return x; }, json() { return x; } }; await studio._handler({ method: 'POST', query: {}, body: { op: 'ytCk', v: 0 }, headers: { authorization: 'Bearer ' + SID + '-' + 'x'.repeat(43) }, socket: { remoteAddress: '9.9.9.7' } }, x, deps()); return x.code; })()) === 401, 'טוקן שרת שגוי — 401');
 
   /* ---------- 3. בדיקת המוכנות ---------- */
@@ -175,6 +240,7 @@ const GOOD = ['# Netscape HTTP Cookie File', '# comment', L('.youtube.com', 'SAP
   ok(/needYt\(\{ set: ck \}\)/.test(adm), 'נשלח הקובץ המסונן');
   const DL = require(path.join(root, 'ibkr-proxy/lib/devlog.js'));
   ok(!/aaaBBB|x1y2z3/.test(DL.redact(GOOD)) && !/q1w2/.test(DL.redact('SID=q1w2; __Secure-3PAPISID=q1w2')), 'עוגיות לא נכנסות ליומן (redact)');
+  ok(!/pw7z/.test(DL.redact('python -m yt_dlp --proxy http://u:pw7z@1.2.3.4:8080 -J')) && !/pw7z/.test(DL.redact('ERROR: Unable to connect to proxy socks5h://u:pw7z@h.example.com:1080')), 'הכתובת הביתית (משתמש וסיסמה) לא נכנסת ליומן (redact)');
 
   /* ---------- 4ב. PO token בתמונת העובד (25/10/2026) ---------- */
   const df = fs.readFileSync(path.join(root, 'infra/worker/Dockerfile'), 'utf8');
@@ -186,7 +252,7 @@ const GOOD = ['# Netscape HTTP Cookie File', '# comment', L('.youtube.com', 'SAP
   ok(/pot_args\(url\) \+ ref_args/.test(fs.readFileSync(path.join(root, 'translator/fetchurl.py'), 'utf8')), 'fetchurl מעביר את ה־PO token בבדיקה ובהורדה');
 
   /* ---------- 5. העובד (python) ---------- */
-  const py = spawnSync('python3', ['-m', 'unittest', 'tests.test_ytck'], { encoding: 'utf8', cwd: path.join(root, 'translator') });
-  ok(py.status === 0 && /\nOK\s*$/.test(py.stderr || ''), 'העובד: fetchurl + agent (' + String(py.stderr || '').trim().split('\n').slice(-3).join(' ') + ')');
+  const py = spawnSync('python3', ['-m', 'unittest', 'tests.test_ytck', 'tests.test_warp'], { encoding: 'utf8', cwd: path.join(root, 'translator') });
+  ok(py.status === 0 && /\nOK\s*$/.test(py.stderr || ''), 'העובד: fetchurl + agent + warp (' + String(py.stderr || '').trim().split('\n').slice(-3).join(' ') + ')');
   console.log('\n' + n + ' בדיקות עברו');
 })().catch((e) => { console.error(e); process.exit(1); });
