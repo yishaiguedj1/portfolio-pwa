@@ -81,9 +81,11 @@ function normProxy(raw) {
 
 /* מה שמותר לשרת לדווח אחרי שימוש: הצליח, או נחסם / החשבון לא מחובר / העוגיות פגו / הכתובת הביתית לא עונה */
 const REP_CODES = ['blocked', 'login', 'ck', 'px'];
+/* 10/12/2026: המסלול שעבד — w = המנהרה החינמית (WARP בעובד), p0–p2 = כתובת ביתית, d = ישיר (רק החשבון) */
+const RT_RE = /^(w|p[0-2]|d)$/;
 function normRep(r) {
   if (!r || typeof r !== 'object') return null;
-  if (r.ok === true) return { ok: true };
+  if (r.ok === true) return RT_RE.test(String(r.rt || '')) ? { ok: true, rt: String(r.rt) } : { ok: true };
   const c = String(r.code || '');
   return REP_CODES.includes(c) ? { ok: false, code: c } : null;
 }
@@ -92,16 +94,18 @@ function normRep(r) {
    ב־JSON_FIELDS (חל לפי שם שדה על כל האוספים, CLAUDE.md סעיף 18): yk = העוגיות המוצפנות, yv = הגרסה, ya = מתי נשמרו,
    yn = כמה, ye = התפוגה, ys = מצב (ok/bad), yc = קוד החסימה, yt = מתי נחסם, yo = מתי עבד, yp = מתי חזרו מעודכנות, yb = חסימות ברצף.
    10/12/2026 — היציאה הביתית: yx = הכתובות המוצפנות, yxn = כמה, yxh = המארחים בלבד (host:port, בלי משתמש וסיסמה), yxa = מתי נשמרו.
-   המצב (ys/yb/yo/yt) — של יוטיוב בשרת כולו (כתובת + חשבון), לא של כל אחד לחוד */
+   המצב (ys/yb/yo/yt) — של יוטיוב בשרת כולו (כתובת + חשבון), לא של כל אחד לחוד.
+   10/12/2026 — המסלול החינמי: ywo = המנהל כיבה את WARP (בלי השדה — דלוק), yr = המסלול שעבד בבדיקה האחרונה (RT_RE) */
 function ytView(d, now) {
   d = d || {};
-  const ck = !!d.yk, px = d.yx ? +d.yxn || 1 : 0, on = ck || !!px;
-  return { on, ac: ck, px, ph: px ? String(d.yxh || '').split(' ').filter(Boolean).slice(0, PX_MAX) : [], pat: +d.yxa || 0,
+  const ck = !!d.yk, px = d.yx ? +d.yxn || 1 : 0, w = !d.ywo, on = ck || !!px || w;
+  return { on, w, rt: RT_RE.test(String(d.yr || '')) ? d.yr : '', ac: ck, px, ph: px ? String(d.yxh || '').split(' ').filter(Boolean).slice(0, PX_MAX) : [], pat: +d.yxa || 0,
     at: +d.ya || 0, n: +d.yn || 0, exp: +d.ye || 0, st: on ? (d.ys === 'bad' ? 'bad' : d.ys === 'ok' ? 'ok' : 'new') : 'off',
     sc: REP_CODES.includes(d.yc) ? d.yc : '', sat: +d.yt || 0, ok: +d.yo || 0, put: +d.yp || 0,
     soon: ck && +d.ye > 0 && +d.ye - (now || Date.now()) < 7 * 864e5 };
 }
-/* הטלפון: אפשר להוריד מיוטיוב לענן — יש כתובת ביתית או חשבון, ולא נחסם */
-const ytCloud = (d) => !!(d && (d.yk || d.yx) && d.ys !== 'bad');
+/* הטלפון: אפשר להוריד מיוטיוב לענן — יש כתובת ביתית או חשבון, ולא נחסם. 10/12/2026: או המסלול החינמי (WARP) — רק אחרי
+   שבדיקת הבריאות של העובד הצליחה (ys 'ok'), כי בלי הגדרה של המנהל אין ראיה שהוא עובד */
+const ytCloud = (d) => !!d && d.ys !== 'bad' && !!(d.yk || d.yx || (!d.ywo && d.ys === 'ok'));
 
-module.exports = { normCookies, normProxy, normRep, ytView, ytCloud, REP_CODES, AUTH, IN_MAX, OUT_MAX, PX_MAX };
+module.exports = { normCookies, normProxy, normRep, ytView, ytCloud, REP_CODES, RT_RE, AUTH, IN_MAX, OUT_MAX, PX_MAX };

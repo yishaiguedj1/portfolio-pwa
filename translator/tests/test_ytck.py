@@ -48,7 +48,7 @@ class YtCookiesTest(unittest.TestCase):
         y.done(True)
         self.assertIn('rotated', (self.d / 'ck.txt').read_text())
         self.assertTrue((self.d / 'ck.dirty').exists())
-        self.assertEqual(json.loads((self.d / 'ck.rep').read_text()), {'ok': True, 'code': '', 'v': 7})
+        self.assertEqual(json.loads((self.d / 'ck.rep').read_text()), {'ok': True, 'code': '', 'v': 7, 'rt': 'd'})
         self.assertFalse(os.path.exists(tmp))
 
     def test_new_version_wins(self):
@@ -116,11 +116,12 @@ class YtProxyTest(unittest.TestCase):
         self.assertEqual(y.args, ['--proxy', 'http://u:p@1.2.3.4:8080'])
         self.assertIn('--sleep-interval', y.slow)
         self.assertEqual(F.YtCookies('https://vimeo.com/1').args, [])
-        (self.d / 'px.sel').write_text('1')
+        (self.d / 'px.sel').write_text('p1')
         self.assertEqual(F.YtCookies('https://youtu.be/abc').args[1], 'http://u:p@5.6.7.8:8080')
-        (self.d / 'px.sel').write_text('9')                           # אינדקס ישן — חוזרים לראשונה
+        (self.d / 'px.sel').write_text('p9')                          # מפתח שכבר לא ברשימה — חוזרים לראשונה
         self.assertEqual(F.YtCookies('https://youtu.be/abc').args[1], 'http://u:p@1.2.3.4:8080')
-        self.assertEqual(F.YtCookies('https://youtu.be/abc', px_i=1).args[1], 'http://u:p@5.6.7.8:8080')
+        self.assertEqual(F.YtCookies('https://youtu.be/abc', rt='p1').args[1], 'http://u:p@5.6.7.8:8080')
+        self.assertEqual(F.YtCookies('https://youtu.be/abc', rt='').args, [])     # ישיר — בלי יציאה ובלי חשבון
         (self.d / 'px.txt').write_text('ftp://x:21\nnot a url\n')    # שורות פסולות לא נכנסות
         self.assertEqual(F.YtCookies('https://youtu.be/abc').args, [])
 
@@ -180,9 +181,9 @@ class YtProxyTest(unittest.TestCase):
     def test_canary_picks_first_working(self):
         calls, run = self.canary_run({'http://u:p@5.6.7.8:8080'})
         r = F.yt_canary(run=run)
-        self.assertEqual((r['ok'], r['i'], len(calls)), (True, 1, 2))
-        self.assertEqual((self.d / 'px.sel').read_text(), '1')
-        self.assertEqual(json.loads((self.d / 'ck.rep').read_text()), {'ok': True, 'code': '', 'v': 7})
+        self.assertEqual((r['ok'], r['rt'], len(calls)), (True, 'p1', 2))
+        self.assertEqual((self.d / 'px.sel').read_text(), 'p1')
+        self.assertEqual(json.loads((self.d / 'ck.rep').read_text()), {'ok': True, 'code': '', 'v': 7, 'rt': 'p1'})
         self.assertTrue(all(F.CANARY_URL == c[-1] for c in calls))
         self.assertEqual([p.name for p in self.d.iterdir() if p.name.startswith('.')], [])   # בלי שאריות
 
@@ -198,7 +199,7 @@ class YtProxyTest(unittest.TestCase):
         self.assertEqual(F.yt_canary(run=run), {'ok': False, 'error': 'off'})   # בלי חשבון ובלי כתובת — אין מה לבדוק
         (self.d / 'ck.txt').write_text(CK)
         r = F.yt_canary(run=run)
-        self.assertEqual((r['ok'], r['i'], r['n']), (True, None, 0))
+        self.assertEqual((r['ok'], r['rt'], r['n']), (True, 'd', 0))
         self.assertIn('--cookies', calls[-1])
 
 
@@ -271,10 +272,11 @@ class AgentSyncTest(unittest.TestCase):
         self.assertEqual(self.calls[-1]['rep'], {'ok': False, 'code': 'blocked'})
         self.assertIn('rot', self.calls[-1]['put'])
         self.assertFalse((self.d / 'ck.rep').exists() or (self.d / 'ck.dirty').exists())
-        # הוסר במרכז הניהול
+        # הוסר במרכז הניהול — הגרסה נשמרת (10/12/2026: המסלול החינמי מדווח גם בלי חשבון)
         v = self.A.yt_sync('https://api', 'tok', http=self.http(lambda b: {'ok': True, 'v': 9}))
-        self.assertEqual(v, 0)
+        self.assertEqual(v, 9)
         self.assertFalse((self.d / 'ck.txt').exists())
+        self.assertEqual((self.d / 'ck.v').read_text(), '9')
 
     def test_server_error_keeps_state(self):
         self.A.yt_sync('https://api', 'tok', http=self.http(lambda b: {'ok': True, 'v': 5, 'ck': CK}))
@@ -297,21 +299,64 @@ class AgentSyncTest(unittest.TestCase):
         self.assertEqual(self.calls[-1]['rep'], {'ok': False, 'code': 'px'})
         self.assertEqual((self.A._yt['st'], self.A._yt['fail']), ('bad', True))
         v = self.A.yt_sync('https://api', 'tok', http=self.http(lambda b: {'ok': True, 'v': 8, 'st': ''}))
-        self.assertEqual(v, 0)
+        self.assertEqual(v, 8)
         self.assertFalse((self.d / 'px.txt').exists())
 
     def test_canary_due(self):
         A = self.A
         A._yt.update(st='', fail=False, cf=False)
-        self.assertFalse(A.yt_due(0, 0, 0, 1e9))                       # אין מה לבדוק
-        self.assertTrue(A.yt_due(5, 0, 1e9, 1e9))                      # גרסה חדשה — מיד
-        self.assertFalse(A.yt_due(5, 5, 1e9, 1e9 + 3600))              # עובד — כל 6 שעות
-        self.assertTrue(A.yt_due(5, 5, 1e9, 1e9 + 6 * 3600))
+        k = (5, 100.0)
+        self.assertFalse(A.yt_due(False, k, None, 0, 1e9))               # אין מה לבדוק
+        self.assertTrue(A.yt_due(True, k, (4, 100.0), 1e9, 1e9))         # גרסה חדשה — מיד
+        self.assertTrue(A.yt_due(True, k, (5, 50.0), 1e9, 1e9))          # המנהרה נרשמה מחדש — מיד
+        self.assertFalse(A.yt_due(True, k, k, 1e9, 1e9 + 3600))          # עובד — כל 6 שעות
+        self.assertTrue(A.yt_due(True, k, k, 1e9, 1e9 + 6 * 3600))
         A._yt['st'] = 'bad'
-        self.assertTrue(A.yt_due(5, 5, 1e9, 1e9 + 1800))               # נחסם — כל חצי שעה
+        self.assertTrue(A.yt_due(True, k, k, 1e9, 1e9 + 1800))           # נחסם — כל חצי שעה
         A._yt.update(st='', fail=True)
-        self.assertTrue(A.yt_due(5, 5, 1e9, 1e9 + 60))                 # עבודה דיווחה כשל — מיד (עוברים לכתובת הבאה)
+        self.assertTrue(A.yt_due(True, k, k, 1e9, 1e9 + 60))             # עבודה דיווחה כשל — מיד (עוברים לכתובת הבאה)
         A._yt.update(fail=False, cf=False)
+
+    def test_warp_flag_and_report(self):
+        # 10/12/2026: w בכל תשובה; דיווח עם גרסה 0 (בלי שום הגדרה בשרתון) נשלח, עם המסלול
+        self.A.yt_sync('https://api', 'tok', http=self.http(lambda b: {'ok': True, 'v': 0, 'same': True, 'st': '', 'w': 1}))
+        self.assertTrue(self.A._yt['w'])
+        self.d.mkdir(parents=True, exist_ok=True)
+        (self.d / 'ck.rep').write_text(json.dumps({'ok': True, 'code': '', 'v': 0, 'rt': 'w'}))
+        self.A.yt_sync('https://api', 'tok', http=self.http(lambda b: {'ok': True, 'v': 0, 'same': True, 'st': 'ok'}))
+        self.assertEqual(self.calls[-1]['rep'], {'ok': True, 'rt': 'w'})
+        self.assertFalse(self.A._yt['w'])                                 # שרתון בלי השדה — כבוי
+
+    def test_check_rotates_warp(self):
+        # בדיקה מלאה נכשלה דרך המנהרה → המצב הבא, ובדיקה רק דרכה; הצליחה → good()
+        A = self.A
+        seen = []
+
+        class W:
+            n, ok = 0, 0
+
+            def rotate(self):
+                self.n += 1
+                return self.n <= 2
+
+            def good(self):
+                self.ok += 1
+        w = W()
+
+        def run(cmd, **kw):
+            seen.append(cmd[2:])
+
+            class R:
+                returncode = 0
+                stdout = json.dumps({'ok': len(seen) == 3, 'rt': 'w'} if len(seen) == 3 else {'ok': False, 'error': 'blocked'}) + '\n'
+            return R()
+        out = A.yt_check(w, True, run=run)
+        self.assertEqual((out['ok'], out['rt'], w.n, w.ok), (True, 'w', 2, 1))
+        self.assertEqual(seen, [['yt-canary'], ['yt-canary', 'w'], ['yt-canary', 'w']])
+        seen.clear()
+        w2 = W()
+        A.yt_check(w2, False, run=run)                                  # המנהרה לא עלתה — לא מסובבים
+        self.assertEqual((len(seen), w2.n), (1, 0))
 
     def test_rejects_non_cookie_text(self):
         self.A.yt_sync('https://api', 'tok', http=self.http(lambda b: {'ok': True, 'v': 5, 'ck': 'rm -rf /'}))

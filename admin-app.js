@@ -396,6 +396,7 @@ function logRow(x) {
     ts_add: ['studio', '◎', t('admLgTsAdd'), d], ts_del: ['gray', '◎', t('admLgTsDel'), d],
     yt_set: ['green', '▶', t('admLgYtSet'), d], yt_clr: ['gray', '▶', t('admLgYtClr'), ''],
     yt_px: ['green', '▶', t('admLgYtPx'), d], yt_pxc: ['gray', '▶', t('admLgYtPxc'), ''],   // 10/12/2026: הכתובת הביתית
+    yt_w: d === '1' ? ['green', '▶', t('admLgYtWOn'), ''] : ['gray', '▶', t('admLgYtWOff'), ''],   // 10/12/2026: המסלול החינמי
     gd_set: ['green', '☁', t('admLgGdSet'), ''],
     ac_add: ['academy', '▤', t('admLgAcAdd'), d], ac_del: ['gray', '▤', t('admLgAcDel'), d],
     srv_pause: ['orange', '☁', t('admLgSrvPause'), d], srv_resume: ['green', '☁', t('admLgSrvResume'), d], srv_del: ['red', '☁', t('admLgSrvDel'), d],
@@ -999,8 +1000,10 @@ async function needYt(body) {
 function ytLine(y) {
   if (y.st === 'off') return t('admYtOff');
   if (y.st === 'bad') return t('admYtBad') + (y.sc ? ' · ' + ytSc(y.sc) : '');
-  return y.st === 'ok' ? fmt(t('admYtOk'), { a: ago(y.ok) }) : t('admYtNew');
+  return y.st === 'ok' ? fmt(t('admYtOk'), { a: ago(y.ok) }) + (y.rt ? ' · ' + ytRt(y.rt) : '') : t('admYtNew');
 }
+/* 10/12/2026: המסלול שעבד בבדיקה האחרונה — המנהרה החינמית, כתובת ביתית n, או ישיר דרך החשבון */
+const ytRt = (r) => r === 'w' ? t('admYtRtW') : r === 'd' ? t('admYtRtD') : fmt(t('admYtRtP'), { n: +r.slice(1) + 1 });
 const ytSc = (c) => c === 'blocked' ? t('admYtScBlocked') : c === 'login' ? t('admYtScLogin') : c === 'ck' ? t('admYtScCk') : c === 'px' ? t('admYtScPx') : '';
 /* 25/10/2026: ייצוא מלא של הדפדפן (התוסף של Firefox לאנדרואיד מייצא את כל האתרים) — לפני השליחה רק שורות של יוטיוב
    וגוגל, כדי שייכנס במגבלת הגודל. השרתון מסנן שוב (lib/ytck.js) */
@@ -1035,6 +1038,14 @@ page('yt', { tab: 'sys', parent: 'sys', title: () => t('admYt'), render(p) {
   if (!y) { needYt(); p.append(h('p', 'adm-dt', t('admLoading'))); return; }
   const top = h('section', 'card adm-card');
   top.append(h('h2', null, ytLine(y)), h('p', 'adm-sub', t('admYtGen')));
+  // 10/12/2026 (בקשת המשתמש: "פיתרון חינמי קבוע, ללא מגבלה של תעבורה"): מנהרת WARP בשרת — דלוקה כברירת מחדל
+  const wb = h('button', y.w ? 'btn secondary-btn' : 'btn', t(y.w ? 'admYtWOffBtn' : 'admYtWOnBtn')); wb.type = 'button';
+  wb.addEventListener('click', () => {
+    const go = async () => { wb.disabled = true; const r = await needYt({ warp: !y.w }); wb.disabled = false; flash(r.ok ? t('admSaved') : t('admErr')); };
+    if (y.w) askConfirm(t('admYtWOffQ'), go, { danger: true, ok: t('admYtWOffBtn') }); else go();
+  });
+  const wr = h('div', 'btn-row'); wr.append(wb);
+  top.append(h('p', 'adm-sub', t(y.w ? 'admYtWOn' : 'admYtWOff')), wr);
   p.append(top, h('div', 'adm-lbl', t('admYtPx')), ytPxCard(y), h('div', 'adm-lbl', t('admYtCk')));
   const card = h('section', 'card adm-card');
   if (y.ac) card.append(h('p', 'adm-sub', fmt(t('admYtN'), { n: y.n, a: ago(y.put || y.at) }) + (y.soon ? ' · ' + t('admYtSoon') : '')));

@@ -449,28 +449,40 @@ PX_BAD_RE = re.compile(r'unable to connect to proxy|proxyerror|proxy (authentica
                        r'socks5? ?(error|proxy)|cannot connect to proxy', re.I)
 
 
-def yt_proxies(d):
-    """10/12/2026: היציאה הביתית ליוטיוב (px.txt — עד 3 שורות מהשרתון, 0600; px.sel — האינדקס שבדיקת הבריאות בחרה).
-    → (הרשימה, האינדקס). בלי קובץ — ([], 0)."""
+WARP_RE = re.compile(r'^http://127\.0\.0\.1:\d{2,5}$')
+
+
+def yt_routes(d):
+    """10/12/2026: היציאות ליוטיוב → ([(מפתח, כתובת)], הנבחר). 'w' — המנהרה החינמית (warp.url, כתבה הסוכן רק אחרי שהמנהרה
+    עלתה ונבדקה; ראשונה — חינם ובלי מכסה), 'p0'… — הכתובות הביתיות (px.txt — עד 3 שורות מהשרתון, 0600). הנבחר — מה
+    שבדיקת הבריאות בחרה (px.sel) אם הוא עדיין ברשימה, אחרת הראשון. בלי יציאות — ([], '')"""
+    out = []
+    try:
+        with open(os.path.join(d, 'warp.url')) as f:
+            w = f.read().strip()
+        if WARP_RE.match(w):
+            out.append(('w', w))
+    except OSError:
+        pass
     try:
         with open(os.path.join(d, 'px.txt')) as f:
             px = [x.strip() for x in f.read().splitlines() if x.strip()]
     except OSError:
-        return [], 0
-    ok = []
+        px = []
     for p in px[:PX_MAX]:
         try:
             u = urlsplit(p)
             if u.scheme in PX_SCHEMES and u.hostname and u.port:
-                ok.append(p)
+                out.append(('p%d' % (len(out) - (1 if out and out[0][0] == 'w' else 0)), p))
         except ValueError:
             pass
     try:
         with open(os.path.join(d, 'px.sel')) as f:
-            i = int(f.read().strip() or 0)
-    except (OSError, ValueError):
-        i = 0
-    return ok, (i if 0 <= i < len(ok) else 0)
+            sel = f.read().strip()
+    except OSError:
+        sel = ''
+    keys = [k for k, _ in out]
+    return out, (sel if sel in keys else keys[0] if keys else '')
 
 
 class YtCookies:
@@ -478,12 +490,13 @@ class YtCookies:
     yt-dlp כותב את העוגיות בחזרה לקובץ — לכן עותק פרטי לכל הרצה (בדיקה והורדה במקביל לא כותבות לאותו קובץ), ובסוף
     הצלחה העותק המעודכן מחליף את המשותף (רק אם הגרסה לא התחלפה בינתיים) ומסומן לשליחה לשרתון (ck.dirty). התוצאה
     (הצליח / נחסם / לא מחובר / העוגיות פגו) נכתבת ל־ck.rep — הסוכן מדווח. העוגיות עצמן לא מודפסות לעולם.
-    10/12/2026: + היציאה הביתית (px.txt באותה תיקייה) — ‎--proxy‎ לכל קריאה ליוטיוב, גם בלי חשבון. args = עוגיות +
-    יציאה (לכל קריאה), slow = הקצב השמרני (רק בהורדה). px_i — יציאה מסוימת (בדיקת הבריאות); בלי — מה שנבחר (px.sel)."""
+    10/12/2026: + היציאות (yt_routes: המנהרה החינמית והכתובות הביתיות) — ‎--proxy‎ לכל קריאה ליוטיוב, גם בלי חשבון.
+    args = עוגיות + יציאה (לכל קריאה), slow = הקצב השמרני (רק בהורדה). rt — יציאה מסוימת (בדיקת הבריאות; '' = ישיר);
+    בלי — מה שנבחר (px.sel). הגרסה (ck.v) — של ההגדרה בשרתון; מדווחת עם התוצאה כדי שדיווח ישן לא ייספר."""
 
-    def __init__(self, url, px_i=None):
+    def __init__(self, url, rt=None):
         self.tmp = self.v = None
-        self.args, self.slow, self.px = [], [], ''
+        self.args, self.slow, self.px, self.rt = [], [], '', ''
         path = os.environ.get('SNB_YT_COOKIES', '')
         if not path or not yt_host(url):
             return
@@ -493,15 +506,16 @@ class YtCookies:
             with open(os.path.join(d, 'ck.v')) as f:
                 self.v = int(f.read().strip() or 0)
         except (OSError, ValueError):
-            self.v = None
-            return
-        if not self.v:
-            return
-        px, sel = yt_proxies(d)
-        if px:
-            self.px = px[px_i if px_i is not None and 0 <= px_i < len(px) else sel]
-            self.args = ['--proxy', self.px]
-        if os.path.isfile(path):
+            self.v = 0
+        routes, sel = yt_routes(d)
+        key = sel if rt is None else rt
+        for k, u in routes:
+            if k == key:
+                self.rt, self.px = k, u
+                self.args = ['--proxy', u]
+        # עוגיות — רק מהגדרה של השרתון (גרסה). 10/12/2026: לא דרך המנהרה החינמית — ההצלחות שנמדדו דרך WARP היו בלי
+        # עוגיות (עם עוגיות yt-dlp עובר ללקוחות שצריכים PO token), והחשבון לא נחשף לכתובת זרה
+        if self.v and self.rt != 'w' and os.path.isfile(path):
             try:
                 with open(path, 'rb') as f:
                     self.orig = f.read()
@@ -519,7 +533,7 @@ class YtCookies:
     def _rep(self, ok, code=''):
         try:
             with open(os.path.join(os.path.dirname(self.path), 'ck.rep'), 'w') as f:
-                json.dump({'ok': ok, 'code': code, 'v': self.v}, f)
+                json.dump({'ok': ok, 'code': code, 'v': self.v, 'rt': self.rt or 'd'}, f)
         except OSError:
             pass
 
@@ -562,21 +576,27 @@ CANARY_URL = 'https://www.youtube.com/watch?v=jNQXAC9IVRw'
 CANARY_TIMEOUT = int(os.environ.get('SNB_YT_CANARY_TIMEOUT', '150'))
 
 
-def yt_canary(run=subprocess.run, timeout=CANARY_TIMEOUT):
-    """10/12/2026: הסוכן מריץ כל חצי שעה כשנחסם / כל כמה שעות כשעובד / מיד אחרי שהמנהל שינה משהו. כל יציאה ביתית לפי הסדר
-    (בלי — רק החשבון): הראשונה שמורידה נבחרת (px.sel) ומדווחת כהצלחה — כך "נחסם" חוזר לבד, ויציאה שנחסמה מוחלפת בבאה בלי
-    מגע יד. נכשלו כולן → מדווחים את הכשל של האחרונה. → {ok, i, n, error}"""
+def yt_canary(run=subprocess.run, timeout=CANARY_TIMEOUT, only=None):
+    """10/12/2026: הסוכן מריץ כל חצי שעה כשנחסם / כל כמה שעות כשעובד / מיד אחרי שהמנהל שינה משהו. כל יציאה לפי הסדר
+    (המנהרה החינמית, ואחריה הכתובות הביתיות; בלי — ישיר עם החשבון): הראשונה שמורידה נבחרת (px.sel) ומדווחת כהצלחה —
+    כך "נחסם" חוזר לבד, ויציאה שנחסמה מוחלפת בבאה בלי מגע יד. נכשלו כולן → מדווחים את הכשל של האחרונה.
+    only — רק היציאה הזו (הסוכן, אחרי שהחליף את מצב המנהרה): הצלחה נבחרת ומדווחת, כשל לא מדווח (הבדיקה המלאה כבר דיווחה).
+    → {ok, rt, n, error}"""
     path = os.environ.get('SNB_YT_COOKIES', '')
     if not path:
         return {'ok': False, 'error': 'off'}
     d = os.path.dirname(path)
-    px, _ = yt_proxies(d)
-    order = list(range(len(px))) or [None]
+    routes, _ = yt_routes(d)
+    order = [k for k, _ in routes if only is None or k == only]
+    if only is None and not order:
+        order = ['']
+    if not order:
+        return {'ok': False, 'error': 'off'}
     last, code = None, 'fail'
     tmpd = tempfile.mkdtemp(prefix='.ytc.', dir=d if os.path.isdir(d) else None)
     try:
-        for i in order:
-            yc = YtCookies(CANARY_URL, px_i=i)
+        for k in order:
+            yc = YtCookies(CANARY_URL, rt=k)
             if not yc.args:
                 return {'ok': False, 'error': 'off'}
             for n in os.listdir(tmpd):
@@ -595,21 +615,22 @@ def yt_canary(run=subprocess.run, timeout=CANARY_TIMEOUT):
                 return {'ok': False, 'error': 'no_tool'}
             got = any(os.path.getsize(os.path.join(tmpd, n)) > 1000 for n in os.listdir(tmpd))
             if rc == 0 and got:
-                if i is not None:
+                if k:
                     try:
                         with open(os.path.join(d, 'px.sel'), 'w') as f:
-                            f.write(str(i))
+                            f.write(k)
                     except OSError:
                         pass
                 yc.done(True)
-                return {'ok': True, 'i': i, 'n': len(px)}
+                return {'ok': True, 'rt': k or 'd', 'n': len(routes)}
             code = 'px' if yc.px and PX_BAD_RE.search(err) else err_code(err)
             last = (yc, err)
-            if i != order[-1]:
+            if k != order[-1] or only is not None:
                 yc.done(False, err, report=False)
-        last[0].done(False, last[1])
+        if only is None:
+            last[0].done(False, last[1])
         err_log(last[1])
-        return {'ok': False, 'n': len(px), 'error': code}
+        return {'ok': False, 'n': len(routes), 'error': code}
     finally:
         shutil.rmtree(tmpd, ignore_errors=True)
 
@@ -862,7 +883,7 @@ def _download(cmd, on_progress, popen, timeout, yc, info=None):
 def main(argv):
     """שימוש ידני / בדיקה: python3 fetchurl.py probe <קישור>  → JSON של הסיכום."""
     if len(argv) >= 2 and argv[1] == 'yt-canary':      # 10/12/2026: בדיקת הבריאות של יוטיוב בשרת (agent.yt_loop)
-        r = yt_canary()
+        r = yt_canary(only=argv[2] if len(argv) >= 3 and re.match(r'^(w|p[0-2])$', argv[2]) else None)
         print(json.dumps(r))
         return 0 if r.get('ok') else 1
     if len(argv) >= 3 and argv[1] == 'probe':

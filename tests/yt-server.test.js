@@ -27,7 +27,12 @@ const GOOD = ['# Netscape HTTP Cookie File', '# comment', L('.youtube.com', 'SAP
   ok(YT.normCookies('x'.repeat(YT.IN_MAX + 1)).error === 'too_large', 'גדול מדי — נדחה');
   ok(YT.normCookies(L('.youtube.com', 'SAPISID', 'a b')).error === 'no_cookies' && YT.normCookies(L('.youtube.com', 'SA PISID', 'ab')).error === 'no_cookies', 'ערך/שם עם רווח — לא נכנס');
   ok(YT.normRep({ ok: true }).ok === true && YT.normRep({ ok: false, code: 'blocked' }).code === 'blocked' && YT.normRep({ ok: false, code: 'rm -rf' }) === null, 'דיווח מהשרת — רק קודים מוכרים');
-  ok(YT.ytView({}).st === 'off' && YT.ytView({ yk: 'x', ys: 'bad', yc: 'login' }).st === 'bad' && !('yk' in YT.ytView({ yk: 'x' })), 'המצב למסך — בלי העוגיות');
+  ok(YT.ytView({ ywo: true }).st === 'off' && YT.ytView({ yk: 'x', ys: 'bad', yc: 'login' }).st === 'bad' && !('yk' in YT.ytView({ yk: 'x' })), 'המצב למסך — בלי העוגיות');
+  // 10/12/2026: המסלול החינמי (WARP בעובד) — דלוק כברירת מחדל; לענן רק אחרי שהבדיקה של העובד הצליחה
+  ok(YT.ytView({}).w === true && YT.ytView({}).st === 'new' && YT.ytView({ ywo: true }).w === false, 'WARP דלוק בלי הגדרה, המנהל יכול לכבות');
+  ok(YT.ytView({ ys: 'ok', yr: 'w' }).rt === 'w' && YT.ytView({ yr: 'rm' }).rt === '' && YT.ytView({ yr: 'p2' }).rt === 'p2', 'המסלול שעבד — רק ערכים מוכרים');
+  ok(!YT.ytCloud({}) && YT.ytCloud({ ys: 'ok' }) && !YT.ytCloud({ ys: 'ok', ywo: true }) && !YT.ytCloud({ ys: 'bad' }), 'הטלפון: WARP בלבד — לענן רק אחרי "עובד", ולא כשכבוי');
+  ok(YT.normRep({ ok: true, rt: 'w' }).rt === 'w' && !('rt' in YT.normRep({ ok: true, rt: 'evil' })) && YT.normRep({ ok: true, rt: 'p0' }).rt === 'p0', 'דיווח: המסלול — רק w/p0–p2/d');
   ok(YT.ytCloud({ yk: 'x' }) && !YT.ytCloud({ yk: 'x', ys: 'bad' }) && !YT.ytCloud({}), 'הטלפון: יש חשבון ולא נחסם');
   // 10/12/2026: היציאה הביתית
   ok(YT.ytCloud({ yx: 'x' }) && !YT.ytCloud({ yx: 'x', ys: 'bad' }), 'הטלפון: כתובת ביתית בלי חשבון — גם לענן');
@@ -108,11 +113,15 @@ const GOOD = ['# Netscape HTTP Cookie File', '# comment', L('.youtube.com', 'SAP
   const S = require(path.join(root, 'ibkr-proxy/lib/studio.js'));
   const SID = 'ytsrv0000001', STOK = S.newServerToken(SID);
   db.set('studioServers/' + SID, { fields: S.toFields({ th: S.keyHash(STOK), name: 'test', created: NOW, by: 'ownerUid0001' }), ut: 't0' });
-  const srv = async (b) => {
+  // 10/12/2026: שרת שני — מגבלת הקצב (20 בדקה לשרת, לפי השעון האמיתי) לא נוגעת בבלוק של המסלול החינמי
+  const SID2 = 'ytsrv0000002', STOK2 = S.newServerToken(SID2);
+  db.set('studioServers/' + SID2, { fields: S.toFields({ th: S.keyHash(STOK2), name: 'test2', created: NOW, by: 'ownerUid0001' }), ut: 't0' });
+  const srvAs = (tok) => async (b) => {
     const res = { code: 0, j: null, setHeader() {}, status(x) { res.code = x; return res; }, json(o) { res.j = o; return res; }, end() { return res; } };
-    await studio._handler({ method: 'POST', query: {}, body: Object.assign({ op: 'ytCk' }, b), headers: { authorization: 'Bearer ' + STOK }, socket: { remoteAddress: '9.9.9.8' } }, res, deps());
+    await studio._handler({ method: 'POST', query: {}, body: Object.assign({ op: 'ytCk' }, b), headers: { authorization: 'Bearer ' + tok }, socket: { remoteAddress: '9.9.9.8' } }, res, deps());
     return res;
   };
+  let srv = srvAs(STOK);
   /* ---------- 2. השרתון ---------- */
   let r = await srv({ v: 0 });
   ok(r.code === 200 && r.j.v === 0 && !r.j.ck, 'בלי חשבון — השרת מקבל גרסה 0 ובלי עוגיות');
@@ -158,9 +167,10 @@ const GOOD = ['# Netscape HTTP Cookie File', '# comment', L('.youtube.com', 'SAP
   r = await srv({ v: V, put: PUT.replace('rotated999', 'stale000') });
   ok(r.j.v > V && r.j.ck && !r.j.ck.includes('stale000') && r.j.ck.includes('aaaBBB'), 'put על גרסה ישנה — לא דורס עוגיות חדשות של המנהל');
   ok((await api('adminYt', {})).yt.st === 'new', 'עוגיות חדשות — המצב מתאפס (לא "נחסם")');
+  NOW += 1000;
   a = await api('adminYt', { clear: true });
   r = await srv({ v: r.j.v });
-  ok(!a.yt.on && r.j.v > V && !r.j.ck && !r.j.same, 'הסרה — גרסה חדשה בלי עוגיות (השרת מוחק את הקובץ)');
+  ok(!a.yt.ac && r.j.v > V && !r.j.ck && !r.j.same && r.j.w === 1, 'הסרה — גרסה חדשה בלי עוגיות (השרת מוחק את הקובץ); WARP נשאר');
   // 10/12/2026: היציאה הביתית — בלי חשבון
   ok((await raw('adminYt', { proxy: 'http://u:pw9@1.2.3.4:8080' }, OTHER)).code === 403, 'כתובת ביתית — לא מנהל: 403');
   ok((await raw('adminYt', { proxy: 'http://127.0.0.1:8080' })).j.error === 'px_fmt', 'כתובת פנימית — 400 px_fmt');
@@ -185,7 +195,26 @@ const GOOD = ['# Netscape HTTP Cookie File', '# comment', L('.youtube.com', 'SAP
   r = await srv({ v: 0 });
   ok(a.yt.on && a.yt.ac && !a.yt.px && r.j.ck && !r.j.px, 'הסרת הכתובות — החשבון נשאר');
   a = await api('adminYt', { clear: true });
-  ok(!a.yt.on && a.yt.st === 'off', 'בלי שניהם — כבוי');
+  ok(a.yt.on && a.yt.w && !a.yt.ac && !a.yt.px && a.yt.st === 'new', 'בלי שניהם — רק המסלול החינמי');
+  // 10/12/2026: המסלול החינמי — דיווחים בלי חשבון ובלי כתובת, המסלול שעבד נשמר, מתג במרכז הניהול
+  srv = srvAs(STOK2);
+  r = await srv({ v: 0 });
+  const WV = r.j.v;
+  ok(r.j.w === 1 && !r.j.ck && !r.j.px, 'השרת מקבל w=1 בלי הגדרה');
+  await srv({ v: WV, rep: { ok: true, rt: 'w' } });
+  a = await api('adminYt', {});
+  ok(a.yt.st === 'ok' && a.yt.rt === 'w' && db.get('studioVault/_ytck').fields.yr.stringValue === 'w', 'WARP עבד — "עובד · דרך המסלול החינמי"');
+  ok((await raw('adminYt', { warp: false }, OTHER)).code === 403, 'מתג WARP — לא מנהל: 403');
+  NOW += 1000;
+  a = await api('adminYt', { warp: false });
+  r = await srv({ v: WV });
+  ok(!a.yt.on && !a.yt.w && a.yt.st === 'off' && r.j.w === 0 && r.j.v > WV, 'כיבוי WARP — כבוי, גרסה חדשה, והשרת מקבל w=0');
+  await srv({ v: r.j.v, rep: { ok: true, rt: 'w' } });
+  ok((await api('adminYt', {})).yt.st === 'off', 'כבוי — דיווח לא נספר');
+  ok([...db.entries()].filter(([k]) => k.startsWith('sysLog/')).some(([, v]) => v.fields.k.stringValue === 'yt_w'), 'יומן הפעולות: yt_w');
+  NOW += 1000;
+  a = await api('adminYt', { warp: true });
+  ok(a.yt.w && a.yt.st === 'new', 'הדלקה — "נבדק בדקות הקרובות"');
   ok((await (async () => { const x = { code: 0, setHeader() {}, status(q) { x.code = q; return x; }, json() { return x; } }; await studio._handler({ method: 'POST', query: {}, body: { op: 'ytCk', v: 0 }, headers: { authorization: 'Bearer ' + SID + '-' + 'x'.repeat(43) }, socket: { remoteAddress: '9.9.9.7' } }, x, deps()); return x.code; })()) === 401, 'טוקן שרת שגוי — 401');
 
   /* ---------- 3. בדיקת המוכנות ---------- */
@@ -223,7 +252,7 @@ const GOOD = ['# Netscape HTTP Cookie File', '# comment', L('.youtube.com', 'SAP
   ok(/pot_args\(url\) \+ ref_args/.test(fs.readFileSync(path.join(root, 'translator/fetchurl.py'), 'utf8')), 'fetchurl מעביר את ה־PO token בבדיקה ובהורדה');
 
   /* ---------- 5. העובד (python) ---------- */
-  const py = spawnSync('python3', ['-m', 'unittest', 'tests.test_ytck'], { encoding: 'utf8', cwd: path.join(root, 'translator') });
-  ok(py.status === 0 && /\nOK\s*$/.test(py.stderr || ''), 'העובד: fetchurl + agent (' + String(py.stderr || '').trim().split('\n').slice(-3).join(' ') + ')');
+  const py = spawnSync('python3', ['-m', 'unittest', 'tests.test_ytck', 'tests.test_warp'], { encoding: 'utf8', cwd: path.join(root, 'translator') });
+  ok(py.status === 0 && /\nOK\s*$/.test(py.stderr || ''), 'העובד: fetchurl + agent + warp (' + String(py.stderr || '').trim().split('\n').slice(-3).join(' ') + ')');
   console.log('\n' + n + ' בדיקות עברו');
 })().catch((e) => { console.error(e); process.exit(1); });
