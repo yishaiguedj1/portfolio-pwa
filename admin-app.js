@@ -395,6 +395,8 @@ function logRow(x) {
     am_add: ['studio', '✦', t('admLgAmAdd'), d], am_del: ['gray', '✦', t('admLgAmDel'), d],
     ts_add: ['studio', '◎', t('admLgTsAdd'), d], ts_del: ['gray', '◎', t('admLgTsDel'), d],
     yt_set: ['green', '▶', t('admLgYtSet'), d], yt_clr: ['gray', '▶', t('admLgYtClr'), ''],
+    yt_px: ['green', '▶', t('admLgYtPx'), d], yt_pxc: ['gray', '▶', t('admLgYtPxc'), ''],   // 10/12/2026: הכתובת הביתית
+    yt_w: d === '1' ? ['green', '▶', t('admLgYtWOn'), ''] : ['gray', '▶', t('admLgYtWOff'), ''],   // 10/12/2026: המסלול החינמי
     gd_set: ['green', '☁', t('admLgGdSet'), ''],
     ac_add: ['academy', '▤', t('admLgAcAdd'), d], ac_del: ['gray', '▤', t('admLgAcDel'), d],
     srv_pause: ['orange', '☁', t('admLgSrvPause'), d], srv_resume: ['green', '☁', t('admLgSrvResume'), d], srv_del: ['red', '☁', t('admLgSrvDel'), d],
@@ -998,9 +1000,11 @@ async function needYt(body) {
 function ytLine(y) {
   if (y.st === 'off') return t('admYtOff');
   if (y.st === 'bad') return t('admYtBad') + (y.sc ? ' · ' + ytSc(y.sc) : '');
-  return y.st === 'ok' ? fmt(t('admYtOk'), { a: ago(y.ok) }) : t('admYtNew');
+  return y.st === 'ok' ? fmt(t('admYtOk'), { a: ago(y.ok) }) + (y.rt ? ' · ' + ytRt(y.rt) : '') : t('admYtNew');
 }
-const ytSc = (c) => c === 'blocked' ? t('admYtScBlocked') : c === 'login' ? t('admYtScLogin') : c === 'ck' ? t('admYtScCk') : '';
+/* 10/12/2026: המסלול שעבד בבדיקה האחרונה — המנהרה החינמית, כתובת ביתית n, או ישיר דרך החשבון */
+const ytRt = (r) => r === 'w' ? t('admYtRtW') : r === 'd' ? t('admYtRtD') : fmt(t('admYtRtP'), { n: +r.slice(1) + 1 });
+const ytSc = (c) => c === 'blocked' ? t('admYtScBlocked') : c === 'login' ? t('admYtScLogin') : c === 'ck' ? t('admYtScCk') : c === 'px' ? t('admYtScPx') : '';
 /* 25/10/2026: ייצוא מלא של הדפדפן (התוסף של Firefox לאנדרואיד מייצא את כל האתרים) — לפני השליחה רק שורות של יוטיוב
    וגוגל, כדי שייכנס במגבלת הגודל. השרתון מסנן שוב (lib/ytck.js) */
 const ytTrim = (s) => String(s || '').replace(/\r/g, '').split('\n').filter((l) => {
@@ -1008,12 +1012,43 @@ const ytTrim = (s) => String(s || '').replace(/\r/g, '').split('\n').filter((l) 
   return f.length === 7 && /(^|\.)(youtube|google)\.com$/.test(f[0].toLowerCase().replace(/^\./, ''));
 }).join('\n');
 const YT_ERR = { not_logged_in: () => t('admYtErrIn'), too_large: () => t('admYtErrBig'), too_many: () => t('admYtErrBig') };
+/* 10/12/2026 (בקשת המשתמש — "פתרון שלא יחזור"): הכתובת הביתית — פרוקסי ISP שרק התעבורה ליוטיוב עוברת דרכו. הכתובות לא
+   חוזרות מהשרתון — רק המארחים (host:port). השרתון בודק (lib/ytck.js normProxy), והעובד בודק לבד ועובר לבאה (yt-canary) */
+function ytPxCard(y) {
+  const c = h('section', 'card adm-card');
+  c.append(h('p', 'adm-sub', y.px ? fmt(t('admYtPxOn'), { h: (y.ph || []).join(' · '), a: ago(y.pat) }) : t('admYtPxOff')), h('p', 'adm-sub', t('admYtPxSub')));
+  const ta = h('textarea', 'adm-search adm-note-in'); ta.rows = 2; ta.placeholder = t('admYtPxPh'); ta.dir = 'ltr'; ta.spellcheck = false; ta.autocomplete = 'off';
+  const save = h('button', 'btn', t('admYtSave')); save.type = 'button';
+  save.addEventListener('click', async () => {
+    if (!ta.value.trim()) return;
+    save.disabled = true; const r = await needYt({ proxy: ta.value.slice(0, 2000) }); save.disabled = false;
+    if (r.ok) { ta.value = ''; flash(t('admSaved')); } else flash(r.error === 'px_many' ? t('admYtPxMany') : r.error ? t('admYtPxErr') : t('admErr'));
+  });
+  const br = h('div', 'btn-row'); br.append(save);
+  if (y.px) {
+    const clr = h('button', 'btn danger-btn', t('admYtPxClr')); clr.type = 'button';
+    clr.addEventListener('click', () => askConfirm(t('admYtPxClrQ'), async () => { const r = await needYt({ proxyClear: true }); flash(r.ok ? t('admSaved') : t('admErr')); }, { danger: true, ok: t('admYtPxClr') }));
+    br.append(clr);
+  }
+  c.append(ta, br);
+  return c;
+}
 page('yt', { tab: 'sys', parent: 'sys', title: () => t('admYt'), render(p) {
   const y = D.yt;
   if (!y) { needYt(); p.append(h('p', 'adm-dt', t('admLoading'))); return; }
+  const top = h('section', 'card adm-card');
+  top.append(h('h2', null, ytLine(y)), h('p', 'adm-sub', t('admYtGen')));
+  // 10/12/2026 (בקשת המשתמש: "פיתרון חינמי קבוע, ללא מגבלה של תעבורה"): מנהרת WARP בשרת — דלוקה כברירת מחדל
+  const wb = h('button', y.w ? 'btn secondary-btn' : 'btn', t(y.w ? 'admYtWOffBtn' : 'admYtWOnBtn')); wb.type = 'button';
+  wb.addEventListener('click', () => {
+    const go = async () => { wb.disabled = true; const r = await needYt({ warp: !y.w }); wb.disabled = false; flash(r.ok ? t('admSaved') : t('admErr')); };
+    if (y.w) askConfirm(t('admYtWOffQ'), go, { danger: true, ok: t('admYtWOffBtn') }); else go();
+  });
+  const wr = h('div', 'btn-row'); wr.append(wb);
+  top.append(h('p', 'adm-sub', t(y.w ? 'admYtWOn' : 'admYtWOff')), wr);
+  p.append(top, h('div', 'adm-lbl', t('admYtPx')), ytPxCard(y), h('div', 'adm-lbl', t('admYtCk')));
   const card = h('section', 'card adm-card');
-  card.append(h('h2', null, ytLine(y)));
-  if (y.on) card.append(h('p', 'adm-sub', fmt(t('admYtN'), { n: y.n, a: ago(y.put || y.at) }) + (y.soon ? ' · ' + t('admYtSoon') : '')));
+  if (y.ac) card.append(h('p', 'adm-sub', fmt(t('admYtN'), { n: y.n, a: ago(y.put || y.at) }) + (y.soon ? ' · ' + t('admYtSoon') : '')));
   card.append(h('p', 'adm-sub', t('admYtSub')));
   const ta = h('textarea', 'adm-search adm-note-in'); ta.rows = 4; ta.placeholder = t('admYtPh'); ta.dir = 'ltr'; ta.spellcheck = false; ta.autocomplete = 'off';
   const fi = h('input'); fi.type = 'file'; fi.accept = '.txt,text/plain'; fi.hidden = true;
@@ -1029,7 +1064,7 @@ page('yt', { tab: 'sys', parent: 'sys', title: () => t('admYt'), render(p) {
   });
   const br = h('div', 'btn-row'); br.append(save, pick);
   card.append(ta, fi, br);
-  if (y.on) {
+  if (y.ac) {
     const clr = h('button', 'btn danger-btn', t('admYtClr')); clr.type = 'button';
     clr.addEventListener('click', () => askConfirm(t('admYtClrQ'), async () => { const r = await needYt({ clear: true }); flash(r.ok ? t('admSaved') : t('admErr')); }, { danger: true, ok: t('admYtClr') }));
     const b2 = h('div', 'btn-row'); b2.append(clr); card.append(b2);
