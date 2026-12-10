@@ -33,15 +33,21 @@ function hasWeekday(a, b) {
   return false;
 }
 function nextYmd(s) { const d = fromYmd(s); d.setDate(d.getDate() + 1); return ymd(d); }
-/* רגע היעד האחרון: היום ב־14:00 שעון ישראל (או אתמול אם עוד לא הגענו) — כמו ibkrAutoTargetMs */
-const AUTO_HOUR_IL = 14;
+/* רגע היעד האחרון: היום ב־00:30 שעון ניו־יורק (או אתמול אם עוד לא הגענו) — כמו ibkrAutoTargetMs.
+   10/12/2026: מ־14:00 בישראל — IBKR מפרסמים את הדוח היומי בסביבות חצות בניו־יורק (docs/ibkr.md) */
+const AUTO_TZ = 'America/New_York';
+const AUTO_HM = [0, 30];
 function autoTargetMs(ms) {
   const p = {};
-  new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' })
+  new Intl.DateTimeFormat('en-US', { timeZone: AUTO_TZ, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' })
     .formatToParts(new Date(ms)).forEach((x) => { p[x.type] = +x.value; });
   const offset = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
-  let t = Date.UTC(p.year, p.month - 1, p.day, AUTO_HOUR_IL, 0, 0) - offset;
+  let t = Date.UTC(p.year, p.month - 1, p.day, AUTO_HM[0], AUTO_HM[1], 0) - offset;
   if (t > ms) t -= 24 * 3600 * 1000;
   return t;
 }
-module.exports = { dateChunks, lastClosedYmd, hasWeekday, nextYmd, autoTargetMs, ymd };
+/* הדוח של היום האחרון עוד לא פורסם (flex_1003) — ניסיון נוסף בריצת הקרון הבאה (כל חצי שעה; 25 דק׳ = מרווח לתזוזה
+   של הטיק), עד 6 שעות אחרי היעד — כמו IBKR_LAG_RETRY_MS / IBKR_LAG_WINDOW_MS באפליקציה */
+const LAG_RETRY_MS = 25 * 60e3;
+const LAG_WINDOW_MS = 6 * 3600e3;
+module.exports = { dateChunks, lastClosedYmd, hasWeekday, nextYmd, autoTargetMs, ymd, LAG_RETRY_MS, LAG_WINDOW_MS };

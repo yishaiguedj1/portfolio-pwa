@@ -1,6 +1,7 @@
 /* סנכרון IBKR ברקע — גם כשהאפליקציה סגורה (בקשת המשתמש 04/10/2026, אחרי שבחר בכך במפורש).
-   GET  (Vercel Cron, פעם ביום אחרי 14:00 שעון ישראל): לכל משתמש רשום — מושך מ־IBKR את מה שחסר מאז
+   GET  (הקרון, מ־00:30 בניו־יורק — 10/12/2026; crons.json): לכל משתמש רשום — מושך מ־IBKR את מה שחסר מאז
         הנתונים שבטלפון ושומר את הדוח המפוענח מוצפן. אידמפוטנטי: לכל משתמש לכל היותר משיכה אחת ליום
+        (ועוד ניסיון כל חצי שעה רק כשהדוח של היום האחרון עוד לא פורסם — flex_1003, עד 6 שעות)
         (גם אם מישהו מבחוץ קורא לכתובת), ותפיסת ריצה עם תנאי מוקדם (updateTime) נגד ריצות מקבילות.
    POST (מהאפליקציה, Origin מאושר + התחברות Google מאומתת בשרתון + משתמש מורשה):
         { op:'status' } · { op:'enable', token, queryId, have } · { op:'disable' }
@@ -90,7 +91,9 @@ async function flexChunk(creds, fd, td, deadline, deps) {
 
 async function runOne(uid, doc, now, deadline, deps) {
   const rec = decode(uid, doc);
-  if (rec.run >= D.autoTargetMs(now)) return 'skip';             // כבר רץ בחלון הזה
+  const target = D.autoTargetMs(now);
+  // כבר רץ בחלון הזה — חוץ מ"הדוח עוד לא פורסם" (10/12/2026): שוב בריצה הבאה, עד סוף חלון הבוקר
+  if (rec.run >= target && !(rec.err === 'flex_1003' && now - rec.run >= D.LAG_RETRY_MS && now < target + D.LAG_WINDOW_MS)) return 'skip';
   // תפיסת הריצה: רק מי שמצליח לכתוב מול אותה גרסת מסמך ממשיך (ריצה מקבילה / קריאה חוזרת — יוצאת)
   if (!(await patch(deps, uid, { run: now }, rec.updateTime))) return 'busy';
   if (!rec.c || !rec.a || !rec.a.from) { await patch(deps, uid, { err: 'bad_record' }); return 'bad'; }
