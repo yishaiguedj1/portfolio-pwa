@@ -50,13 +50,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberSwipeToDismissBoxState
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -217,9 +210,6 @@ private fun Downloads(a: DmActivity, rev: Int, onDetails: (String) -> Unit) {
     val active = shown.filter { it.state != DmState.DONE }
     val done = shown.filter { it.state == DmState.DONE }.sortedByDescending { it.finishedAt }
     val clip by a.clipUrl
-    val snack = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val ctx = LocalContext.current
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (all.size >= 10) item {
@@ -244,25 +234,9 @@ private fun Downloads(a: DmActivity, rev: Int, onDetails: (String) -> Unit) {
         if (all.isNotEmpty() && shown.isEmpty()) item { Text(stringResource(R.string.dmNoMatch), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp)) }
         item { SignInCard(a) }
         if (active.isNotEmpty()) { item { Section(stringResource(R.string.dmActive)) }; items(active, key = { it.id }) { TaskRow(a, it, rev, onDetails) } }
-        if (done.isNotEmpty()) { item { Section(stringResource(R.string.dmDone)) }; items(done.take(50), key = { it.id }) { t ->
-            // החלקה = הסרה מהרשימה (הקובץ נשאר), עם "בטל" — כמו בדואר של Apple
-            val st = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-                if (v != SwipeToDismissBoxValue.Settled) {
-                    DmStore.remove(t.id)
-                    scope.launch {
-                        val r = snack.showSnackbar(ctx.getString(R.string.dmRemoved), ctx.getString(R.string.dmUndo), duration = SnackbarDuration.Short)
-                        if (r == SnackbarResult.ActionPerformed) DmStore.add(t)
-                    }
-                    true
-                } else false
-            })
-            SwipeToDismissBox(st, backgroundContent = {
-                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(Red.copy(alpha = 0.85f)).padding(horizontal = 20.dp),
-                    contentAlignment = Alignment.CenterEnd) { Icon(DmIcons.Delete, null, tint = Color.White) }
-            }) { TaskRow(a, t, rev, onDetails) }
-        } }
+        // בלי החלקה להסרה (בקשת המשתמש 11/12/2026) — הסרה רק בכפתור הפח
+        if (done.isNotEmpty()) { item { Section(stringResource(R.string.dmDone)) }; items(done.take(50), key = { it.id }) { TaskRow(a, it, rev, onDetails) } }
     }
-    SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
 }
 
