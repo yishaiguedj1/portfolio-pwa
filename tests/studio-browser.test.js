@@ -107,7 +107,10 @@ ok(/if\(!M\)\{ch\.postMessage\('!dl'\);return;\}/.test(vjs), 'בלי תפריט 
 ok(/ch\.postMessage\('!q:'\+K\+':'\+k\)/.test(vjs) && /textContent/.test(vjs) && !/innerHTML/.test(vjs), 'בחירה עם המפתח; טקסט התפריט רק כטקסט');
 ok(/BrVideo\.pickOf\(it, dlKey\)/.test(act) && /fun menuPick[\s\S]{0,400}DmPre\.choice\(info, k\) \?: return/.test(act) && /fun mainCands[^\n]*\{\s*if \(t\.private\) return emptyList\(\)/.test(act), 'רק בחירה שהתפריט הציע, לא בטאב פרטי');
 // 26/10/2026: הסרטון הראשי = הדף או הזרם, מה שהצליח (ב־Vimeo הדף נכשל והזרם עבד); הרשימה כמו IDM — איכויות, ושאר הקבצים מקופלים
-ok(/listOfNotNull\(ps\.firstOrNull \{ it\.page \}, ps\.firstOrNull \{ !it\.page && !it\.file \}\)/.test(act) && /mainCands\(t\)\.forEach \{ p -> DmPre\.start/.test(act), 'הדף והזרם נבדקים במקביל');
+ok(/listOfNotNull\(ps\.firstOrNull \{ it\.page \}, ps\.firstOrNull \{ !it\.page && !it\.file && it\.url == m \} \?: ps\.firstOrNull \{ !it\.page && !it\.file \}\)/.test(act) && /mainCands\(t\)\.forEach \{ p -> DmPre\.start/.test(act), 'הדף והזרם נבדקים במקביל');
+// 11/12/2026 (דיווח המשתמש: פרק ב' מתנגן, ירד פרק א'): הזרם הראשי = האחרון שהנגן ביקש (Found.main); החלפה — התפריט מתרענן, ובחירה מתפריט של סרטון אחר לא יורדת
+ok(/val m = t\.found\.main\(\)\?\.url/.test(act) && /if \(t\.found\.main\(\)\?\.url != m0\) t\.mainRev\+\+/.test(act) && /LaunchedEffect\(t\.id, t\.foundN, t\.mainRev,/.test(R('android/app/src/browser/java/io/github/yishaiguedj1/snowball/br/BrUi.kt')), 'הזרם הראשי — האחרון שהנגן ביקש, והתפריט מתעדכן כשהוא מתחלף');
+ok(/t\.menuMain = mainOf\(t\)\.p\?\.url \?: ""/.test(act) && /if \(p\.url != t\.menuMain\) \{ pushDl\(t\); return \}/.test(act), 'בחירה מתפריט שנבנה לסרטון אחר — מרעננים ולא מורידים');
 ok(/DmPre\.quals\(ctx, m\.info\)/.test(ui) && /brMoreFiles/.test(ui) && /a\.menuPick\(t, q\.k\)/.test(ui), 'רשימת ההורדה: שורה לכל איכות, בחירה מורידה מיד, שאר הקבצים מקופלים');
 ok(/if \(ps\.size == 1 && ps\[0\]\.file\) a\.download\(ps\[0\]\)/.test(ui), '⬇ מוריד מיד רק קובץ ישיר יחיד');
 ok(/DmPre\.enqueue\(this, p\.url, info, q, audio/.test(act) && /DmPre\.enqueue\(this, v\.url, v\.info/.test(R('android/app/src/dm/java/io/github/yishaiguedj1/snowball/dm/DmActivity.kt')), 'אותה הוספה מהתפריט ומהגיליון');
@@ -120,7 +123,7 @@ ok(/fun bubbleTap\(\)[\s\S]{0,200}if \(ps\.size == 1 && ps\[0\]\.file\) download
   && /if \(ps\.size == 1 && ps\[0\]\.file\) a\.download\(ps\[0\]\) else a\.pick = true/.test(ui), 'הכפתור = ⬇ בשורת הכתובת (אותה בחירה)');
 ok(/var bubble: Boolean get\(\) = sp\.getBoolean\("bub", true\)/.test(store) && /pickBubble/.test(ui) && /prefs\.bubble = b; cur\?\.let \{ pushDl\(it\) \}/.test(act), 'אפשר לכבות בהגדרות; פועל כברירת מחדל');
 // האיכויות מוכנות מראש
-ok(/LaunchedEffect\(t\.id, t\.foundN, a\.bubble, t\.web, t\.url, t\.embed\) \{\s*a\.pushDl\(t\)\s*if \(t\.foundN > 0\) \{\s*delay\(1500\); a\.prefetch\(t\); a\.pushDl\(t\)/.test(ui) && /if \(m != last\) \{ last = m; a\.pushDl\(t\) \}/.test(ui), 'הסרטון שעל המסך נבדק ברקע, והתפריט עובר לדף כשהבדיקה מסתיימת');
+ok(/LaunchedEffect\(t\.id, t\.foundN, t\.mainRev, a\.bubble, t\.web, t\.url, t\.embed\) \{\s*a\.pushDl\(t\)\s*if \(t\.foundN > 0\) \{\s*delay\(1500\); a\.prefetch\(t\); a\.pushDl\(t\)/.test(ui) && /if \(m != last\) \{ last = m; a\.pushDl\(t\) \}/.test(ui), 'הסרטון שעל המסך נבדק ברקע, והתפריט עובר לדף כשהבדיקה מסתיימת');
 ok(/if \(t\.private \|\| cur !== t \|\| t\.foundN == 0\) return/.test(act) && /ps\.firstOrNull \{ !it\.page && !it\.file \}/.test(act), 'רק הטאב שעל המסך, לא פרטי, ורק מה שנבדק ב־yt-dlp');
 ok(/DmPre\.await\(url\)\?\.let \{ return Found\.Video/.test(R('android/app/src/dm/java/io/github/yishaiguedj1/snowball/dm/DmActivity.kt')), 'מנהל ההורדות לוקח את התוצאה המוכנה');
 ok(/if \(url in busy \|\| fresh\(done\[url\], now\)\) return/.test(pre) && /while \(url in busy\)/.test(pre) && /JSONObject\(e\.info\.toString\(\)\)/.test(pre), 'בדיקה אחת לכל כתובת, מחכים לבדיקה שרצה, ועותק לכל מי שמבקש');

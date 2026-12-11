@@ -19,6 +19,10 @@ class BrTab(val id: Long, url: String, title: String, val private: Boolean, var 
     var title by mutableStateOf(title)
     var progress by mutableIntStateOf(0)
     var foundN by mutableIntStateOf(0)
+    /** 11/12/2026: עולה כשהסרטון הראשי בדף מתחלף (HuntMedia.Found.main — פרק אחר באותו דף) — התפריט שעל הנגן מתעדכן */
+    var mainRev by mutableIntStateOf(0)
+    /** הסרטון שהתפריט שעל הנגן נבנה לו (pushDl) — בחירה מתפריט של סרטון אחר לא יורדת (menuPick) */
+    @Volatile var menuMain = ""
     var canBack by mutableStateOf(false)
     var canFwd by mutableStateOf(false)
     var desktop by mutableStateOf(false)

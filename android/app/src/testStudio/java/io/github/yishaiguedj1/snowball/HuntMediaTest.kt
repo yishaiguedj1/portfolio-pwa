@@ -64,6 +64,35 @@ class HuntMediaTest {
         assertTrue(!HuntMedia.samePage("https://s.com/s/1/abc", "https://s.com/s/1/def"))
     }
 
+    /* 11/12/2026 (דיווח המשתמש: באתר שידורים הנגן מחליף פרק באותו דף — ההורדה הייתה של הפרק הקודם): הראשי = הזרם
+       שהנגן ביקש אחרון; רשימות המשנה שלו (אותה תיקייה / תת־תיקייה / מיד אחריו משרת אחר) לא מחליפות את השורש */
+    @Test fun mainIsLatest() {
+        val f = HuntMedia.Found()
+        val c = { u: String -> HuntMedia.classify(u)!! }
+        assertNull(f.main())
+        f.add(c("https://vod-a.example/ep1/abc/index.m3u8?hdnea=x"), 1_000)
+        f.add(c("https://vod-a.example/ep1/abc/index_720.m3u8?hdnea=x"), 1_200)     // אותה תיקייה
+        f.add(c("https://vod-a.example/ep1/abc/720p/chunks.m3u8"), 60_000)          // תת־תיקייה, הרבה אחר כך (החלפת איכות)
+        assertEquals("https://vod-a.example/ep1/abc/index.m3u8?hdnea=x", f.main()!!.url)
+        // פרק ב' — שרת אחר, חצי שעה אחר כך: הוא הראשי
+        f.add(c("https://cdn-b.example/ep2/index.m3u8?token=a.b.c"), 1_800_000)
+        f.add(c("https://cdn-c.example/ep2/v/720.m3u8"), 1_800_400)                 // רשימת משנה משרת שלישי, מיד אחריו
+        assertEquals("https://cdn-b.example/ep2/index.m3u8?token=a.b.c", f.main()!!.url)
+        // חזרה לפרק א' — הנגן מבקש שוב את אותה רשימה: הוא הראשי שוב (בלי להוסיף שורה)
+        assertTrue(!f.add(c("https://vod-a.example/ep1/abc/index.m3u8?hdnea=y"), 2_400_000))
+        assertEquals("https://vod-a.example/ep1/abc/index.m3u8?hdnea=x", f.main()!!.url)
+        // פרק ג' באותו שרת של פרק א', בתיקייה אחרת — סרטון חדש
+        f.add(c("https://vod-a.example/ep3/def/index.m3u8"), 3_000_000)
+        assertEquals("https://vod-a.example/ep3/def/index.m3u8", f.main()!!.url)
+        // קובץ ישיר לא נחשב זרם ראשי
+        f.add(c("https://files.example/x/trailer.mp4"), 3_100_000)
+        assertEquals("https://vod-a.example/ep3/def/index.m3u8", f.main()!!.url)
+        // בלי זמנים (מסכים שלא מעבירים now) — כמו קודם: הראשון שנמצא
+        val g = HuntMedia.Found()
+        g.add(c("https://a.example/1/m.m3u8")); g.add(c("https://b.example/2/m.m3u8"))
+        assertEquals("https://a.example/1/m.m3u8", g.main()!!.url)
+    }
+
     /* 26/10/2026: נגן ‎<video>‎ שמבקש קובץ בלי סיומת (Range) — ניחוש; קבצים סטטיים לא */
     @Test fun fromRequest() {
         val r = mapOf("Range" to "bytes=0-")

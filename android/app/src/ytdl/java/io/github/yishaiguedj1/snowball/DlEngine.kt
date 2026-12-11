@@ -211,7 +211,10 @@ object DlEngine {
             .addOption("-f", format.ifEmpty { DlProbe.selector(pick.v, pick.a, pick.h) })
             .addOption("--merge-output-format", "mp4/mkv")
             .addOption("--no-mtime").addOption("--continue").addOption("--concurrent-fragments", 4)
-            .addOption("-o", dir.absolutePath + "/%(title).80B [%(id)s].%(ext)s")
+            // 11/12/2026 (דיווח המשתמש: פרק שני באתר שידורים "ההורדה נכשלה" שוב ושוב): בקישור ישיר ל־m3u8 עם אסימון
+            // בצורת JWT (עם נקודות) yt-dlp הגנרי לוקח את ה־id מסוף הכתובת כולל ה־query — מאות תווים, ושם הקובץ עובר
+            // את 255 הבתים (בטלפון זה חוזר כ־Errno 2, לא 36). ה־id מקוצר כמו הכותרת; השם הסופי ממילא מהכותרת (DmName.titled)
+            .addOption("-o", dir.absolutePath + "/%(title).80B [%(id).60B].%(ext)s")
             // 26/10/2026 (דיווח המשתמש: ההתקדמות לא מופיעה לא ב־DM ולא בהתראה): ‎--print‎ מפעיל מצב שקט — ואז yt-dlp לא
             // כותב אף שורת ‎[download] …%‎ לפלט (רק ל־stderr, שהספרייה לא מעבירה). בלי ‎--print‎, עם שורה לכל עדכון; את
             // הקובץ שירד מוצאים בתיקייה של ההורדה (DlProbe.outFile)
