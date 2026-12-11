@@ -156,5 +156,8 @@ function done() {
     ok(/HUNT_ON && !fromHunt/.test(act) && /DlDeep\.fromMedia\(s, u, ref, null\)/.test(act), 'בלי לולאה, והקובץ עם הדף');
     ok(/if \(pre\) \{ L\.n = pre; render\('none'\); return; \}/.test(st) && /if \(pre\) studioProbeRes\(pr\)/.test(st) && /probe: shareProbe/.test(sapp), 'האתר לא פותח שוב את חלון הבדיקה');
   }
+  // 11/12/2026 (דיווח המשתמש: "ההורדה נכשלה" בכל ניסיון, קישור m3u8 עם אסימון JWT): ה־id של yt-dlp הגנרי כולל את ה־query —
+  // בלי קיצור שם הקובץ עובר 255 בתים. גם ה־id וגם הכותרת מקוצרים בתבנית
+  ok(/"\/%\(title\)\.80B \[%\(id\)\.60B\]\.%\(ext\)s"/.test(eng) && !/%\(id\)s/.test(eng), 'שם הקובץ של yt-dlp: id מקוצר (אסימון ארוך בכתובת)');
   console.log('studio-devdl: ' + n + ' בדיקות עברו');
 }
