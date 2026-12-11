@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -50,13 +51,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberSwipeToDismissBoxState
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -217,9 +211,6 @@ private fun Downloads(a: DmActivity, rev: Int, onDetails: (String) -> Unit) {
     val active = shown.filter { it.state != DmState.DONE }
     val done = shown.filter { it.state == DmState.DONE }.sortedByDescending { it.finishedAt }
     val clip by a.clipUrl
-    val snack = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val ctx = LocalContext.current
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (all.size >= 10) item {
@@ -244,25 +235,9 @@ private fun Downloads(a: DmActivity, rev: Int, onDetails: (String) -> Unit) {
         if (all.isNotEmpty() && shown.isEmpty()) item { Text(stringResource(R.string.dmNoMatch), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp)) }
         item { SignInCard(a) }
         if (active.isNotEmpty()) { item { Section(stringResource(R.string.dmActive)) }; items(active, key = { it.id }) { TaskRow(a, it, rev, onDetails) } }
-        if (done.isNotEmpty()) { item { Section(stringResource(R.string.dmDone)) }; items(done.take(50), key = { it.id }) { t ->
-            // החלקה = הסרה מהרשימה (הקובץ נשאר), עם "בטל" — כמו בדואר של Apple
-            val st = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-                if (v != SwipeToDismissBoxValue.Settled) {
-                    DmStore.remove(t.id)
-                    scope.launch {
-                        val r = snack.showSnackbar(ctx.getString(R.string.dmRemoved), ctx.getString(R.string.dmUndo), duration = SnackbarDuration.Short)
-                        if (r == SnackbarResult.ActionPerformed) DmStore.add(t)
-                    }
-                    true
-                } else false
-            })
-            SwipeToDismissBox(st, backgroundContent = {
-                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(Red.copy(alpha = 0.85f)).padding(horizontal = 20.dp),
-                    contentAlignment = Alignment.CenterEnd) { Icon(DmIcons.Delete, null, tint = Color.White) }
-            }) { TaskRow(a, t, rev, onDetails) }
-        } }
+        // בלי החלקה להסרה (בקשת המשתמש 11/12/2026) — הסרה רק בכפתור הפח
+        if (done.isNotEmpty()) { item { Section(stringResource(R.string.dmDone)) }; items(done.take(50), key = { it.id }) { TaskRow(a, it, rev, onDetails) } }
     }
-    SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
 }
 
@@ -377,7 +352,8 @@ private fun TaskRow(a: DmActivity, t: DmTask, rev: Int, onDetails: (String) -> U
                 Icon(catIcon(t), null, tint = catTone(g, cat))
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(t.name.ifEmpty { t.title }.ifEmpty { t.url }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                // השם המלא תמיד — נשבר לשורות, בלי קיצור (בקשת המשתמש 11/12/2026)
+                Text(t.name.ifEmpty { t.title }.ifEmpty { t.url }, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 21.sp)
                 Text(line, style = MaterialTheme.typography.bodySmall,
                     color = if (t.state == DmState.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -392,23 +368,47 @@ private fun TaskRow(a: DmActivity, t: DmTask, rev: Int, onDetails: (String) -> U
             if (ic != null) Box(Modifier.size(36.dp).glassBtn(g, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
                 Icon(ic, null, Modifier.size(18.dp), tint = g.fg)
             }
-            DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem({ Text(stringResource(R.string.dmDetails)) }, { menu = false; onDetails(t.id) })
-                if (t.state == DmState.QUEUED || t.state == DmState.WAITING || t.state == DmState.PAUSED || t.state == DmState.FAILED)
-                    DropdownMenuItem({ Text(stringResource(R.string.dmFirst)) }, { menu = false; DmEngine.startFirst(ctx, t.id) })
-                if ((t.state == DmState.QUEUED || t.state == DmState.WAITING || t.state == DmState.PAUSED) && !t.later)
-                    DropdownMenuItem({ Text(stringResource(R.string.dmLaterAct)) }, { menu = false; DmEngine.setLater(ctx, t.id, true) })
-                if (t.state == DmState.DONE) DropdownMenuItem({ Text(stringResource(R.string.dmShare)) }, { menu = false; a.share(t) })
-                if (t.state == DmState.DONE) DropdownMenuItem({ Text(stringResource(R.string.dmOpenWith)) }, { menu = false; a.openWith(t) })
-                if (t.state == DmState.DONE && t.name.endsWith(".zip", true)) DropdownMenuItem({ Text(stringResource(R.string.dmUnzip)) }, { menu = false; a.unzip(t) })
-                if (t.state == DmState.DONE && isVideo(t) && a.studioHere()) DropdownMenuItem({ Text(stringResource(R.string.dmTranslate)) }, { menu = false; a.translate(t) })
-                DropdownMenuItem({ Text(stringResource(R.string.dmCopyLink)) }, { menu = false; copy(ctx, t.url) })
-                DropdownMenuItem({ Text(stringResource(R.string.dmRemove)) }, { menu = false; DmEngine.delete(ctx, t.id, false) })
-                if (t.state == DmState.DONE) DropdownMenuItem({ Text(stringResource(R.string.dmDeleteFile), color = MaterialTheme.colorScheme.error) },
-                    { menu = false; DmEngine.delete(ctx, t.id, true) })
+            // "⋯" בכל שורה = תפריט ההקשר בזכוכית (גם בלחיצה ארוכה) — כל הפעולות, המחיקה באדום בסוף
+            Box(Modifier.padding(start = 8.dp)) {
+                Box(Modifier.size(36.dp).glassBtn(g, androidx.compose.foundation.shape.CircleShape).clickable { menu = true }, contentAlignment = Alignment.Center) {
+                    Icon(DmIcons.Ellipsis, stringResource(R.string.dmMore), Modifier.size(20.dp), tint = g.fg)
+                }
+                GMenu(menu, { menu = false }, taskActs(a, t, onDetails))
             }
         }
     }
+}
+
+/** הפעולות של שורה, בקבוצות: עיקרית, שיתוף ופתיחה, מידע, הסרה */
+@Composable
+private fun taskActs(a: DmActivity, t: DmTask, onDetails: (String) -> Unit): List<List<GAct>> {
+    val ctx = LocalContext.current
+    val done = t.state == DmState.DONE
+    val waiting = t.state == DmState.QUEUED || t.state == DmState.WAITING || t.state == DmState.PAUSED
+    val main = buildList {
+        when (t.state) {
+            DmState.DONE -> add(GAct(stringResource(R.string.dmOpen), DmIcons.Play) { a.open(t) })
+            DmState.RUNNING, DmState.QUEUED, DmState.WAITING -> add(GAct(stringResource(R.string.dmPause), DmIcons.Pause) { DmEngine.pause(ctx, t.id) })
+            DmState.PAUSED -> add(GAct(stringResource(R.string.dmContinue), DmIcons.Play) { DmEngine.resume(ctx, t.id) })
+            DmState.FAILED -> add(GAct(stringResource(R.string.dmRetry), DmIcons.Retry) { DmEngine.resume(ctx, t.id) })
+        }
+        if (waiting || t.state == DmState.FAILED) add(GAct(stringResource(R.string.dmFirst), DmIcons.First) { DmEngine.startFirst(ctx, t.id) })
+        if (waiting && !t.later) add(GAct(stringResource(R.string.dmLaterAct), DmIcons.Later) { DmEngine.setLater(ctx, t.id, true) })
+    }
+    val share = if (!done) emptyList() else buildList {
+        add(GAct(stringResource(R.string.dmShare), DmIcons.Share) { a.share(t) })
+        add(GAct(stringResource(R.string.dmOpenWith), DmIcons.OpenWith) { a.openWith(t) })
+        if (t.name.endsWith(".zip", true)) add(GAct(stringResource(R.string.dmUnzip), DmIcons.Unzip) { a.unzip(t) })
+        if (isVideo(t) && a.studioHere()) add(GAct(stringResource(R.string.dmTranslate), DmIcons.Translate) { a.translate(t) })
+    }
+    val info = listOf(
+        GAct(stringResource(R.string.dmDetails), DmIcons.Info) { onDetails(t.id) },
+        GAct(stringResource(R.string.dmCopyLink), DmIcons.Link) { copy(ctx, t.url) })
+    val remove = buildList {
+        add(GAct(stringResource(R.string.dmRemove), DmIcons.RemoveList, danger = !done) { DmEngine.delete(ctx, t.id, false) })
+        if (done) add(GAct(stringResource(R.string.dmDeleteFile), DmIcons.Delete, danger = true) { DmEngine.delete(ctx, t.id, true) })
+    }
+    return listOf(main, share, info, remove)
 }
 
 private fun copy(ctx: android.content.Context, s: String) {
