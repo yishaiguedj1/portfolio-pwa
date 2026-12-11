@@ -45,6 +45,8 @@ object HuntMedia {
     }
 
     const val GRACE = 1500L
+    /** רשימות משנה שהנגן מבקש מיד אחרי הרשימה הראשית (גם משרת אחר) — אותו סרטון. החלפת פרק = בקשה חדשה הרבה אחרי זה */
+    const val JOIN = 3000L
 
     /** אותו "חלק" בדף — בלי ה־#: שינוי של נתיב או של שאילתה = שיעור / סרטון אחר */
     fun samePage(a: String, b: String): Boolean = a.substringBefore('#') == b.substringBefore('#')
@@ -111,21 +113,56 @@ object HuntMedia {
     class Found {
         private val byKey = LinkedHashMap<String, Hit>()
         private val at = HashMap<String, Long>()
+        /* 11/12/2026 (דיווח המשתמש באתר שידורים: "מתנגן עכשיו" פרק ב', ההורדה — פרק א' בשם של פרק ב'): הנגן מחליף פרק
+           בתוך אותו דף, והסרטון הראשי היה "הזרם הראשון שנמצא" — של הפרק הקודם. עכשיו כל זרם (HLS/DASH) שייך לקבוצה:
+           הרשימה הראשית והרשימות שלה (אותו שרת ואותה תיקייה או תת־תיקייה, או מיד אחריה — JOIN). הראשי = השורש של הקבוצה
+           שהנגן ביקש ממנה אחרונה (גם בקשה חוזרת לכתובת שכבר ברשימה — חזרה לפרק הקודם) */
+        private val grp = HashMap<String, Int>()
+        private val gHost = HashMap<Int, Pair<String, String>>()   // קבוצה → השרת והתיקייה של השורש
+        private val gStart = HashMap<Int, Long>()
+        private var gNext = 0
+        private var tick = 0L   // סדר הבקשות — גם כשהזמן זהה (בדיקות, שתי בקשות באותה אלפית)
+        private val gSeq = HashMap<Int, Long>()
         val list: List<Hit> get() = byKey.values.sortedBy { it.kind.ordinal }
 
-        /** true = חדש. now = מתי נראה (לניקוי במעבר בין חלקים באותו דף — navigated) */
+        /** true = חדש. now = מתי נראה (לניקוי במעבר בין חלקים באותו דף — navigated). בקשה חוזרת — מעדכנת את הקבוצה שלה */
         fun add(h: Hit, now: Long = 0L): Boolean {
             val k = keyOf(h.url)
-            if (byKey.containsKey(k)) return false
+            if (byKey.containsKey(k)) { at[k] = now; grp[k]?.let { touch(it) }; return false }
             // רשימת HLS "ראשית" (master) מכילה את האחרות — אם כבר יש אחת מאותו שרת, רשימת משנה לא נוספת
-            if (h.kind == Kind.HLS && byKey.values.any { it.kind == Kind.HLS && it.host == h.host && it.url.contains("master", true) } && !h.url.contains("master", true)) return false
+            if (h.kind == Kind.HLS && !h.url.contains("master", true)) {
+                val m = byKey.entries.firstOrNull { it.value.kind == Kind.HLS && it.value.host == h.host && it.value.url.contains("master", true) }
+                if (m != null) { grp[m.key]?.let { touch(it) }; return false }
+            }
             if (byKey.size >= 30) return false
             byKey[k] = h
             at[k] = now
+            if (h.kind != Kind.FILE) grp[k] = groupOf(h.host, dirOf(k), now)
             return true
         }
 
-        fun clear() { byKey.clear(); at.clear() }
+        private fun dirOf(key: String) = key.substringBeforeLast('/') + "/"
+
+        private fun touch(g: Int) { gSeq[g] = ++tick }
+
+        /** אותו שרת ואותה תיקייה (או תת־תיקייה) = אותו סרטון; אחרת — מיד אחרי השורש האחרון (רשימות משנה בשרת אחר); אחרת — סרטון חדש */
+        private fun groupOf(host: String, dir: String, now: Long): Int {
+            val live = grp.values.toSet()
+            val same = live.filter { g -> gHost[g]?.let { (h, d) -> h == host && (dir.startsWith(d) || d.startsWith(dir)) } == true }
+                .maxByOrNull { gSeq[it] ?: 0L }
+            val g = same ?: live.maxByOrNull { gStart[it] ?: 0L }?.takeIf { now - (gStart[it] ?: 0L) in 0..JOIN }
+                ?: gNext++.also { gHost[it] = host to dir; gStart[it] = now }
+            touch(g)
+            return g
+        }
+
+        /** הסרטון הראשי (זרם, לא קובץ): הראשון שנמצא בקבוצה שהנגן ביקש ממנה אחרונה. null = אין זרם */
+        fun main(): Hit? {
+            val g = grp.values.toSet().maxByOrNull { gSeq[it] ?: 0L } ?: return null
+            return byKey.entries.firstOrNull { grp[it.key] == g }?.value
+        }
+
+        fun clear() { byKey.clear(); at.clear(); grp.clear(); gHost.clear(); gStart.clear(); gSeq.clear() }
 
         /**
          * 25/10/2026 (דיווח המשתמש — קורס ב־schooler.biz): אתר של "דף אחד" מחליף שיעור בלי טעינת דף (pushState),
@@ -134,7 +171,7 @@ object HuntMedia {
          */
         fun navigated(now: Long, grace: Long = GRACE): Boolean {
             val old = at.filterValues { now - it > grace }.keys
-            old.forEach { byKey.remove(it); at.remove(it) }
+            old.forEach { byKey.remove(it); at.remove(it); grp.remove(it) }
             return old.isNotEmpty()
         }
         val size get() = byKey.size
