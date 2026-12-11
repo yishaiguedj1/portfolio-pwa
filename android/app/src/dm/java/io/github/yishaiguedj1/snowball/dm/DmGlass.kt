@@ -1,5 +1,6 @@
 package io.github.yishaiguedj1.snowball.dm
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +9,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -18,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -212,5 +217,35 @@ fun GlassDock(items: List<Pair<ImageVector, String>>, selected: Int, modifier: M
                 }
             }
         }
+    }
+}
+
+/* תפריט הקשר בזכוכית (11/12/2026, בקשת המשתמש — לפי ת־עיצוב): לוח מעוגל, השורה = כיתוב בהתחלה וסמל בסוף,
+   קו שיער בין שורות של אותה קבוצה ופס עבה בין קבוצות, פעולה הרסנית באדום ותמיד אחרונה */
+data class GAct(val label: String, val icon: ImageVector, val danger: Boolean = false, val onClick: () -> Unit)
+
+@Composable
+fun GMenu(expanded: Boolean, onDismiss: () -> Unit, groups: List<List<GAct>>) {
+    val g = LocalDmG.current
+    DropdownMenu(expanded, onDismiss, Modifier.width(264.dp), shape = RoundedCornerShape(22.dp), containerColor = g.dialog,
+        tonalElevation = 0.dp, shadowElevation = 14.dp, border = BorderStroke(0.5.dp, g.hair)) {
+        groups.filter { it.isNotEmpty() }.forEachIndexed { gi, acts ->
+            if (gi > 0) Box(Modifier.fillMaxWidth().height(8.dp).background(g.fill))
+            acts.forEachIndexed { i, act ->
+                if (i > 0) Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(0.5.dp).background(g.hair))
+                GMenuRow(act, onDismiss)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GMenuRow(act: GAct, close: () -> Unit) {
+    val g = LocalDmG.current
+    val c = if (act.danger) StRed else g.fg
+    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp).clickable { close(); act.onClick() }.padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(act.label, Modifier.weight(1f), color = c, fontSize = 16.5.sp)
+        Icon(act.icon, null, Modifier.padding(start = 12.dp).size(21.dp), tint = c)
     }
 }
