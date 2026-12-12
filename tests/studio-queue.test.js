@@ -221,6 +221,12 @@ ok(/sid: job\.spec\.bt === 1 \? null : ''/.test(api) && /sid: null \}, 30\)/.tes
     && !S.bfOpen(null, now) && S.bfAge({}, now) === 0, 'bfOpen: לפי qt (מתי נחסמה לראשונה), אחרת fired; מ־45 דק׳ — לפי הסדר');
   ok(JSON.stringify(S.normMp({ p: 0, s: 1, a: 1, ca: 2048.4, x: 'y' })) === '{"p":0,"s":1,"a":1,"ca":2048}' && S.normMp({ p: 'x', ca: -1 }) === null
     && S.normMp(null) === null && S.normMp([]) === null && S.normHb({ mp: { a: 1 } }).mp.a === 1 && S.normHb({}).mp === null, 'normMp: דגלים ומספר בלבד');
+// 12/12/2026 (הדלקת גל 3): מנהל המשאבים למסך השרת — מספרים בגבולות וקוד פקודה בלבד; בלי h/cap — null
+ok(JSON.stringify(S.normRm({ h: 2, w: 1, c: 0, mb: 9000.4, cap: 20000, kl: 0, hn: 3, wn: 2, wx: 400, wa: 250, n: 12, bd: 0, pr: 81, prk: 'align', pv: 44, pvk: 'asr', sm: 8, ps: 0, x: 'y' }))
+  === '{"h":2,"w":1,"c":0,"mb":9000,"cap":20000,"kl":0,"hn":3,"wn":2,"wx":400,"wa":250,"n":12,"bd":0,"pr":81,"pv":44,"sm":8,"ps":0,"prk":"align","pvk":"asr"}'
+  && S.normRm({ h: 1, cap: 100, prk: '/etc/x', pv: -1, w: 1e9 }).prk === undefined && S.normRm({ h: 1, cap: 100, pv: -1 }).pv === undefined
+  && S.normRm({ h: 1 }) === null && S.normRm(null) === null && S.normRm([]) === null && S.normHb({ rm: { h: 0, cap: 5 } }).rm.cap === 5 && S.normHb({}).rm === null,
+'normRm: מספרים וקודי פקודה בלבד');
   ok(JSON.stringify(S.normMm({ tt: [4400, 2], pk: [['tt', 60, 3100, 'bn']] })) === '{"tt":[4400,2],"pk":[["tt",60,3100,"bn"]]}', 'normMm: גם הזנב של תרגום (tt)');
   const adm = fs.readFileSync(path.join(root, 'admin-app.js'), 'utf8');
   const mk = (src) => (src.match(/const MM_K = (\[[^\]]*\])/) || [])[1];

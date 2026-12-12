@@ -2510,11 +2510,13 @@ def rm_started(rmh, pid):
 def rm_tick(rmh, pid):
     """מתוך לולאת הפלט: השיא הווירטואלי (למדידת היחס לתקרה), ופעם ב־RM_TICK_S — כמה עבודות חולקות את השלב הכבד."""
     now = time.time()
+    if now >= rmh.get('nv', 0):              # 12/12/2026: VmPeak כל 5 שנ׳ (היה כל 30 — שלב קצר נשאר בלי מדידה)
+        rmh['nv'] = now + 5.0
+        rmh['vp'] = max(rmh['vp'], _vm_peak(pid))
     if now < rmh['next']:
         return
     rmh['next'] = now + RM_TICK_S
     try:
-        rmh['vp'] = max(rmh['vp'], _vm_peak(pid))
         import rm as RM
         h = int(RM.status().get('h') or 0)
         rw_set({'w': 's', 'k': rmh['kk'], 'n': h - 1} if h > 1 else None)
@@ -2525,7 +2527,7 @@ def rm_tick(rmh, pid):
 def rm_ended(rmh, rc, rss, tail):
     """השריון חוזר; מה שנמדד — למנהל (רק בהצלחה). pre = נעצר בבלם; oom = חרג (MemoryError / נהרג)."""
     try:
-        rmh['pre'] = rmh['c'].free(rss=rss, vp=rmh.get('vp', 0), bad=rc != 0)
+        rmh['pre'] = rmh['c'].free(rss=rss, vp=rmh.get('vp', 0), bad=rc != 0, asl=rmh.get('as', 0))
         rmh['oom'] = rc != 0 and not rmh['pre'] and (rc in (-9, 137) or any(_OOM_RE.search(x) for x in tail))
         if rmh.get('vp') or rmh.get('as'):
             print('· vt ' + rmh['k'] + ': שיא ' + str(int(rss or 0)) + 'MB, וירטואלי ' + str(rmh.get('vp', 0)) + 'MB, תקרה ' + str(rmh.get('as', 0)) + 'MB')
