@@ -1328,8 +1328,6 @@ he: {
   pieCash: 'מזומן',
   pieCashUsdS: 'דולרים',
   pieCashIlsS: 'שקלים',
-  pieCashUsd: 'מזומן בדולרים',
-  pieCashIls: 'מזומן בשקלים',
   myPortfolio: 'התיק שלי',
   pfHoldingsLegend: 'התיק שלי',
   pfNoteManualTwr: 'תשואה משוקללת־זמן (TWR) בדולרים מהעסקאות הידניות — קנייה ומכירה לא נספרות כרווח, כמו ב־IBKR.',
@@ -3239,8 +3237,6 @@ en: {
   pieCash: 'Cash',
   pieCashUsdS: 'USD',
   pieCashIlsS: 'ILS',
-  pieCashUsd: 'Cash · USD',
-  pieCashIls: 'Cash · ILS',
   myPortfolio: 'My portfolio',
   pfHoldingsLegend: 'My portfolio',
   pfNoteManualTwr: 'Time-weighted return (TWR) in USD from your manual trades — buys and sells are not counted as gains, like IBKR.',
@@ -13113,11 +13109,11 @@ function drawPie() {
   const slicesUnique = pieDedupeColors(slices);
   // המזומן = פרוסה משלו, כך שאחוז כל מניה הוא מתוך כל התיק (מניות + מזומן)
   const cashV = slicesUnique.length ? pieCashUSD(DB.cash, state.fx) : 0;
-  // 12/12/2026: פרוסה לכל מטבע (pieCashSlices); כשיש שני מטבעות — התווית בעוגה היא שם המטבע, והאריח מציג את סימן המטבע של הפרוסה
+  // 12/12/2026: פרוסה לכל מטבע (pieCashSlices); כשיש שני מטבעות — התווית בעוגה ובמקרא היא שם המטבע ("מזומן בדולרים" נחתך בעמודת המקרא), והאריח מציג את סימן המטבע של הפרוסה
   const cashSl = cashV ? pieCashSlices(DB.cash, state.fx) : [];
   for (const c of cashSl) {
     const il = c.cur === 'ILS';
-    slicesUnique.push({ sym: il ? PIE_CASH_ILS : PIE_CASH, name: il ? t('pieCashIls') : t('pieCashUsd'), value: c.value, cash: true, cur: c.cur,
+    slicesUnique.push({ sym: il ? PIE_CASH_ILS : PIE_CASH, name: t('pieCash'), value: c.value, cash: true, cur: c.cur,
       color: il ? PIE_CASH_COLOR_ILS : PIE_CASH_COLOR, short: cashSl.length > 1 ? (il ? t('pieCashIlsS') : t('pieCashUsdS')) : t('pieCash') });
   }
   const total = slicesUnique.reduce((a, s) => a + s.value, 0);
@@ -13570,7 +13566,7 @@ function drawPie() {
       '<span class="pie-leg-logo' + (s.cash ? ' cash' : (e && e.ready && e.light ? ' inv' : '') + (e && e.ready ? ' ld' : '')) + '">' + // 12/12: ld — הלוגו נטען, בלי האות מאחוריו
       '<span class="pie-leg-fb">' + esc(s.cash ? (s.cur === 'ILS' ? '₪' : '$') : (normalizeSym(s.sym) || '?').charAt(0)) + '</span>' +
       (src && !(e && e.failed) ? '<img src="' + src + '" alt="" loading="lazy" decoding="async" data-err="hide-self">' : '') + '</span>' +
-      '<span class="lg-name">' + (s.cash ? '<span class="lg-sym">' + esc(s.name) + '</span>' : '<bdi dir="ltr" class="lg-sym' + (pxOvr(s.sym) !== null ? ' px-ovr' : '') + '">' + esc(s.sym) + '</bdi>') +
+      '<span class="lg-name">' + (s.cash ? '<span class="lg-sym">' + esc(s.short) + '</span>' : '<bdi dir="ltr" class="lg-sym' + (pxOvr(s.sym) !== null ? ' px-ovr' : '') + '">' + esc(s.sym) + '</bdi>') +
       '</span>' +
       '<span class="lg-bar" aria-hidden="true"><i style="width:' + Math.max(2, s.value / maxV * 100).toFixed(1) + '%;background:' + s.color + '"></i></span>' +
       // 25/11/2026: מחיר לבדיקה — האחוז של כל שורה זז (הסך השתנה), והשווי של המניה ששונתה

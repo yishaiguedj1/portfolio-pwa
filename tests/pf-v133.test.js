@@ -157,9 +157,9 @@ function makeSandbox() {
     DB.cash = { usd: 1000, ils: 3100 }; // = $2,000
     drawPie();
   `);
-  ok(legendChildren.length === 4, 'מזומן (12/12/2026): שורה לכל מטבע במקרא — דולרים ושקלים');
-  const usdLi = legendChildren.find((li) => /lg-sym">מזומן בדולרים</.test(li.innerHTML));
-  const ilsLi = legendChildren.find((li) => /lg-sym">מזומן בשקלים</.test(li.innerHTML));
+  ok(legendChildren.length === 4, 'מזומן (12/12/2026): שורה לכל מטבע במקרא — דולרים ושקלים; מטבע אחד — "מזומן"');
+  const usdLi = legendChildren.find((li) => /lg-sym">דולרים</.test(li.innerHTML));
+  const ilsLi = legendChildren.find((li) => /lg-sym">שקלים</.test(li.innerHTML));
   ok(usdLi && /14\.3%/.test(usdLi.innerHTML), 'מזומן בדולרים: 1,000 מתוך 7,000 = 14.3%');
   ok(ilsLi && /14\.3%/.test(ilsLi.innerHTML), 'מזומן בשקלים: 3,100₪ = 1,000$ מתוך 7,000 = 14.3%');
   ok(usdLi && /pie-leg-fb">\$</.test(usdLi.innerHTML) && ilsLi && /pie-leg-fb">₪</.test(ilsLi.innerHTML), 'מזומן: סימן המטבע של הפרוסה עצמה ($ / ₪)');
@@ -167,7 +167,7 @@ function makeSandbox() {
   ok(/background:#C7C7CC/i.test(usdLi.innerHTML) && /background:#A1A1A6/i.test(ilsLi.innerHTML), 'מזומן: צבע נפרד לכל מטבע');
   legendChildren.length = 0;
   run(`state.currency = 'ILS'; drawPie(); state.currency = 'USD';`);
-  const usdLiIls = legendChildren.find((li) => /lg-sym">מזומן בדולרים</.test(li.innerHTML));
+  const usdLiIls = legendChildren.find((li) => /lg-sym">דולרים</.test(li.innerHTML));
   ok(usdLiIls && /pie-leg-fb">\$</.test(usdLiIls.innerHTML), 'מזומן בדולרים: סימן $ גם כשהתצוגה בשקלים');
   const sl = A('pieCashSlices');
   ok(JSON.stringify(sl({ usd: 1000, ils: 3100 }, 3.1)) === JSON.stringify([{ cur: 'USD', value: 1000 }, { cur: 'ILS', value: 1000 }]), 'pieCashSlices: שני מטבעות — שתי פרוסות');
@@ -183,7 +183,7 @@ function makeSandbox() {
   ok(A('pieCashUSD')({ usd: -500, ils: 0 }, 3.1) === 0, 'יתרה שלילית (מינוף) — לא פרוסה');
   legendChildren.length = 0;
   run(`DB.cash = { usd: 20000, ils: 0 }; drawPie();`);
-  ok(/lg-sym">מזומן בדולרים</.test(legendChildren[legendChildren.length - 1].innerHTML), 'מזומן תמיד אחרון במקרא — גם כשהוא הגדול');
+  ok(/lg-sym">מזומן</.test(legendChildren[legendChildren.length - 1].innerHTML), 'מזומן תמיד אחרון במקרא — גם כשהוא הגדול');
   ok(/pie-leg-logo cash/.test(legendChildren[legendChildren.length - 1].innerHTML), 'מזומן: אריח בצבע המערכת (cash)');
   const segs = A('state').pieGeom.segs;
   ok(segs[segs.length - 1].sym === A('PIE_CASH'), 'מזומן: הפרוסה האחרונה בעוגה (משמאל, לפני 12)');
