@@ -32,6 +32,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import job as J  # noqa: E402
+import rm as RM  # noqa: E402
+import warp  # noqa: E402
 
 TOKEN_RE = re.compile(r'^[A-Za-z0-9_-]{32,128}$')
 POLL_S = float(os.environ.get('SNB_POLL_S', '20'))
@@ -259,8 +261,8 @@ def poll(server: str, tok: str, op: str = 'poll', busy: str = '', fit: dict | No
                 out['vi'] = 1                          # 9/11/2026 (גל 0): ניתוח סרטונים — perf_kind / MEM_PRIOR['vi']
             if jb.get('vo') == 1:
                 out['vo'] = 1                          # PR 1.2ג: "אמת שוב" — רק האימות (קל, כמו גיליון ה־AI)
-            if jb.get('mk') in ('ka', 'vh', 'vx'):
-                out['mk'] = jb['mk']                   # 18/11/2026: המסלול לזיכרון — mem_kind
+            if jb.get('mk') in ('ka', 'vh', 'vx', 'lf'):
+                out['mk'] = jb['mk']                   # 18/11/2026: המסלול לזיכרון — mem_kind (6/12: lf — שדרוג פריטי ספרייה)
             if isinstance(jb.get('dur'), (int, float)) and 0 < jb['dur'] <= 86400:
                 out['dur'] = jb['dur']                 # 21/10/2026: אורך הסרטון — להזמנת הזיכרון
             return {'job': out}
@@ -586,7 +588,8 @@ def proc_snapshot(pgid: int) -> list:
                 continue
             rss = int((d / 'statm').read_text().split()[1]) * page
             cl = (d / 'cmdline').read_bytes().replace(b'\0', b' ').decode('utf-8', 'replace').strip()
-            cl = re.sub(r'(--key[ =])\S+', r'\1⟨key⟩', cl)[:300]
+            cl = re.sub(r'(--key[ =])\S+', r'\1⟨key⟩', cl)
+            cl = re.sub(r'(--proxy[ =])\S+', r'\1⟨px⟩', cl)[:300]     # 10/12/2026: היציאה הביתית — משתמש וסיסמה בכתובת
             out.append({'pid': int(d.name), 'cm': re.sub(r'[^\w.:@/+-]', '_', comm)[:40], 's': f[0][:1],
                         'wc': re.sub(r'[^\w.]', '', _read(d / 'wchan').decode('ascii', 'replace'))[:48],
                         'rss': rss, 'cpu': round((int(f[11]) + int(f[12])) / tick, 1), 'th': int(f[17]), 'cl': cl})
@@ -897,13 +900,17 @@ def handle(jb: dict, server: str, tok: str = '') -> int:
 # של הקונטיינר, פחות מרווח בטחון. PSI (לחץ זיכרון של הקרנל) = בלם: בלחץ לא מכניסים כלום.
 # כל עבודה רצה בתהליך בן משלו (agent.py --slot) עם תיקיית מצב ותיקיית עבודה משלה (SNB_STATE/VT_WORK = s<n>) —
 # job.py לא השתנה: הוא בטוח שהוא לבד. השיא האמיתי של כל עבודה נמדד (RSS של כל התהליכים שלה) ונלמד.
-SLOTS_MAX = 4
+SLOTS_MAX = 8                       # 6/12/2026 (גל 3): עם מנהל המשאבים (SNB_RM) — עד 8 עבודות פעילות
+SLOTS_OLD = 4                       # בלעדיו — כמו עד היום
+_rm = None                          # 6/12/2026 (גל 3): הספר של מנהל המשאבים (RM.Ledger, ‏rm_start) — None = כבוי (כמו היום)
 MEM_DB = Path(os.environ.get('SNB_MEM_DB', '/cache/snb-mem.json'))
 # השיא הצפוי לפי סוג העבודה: [קבוע MB, MB לדקת סרטון]. תרגום: היישור ב־ONNX תחת gVisor 4.2GB ל־5 דק׳ (נמדד 10/10),
 # ‏CTC לפני השחרור 5.3GB לשעה ועשרים (20/10) — לכן קבוע גבוה ושיפוע מתון. הפקה מחדש = צריבה; גיליון AI = קריאות בלבד.
 # vi (9/11/2026, ניתוח סרטונים — גל 0): כמו tr, כי היישור הוא השיא (התוכנית 3.3); = MEM_VI ב־analyze.py. ה־0.4 מכייל מהמדידה
 MEM_PRIOR = {'tr': (4600, 22), 'rr': (2200, 6), 'ai': (700, 0), 'dx': (400, 0), 'vi': (4600, 22), 'lb': (700, 0),   # dx — רק העתקה · lb — הורדה וקידוד 240p (= fit.ai בשרתון)
-             'ka': (4600, 22), 'vh': (4600, 22), 'tt': (3400, 6)}
+             'ka': (4600, 22), 'vh': (4600, 22), 'tt': (3400, 6), 'lf': (1000, 0)}
+# lf (6/12/2026): שדרוג פריטי ספרייה ישנים (job.lib_fix, dx עם fix) — קידוד מחדש של הווידאו כשהמפתחות רחוקים: 1080p עם 8
+# תהליכונים נמדד ~430MB (ladder.REKEY_THREADS); הקבוע שמרני ל־4K ונלמד מהשיא. השרתון שולח mk 'lf' (= memClass)
 # tt (4/12/2026, גל 1 של מנהל העבודות — docs/studio-scheduler-research.md): הזנב של תרגום (job.tr_tail — אחרי היישור וה־CTC,
 # ואחרי הצירוף המאוחר): Claude, איכויות הצפייה (מושהות בצריבה אבל תופסות זיכרון), הצריבה (קידוד נמדד עד 1.3GB בניתוח) והשמירה.
 # הקבוע שמרני (צריבה ~2.2GB כמו ה־prior של rr + האיכויות ~1GB); נלמד מהשיא שנמדד בזנב של כל תרגום (Slot.tpk), כמו כל מסלול
@@ -912,11 +919,26 @@ MEM_PRIOR = {'tr': (4600, 22), 'rr': (2200, 6), 'ai': (700, 0), 'dx': (400, 0), 
 # קריוקי (הפרדת קול ב־roformer + ivrit + CTC ב־torch) נמדד כ"תרגום" (Parakeet + Qwen ב־ONNX), וניתוח בעברית (ivrit +
 # zipformer + CTC) כמו ניתוח באנגלית. ka = קריוקי, vh = ניתוח בעברית, vx = ניתוח "אוטומטי" (הגבוה מבין vi ו־vh, ונלמד
 # כ־vh). השרתון שולח mk בלקיחה — = memClass ב־ibkr-proxy/lib/studio.js
-MEM_MK = {'tr': ('ka',), 'vi': ('vh', 'vx')}
+MEM_MK = {'tr': ('ka',), 'vi': ('vh', 'vx'), 'dx': ('lf',)}
 MEM_OLD_KA_S = 900                  # מדידה ישנה של "תרגום" (לפני הפיצול) עד 15 דק׳ — כנראה שיר קריוקי
 MEM_VIEW = ('tr', 'ka', 'vi', 'vh', 'rr', 'tt')   # למסך השרת (hb.mm). tt — הזנב של תרגום (4/12/2026)
 MEM_DB_N = 90                       # 4/12/2026: כמה מדידות נשמרות (היו 60) — תרגום רושם עכשיו שתיים: העבודה כולה והזנב
 MEM_ST_RE = re.compile(r'^[a-z0-9_]{1,8}$')
+# 5/12/2026 (גל 2 של מנהל העבודות — docs/studio-scheduler-research.md, סעיף 7.2): הקול נקרא מהדיסק לפי חלק (vt/wav.py),
+# ולכן השיא כמעט לא גדל עם האורך: היישור 4017MB ב־60 דק׳ ו־4485 ב־270 (לפני: 6647 ו־9444). השיפוע של תרגום יורד ל־8 —
+# מעל כל שיפוע שנמדד אחרי (7.3 בין 10 ל־60 דק׳, 2.2 בין 60 ל־270). כל מדידה נרשמת עם הדור שלה (שדה חמישי): מדידה
+# מלפני גל 2 מנוכה בשיפוע הישן, כך שעבודה ארוכה ישנה לא מנפחת את הקבוע. ‏SNB_WAV_LAZY=off — הכל כמו קודם (דור 1).
+# ‏ka/vi/vh לא שונו: לא נמדדו (קריוקי וניתוח בעברית — ivrit ו־CTC ב־torch, לא דרך wav.py)
+MEM_SLOPE_W2 = {'tr': 8}
+
+
+def mem_gen() -> int:
+    return 1 if os.environ.get('SNB_WAV_LAZY', '').lower() in ('off', '0') else 2
+
+
+def mem_slope(kind: str, gen: int | None = None) -> float:
+    gen = mem_gen() if gen is None else gen
+    return MEM_SLOPE_W2[kind] if gen >= 2 and kind in MEM_SLOPE_W2 else MEM_PRIOR.get(kind, MEM_PRIOR['tr'])[1]
 
 
 def perf_kind(jb: dict) -> str:
@@ -950,9 +972,13 @@ def slots_max() -> int:
     """כמה עבודות לכל היותר במקביל. SNB_SLOTS קובע; אחרת לפי הליבות — לפחות 4 ליבות לעבודה (יישור וצריבה מוגבלים
     במעבד: שתי עבודות על 4 ליבות לא מסיימות מהר יותר מאחת אחרי השנייה, רק מאחרות את שתיהן)."""
     v = os.environ.get('SNB_SLOTS', '')
+    if _rm is not None:
+        # 6/12/2026 (גל 3 — docs/studio-scheduler-research.md 4.4): העבודות נכנסות מיד, והשלבים הכבדים מחכים לתורם במנהל
+        # המשאבים (שריון לשלב + אסימון מעבד). המעבד מתחלק בסבב, ולכן התקרה היא מספר העבודות הפעילות (N = 8), לא הליבות
+        return min(SLOTS_MAX, int(v)) if v.isdigit() and int(v) > 0 else RM.N_JOBS
     if v.isdigit() and int(v) > 0:
-        return min(SLOTS_MAX, int(v))
-    return max(1, min(SLOTS_MAX, cpus_allowed() // 4))
+        return min(SLOTS_OLD, int(v))
+    return max(1, min(SLOTS_OLD, cpus_allowed() // 4))
 
 
 def _read_int(p) -> int | None:
@@ -992,12 +1018,14 @@ def mem_pressure() -> float:
 
 
 def _mem_raw() -> list:
-    """המדידות כפי שנשמרו: [סוג, שניות, שיא MB] (עד 18/11/2026) או [סוג, שניות, שיא MB, השלב בשיא] — 60 האחרונות."""
+    """המדידות כפי שנשמרו: [סוג, שניות, שיא MB] (עד 18/11/2026), [..., השלב בשיא], ומ־5/12/2026 [..., השלב, הדור]
+    (mem_gen — 2 = הקול לפי חלק) — MEM_DB_N האחרונות."""
     try:
         d = json.loads(MEM_DB.read_text(encoding='utf-8'))
-        return [x for x in d if isinstance(x, list) and len(x) in (3, 4) and x[0] in MEM_PRIOR
+        return [x for x in d if isinstance(x, list) and len(x) in (3, 4, 5) and x[0] in MEM_PRIOR
                 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in x[1:3])
-                and (len(x) == 3 or isinstance(x[3], str))][-MEM_DB_N:]
+                and (len(x) == 3 or isinstance(x[3], str))
+                and (len(x) < 5 or (isinstance(x[4], int) and not isinstance(x[4], bool)))][-MEM_DB_N:]
     except (OSError, ValueError, TypeError):
         return []
 
@@ -1014,7 +1042,7 @@ def mem_samples() -> list:
         elif len(x) == 3 and k == 'vi':
             out += [['vi', d, pk], ['vh', d, pk]]
         else:
-            out.append([k, d, pk])
+            out.append([k, d, pk] + ([x[4]] if len(x) == 5 else []))
     return out
 
 
@@ -1027,7 +1055,7 @@ def mem_note(kind: str, dur_s: float, peak_mb: float, st: str = ''):
     st = st if isinstance(st, str) and MEM_ST_RE.match(st) else ''
     try:
         MEM_DB.parent.mkdir(parents=True, exist_ok=True)
-        MEM_DB.write_text(json.dumps((_mem_raw() + [[kind, round(dur_s or 0), round(peak_mb), st]])[-MEM_DB_N:]), encoding='utf-8')
+        MEM_DB.write_text(json.dumps((_mem_raw() + [[kind, round(dur_s or 0), round(peak_mb), st] + ([mem_gen()] if mem_gen() >= 2 else [])])[-MEM_DB_N:]), encoding='utf-8')
     except OSError:
         pass
 
@@ -1040,8 +1068,10 @@ def mem_model(kind: str, samples: list | None = None) -> tuple[int, float]:
     """[קבוע, לדקה] לסוג העבודה: המעטפת של מה שנמדד בשרת הזה — כל שיא שנמדד נכנס מתחת לקו. השיפוע נשאר של ה־prior.
     עד MEM_LEARN_N מדידות — לא מתחת ל־prior (שמרני). מ־05/11/2026, מ־MEM_LEARN_N ומעלה — גם למטה, עד MEM_FLOOR
     מהקבוע: ה־prior נקבע לפני ONNX (שיא אמיתי ~5.3GB לשעה ועשרים מול 7.2 שהוזמנו), והוא שהשאיר 2 עבודות ארוכות ב־CX53."""
-    a0, b = MEM_PRIOR.get(kind, MEM_PRIOR['tr'])
-    seen = [pk - b * (d / 60) for k, d, pk in (mem_samples() if samples is None else samples) if k == kind]
+    a0 = MEM_PRIOR.get(kind, MEM_PRIOR['tr'])[0]
+    b = mem_slope(kind)              # 5/12/2026: לפי הדור הנוכחי; כל מדידה מנוכה בשיפוע של הדור שבו נמדדה
+    seen = [x[2] - mem_slope(kind, x[3] if len(x) > 3 else 1) * (x[1] / 60)
+            for x in (mem_samples() if samples is None else samples) if x[0] == kind]
     a = max(max(seen), a0 * MEM_FLOOR) if len(seen) >= MEM_LEARN_N else max([a0] + seen)
     return int(round(a)), b
 
@@ -1067,7 +1097,7 @@ def mem_view() -> dict:
     [מסלול, דק׳, MB, שלב]. מספרים וקודים בלבד — בלי מזהים."""
     s = mem_samples()
     out = {k: [mem_need(k, 3600, s), sum(1 for x in s if x[0] == k)] for k in MEM_VIEW}
-    out['pk'] = [[x[0], round(x[1] / 60), round(x[2]), x[3] if len(x) == 4 else ''] for x in _mem_raw()[-6:]]
+    out['pk'] = [[x[0], round(x[1] / 60), round(x[2]), x[3] if len(x) >= 4 else ''] for x in _mem_raw()[-6:]]
     return out
 
 
@@ -1197,6 +1227,8 @@ def mem_fit(slots: dict) -> dict | None:
     lim = mem_limit_mb()
     if not lim:
         return None
+    if _rm is not None:
+        return rm_fit(slots, lim)
     # 17/11/2026: אין מקום (לחץ זיכרון / פחות מגיליון AI) — עדיין שואלים את השרתון, עם mb=0: הוא לא נותן עבודה, אבל רושם
     # על הראשונה בתור למה היא מחכה (qw — "צריכה X GB, פנויים Y"). עד היום הסוכן פשוט לא שאל, והטלפון לא ידע למה
     psi = mem_pressure() > PSI_MAX
@@ -1238,6 +1270,62 @@ def mem_fit(slots: dict) -> dict | None:
 
 
 _last_dm = None
+
+
+def rm_cap(lim: float, n: int) -> float:
+    """6/12/2026 (גל 3, שכבה 1): כמה MB מותר לשריונות של השלבים הכבדים יחד — 85% מהתקרה פחות הסוכן, פחות בסיס לכל עבודה פעילה."""
+    return RM.CAP * (lim - MEM_BASE_MB) - RM.BASE_MB * max(1, n)
+
+
+def rm_fit(slots: dict, lim: float) -> dict:
+    """6/12/2026 (גל 3 — docs/studio-scheduler-research.md 4.4): קבלה לפי בסיס. עבודה חדשה נכנסת אם יש מקום לבסיס שלה (שלב
+    קל), גם כשעבודה אחרת בשלב כבד: השיא שלה יתבקש רק בשלב הכבד, שמחכה לתורו במנהל. לשרתון — אותו fit, אבל כל המודלים =
+    הבסיס (בלי שינוי בשרתון): "יש מקום לעוד עבודה", לא "יש מקום לשיא שלה". עדיין גם מול מה שבאמת פנוי, והקבלה החזויה
+    (perf — SNB_SLOW_MAX) נשארת בלם עליון."""
+    n = len(slots)
+    head = max(1024, lim * 0.1)
+    room = rm_cap(lim, n + 1) - _rm.view().get('mb', 0)   # הבסיס של החדשה בא על חשבון השריונות
+    av = _meminfo().get('MemAvailable', 0) / 1024
+    free = min(room, av - head) if av else room
+    hot = RM.used_ratio(lim) >= RM.BRAKE_HI
+    if hot or free < RM.BASE_MB or n >= slots_max():
+        free = 0
+    b = RM.BASE_MB
+    out = {'mb': int(max(0, free)), 'a': b, 'b': 0, 'ra': b, 'rb': 0, 'ai': b, 'va': b, 'vb': 0, 'ka': b, 'ks': 0, 'ha': b, 'hs': 0}
+    if hot:
+        out['ps'] = 1                                    # הזיכרון בפועל מעל 85% — אותה סיבה בשורת התור ("לחץ זיכרון")
+    dm = perf_dmax(slots)
+    if dm is not None:
+        out['dm'] = dm
+    dv = perf_dmax(slots, 'vi')
+    if dv is not None:
+        out['dv'] = dv
+    return out
+
+
+def rm_start():
+    """מנהל המשאבים — רק עם SNB_RM=on. ה־socket ב־/state (בתוך הקונטיינר); כל תהליך יורש את SNB_RM_SOCK (העבודה ו־vt).
+    תקלה כאן = בלי מנהל (כמו היום)."""
+    global _rm
+    if not RM.on():
+        return None
+    try:
+        lim = mem_limit_mb()
+        if not lim:
+            return None
+        cpu_n = os.environ.get('SNB_RM_CPU', '1')
+        lg = RM.Ledger(lambda: rm_cap(lim, len(_slots)), lambda: RM.used_ratio(lim), int(cpu_n) if cpu_n.isdigit() else 1)
+        path = RM.sock_path(J.STATE.parent)
+        RM.Server(path, lg).start()
+        os.environ[RM.SOCK_ENV] = str(path)
+        _rm = lg
+        print('· מנהל המשאבים פעיל: שריון לשלב, ' + str(lg.cpu_n) + ' אסימוני מעבד, עד ' + str(slots_max()) + ' עבודות', flush=True)
+        return lg
+    except Exception as e:     # noqa: BLE001
+        print('· מנהל המשאבים לא עלה (' + type(e).__name__ + ') — כמו היום', flush=True)
+        os.environ.pop(RM.SOCK_ENV, None)
+        _rm = None
+        return None
 
 
 def perf_running(slots: dict) -> list:
@@ -1486,26 +1574,41 @@ def probe_loop(server: str, tok: str):
 # (ck.dirty) חוזר לשרתון, וההצלחה/החסימה האחרונה (ck.rep) מדווחת — כך מרכז הניהול יודע כשהחשבון נחסם. לא מדפיסים אותן לעולם
 YT_DIR = Path(os.environ.get('SNB_YT_DIR', '/cache/yt'))
 YT_SYNC_S = float(os.environ.get('SNB_YT_SYNC_S', '300'))
+# 10/12/2026: + היציאה הביתית (px.txt — עד 3 כתובות, 0600, אותה גרסה ck.v) ובדיקת הבריאות (fetchurl.py yt-canary):
+# מיד אחרי שהמנהל שינה משהו / אחרי כשל, כל חצי שעה כשנחסם (כך "נחסם" חוזר לבד), כל 6 שעות כשעובד (תקלה מתגלה לפני משתמש)
+YT_CANARY_OK_S = float(os.environ.get('SNB_YT_CANARY_OK_S', str(6 * 3600)))
+YT_CANARY_BAD_S = float(os.environ.get('SNB_YT_CANARY_BAD_S', '1800'))
+_yt = {'st': '', 'fail': False, 'cf': False, 'w': False}   # st = המצב בשרתון, fail = דיווח כשל של עבודה, cf = הבדיקה האחרונה נכשלה, w = השרתון מתיר את המסלול החינמי
+
+
+def _yt_write(path: Path, text: str):
+    tmp = YT_DIR / ('.' + path.name + '.' + str(os.getpid()))
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as fh:
+        fh.write(text)
+    os.replace(str(tmp), str(path))
 
 
 def yt_sync(server: str, tok: str, http=None) -> int:
-    """סבב אחד: גרסה, דיווח ועדכון. מחזיר את הגרסה שבקובץ אחרי הסבב (0 = אין חשבון)."""
+    """סבב אחד: גרסה, דיווח ועדכון. מחזיר את גרסת ההגדרה בשרתון אחרי הסבב (0 = אין). 10/12/2026: הגרסה נשמרת גם כשאין
+    חשבון ואין כתובת (המסלול החינמי מדווח גם בלעדיהם — הדיווח נספר רק כשהגרסה שלו זהה לזו שבשרתון)"""
     http = http or J.http
-    ck, vf, rep, dirty = YT_DIR / 'ck.txt', YT_DIR / 'ck.v', YT_DIR / 'ck.rep', YT_DIR / 'ck.dirty'
+    ck, vf, rep, dirty, px = YT_DIR / 'ck.txt', YT_DIR / 'ck.v', YT_DIR / 'ck.rep', YT_DIR / 'ck.dirty', YT_DIR / 'px.txt'
     try:
-        v = int(vf.read_text().strip() or 0) if vf.is_file() and ck.is_file() else 0
+        v = int(vf.read_text().strip() or 0) if vf.is_file() else 0
     except (OSError, ValueError):
         v = 0
     body = {'op': 'ytCk', 'v': v}
     sent = []
     try:
         r = json.loads(rep.read_text())
-        if v and int(r.get('v') or 0) == v:
-            body['rep'] = {'ok': True} if r.get('ok') is True else {'ok': False, 'code': str(r.get('code') or '')[:12]}
+        if int(r.get('v') or 0) == v:
+            body['rep'] = ({'ok': True, 'rt': str(r.get('rt') or '')[:3]} if r.get('ok') is True else
+                           {'ok': False, 'code': str(r.get('code') or '')[:12]})
         sent.append(rep)
     except (OSError, ValueError, AttributeError):
         pass
-    if v and dirty.exists():
+    if v and dirty.exists() and ck.is_file():
         try:
             body['put'] = ck.read_text()[:70000]
         except OSError:
@@ -1522,6 +1625,9 @@ def yt_sync(server: str, tok: str, http=None) -> int:
             f.unlink()
         except OSError:
             pass
+    _yt['st'] = str(j.get('st') or '')
+    _yt['fail'] = bool(body.get('rep') and body['rep'].get('ok') is not True)
+    _yt['w'] = bool(j.get('w'))          # 10/12/2026: המסלול החינמי (warp.py) — בכל תשובה; שרתון ישן בלי השדה = כבוי
     nv = int(j.get('v') or 0)
     if nv == v and j.get('same'):
         return v
@@ -1529,34 +1635,103 @@ def yt_sync(server: str, tok: str, http=None) -> int:
         YT_DIR.mkdir(parents=True, exist_ok=True)
         os.chmod(YT_DIR, 0o700)
         text = j.get('ck')
-        if nv and isinstance(text, str) and text.startswith('# Netscape HTTP Cookie File'):
-            tmp = YT_DIR / ('.ck.' + str(os.getpid()))
-            fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, 'w') as fh:
-                fh.write(text)
-            os.replace(str(tmp), str(ck))
+        good_ck = isinstance(text, str) and text.startswith('# Netscape HTTP Cookie File')
+        pl = j.get('px')
+        pl = [x for x in pl if isinstance(x, str) and re.match(r'^(https?|socks5h?)://\S{3,300}$', x)][:3] if isinstance(pl, list) else []
+        if nv and (good_ck or pl):
+            if good_ck:
+                _yt_write(ck, text)
+            elif ck.exists():
+                ck.unlink()
+            if pl:
+                _yt_write(px, '\n'.join(pl) + '\n')
+                (YT_DIR / 'px.sel').write_text('0')
+            elif px.exists():
+                px.unlink()
             vf.write_text(str(nv))
-            print('· חשבון היוטיוב של השרת עודכן', flush=True)
+            print('· יוטיוב בשרת עודכן' + (' · ' + str(len(pl)) + ' כתובות ביתיות' if pl else '') + (' · חשבון' if good_ck else ''), flush=True)
             return nv
-        if ck.exists():
-            ck.unlink()
-            print('· חשבון היוטיוב של השרת הוסר', flush=True)
-        vf.write_text('0')
+        for f in (ck, px):
+            if f.exists():
+                f.unlink()
+                print('· יוטיוב בשרת: ' + ('החשבון הוסר' if f == ck else 'הכתובות הביתיות הוסרו'), flush=True)
+        vf.write_text(str(nv))
+        return nv
     except OSError:
         pass
     return 0
 
 
+def yt_canary(run=subprocess.run, only: str = '') -> dict:
+    """בדיקת הבריאות בתהליך נפרד (כמו בדיקת קישור) — התוצאה נכתבת ל־ck.rep ומדווחת בסבב הבא (מיד אחריה).
+    only — רק יציאה אחת ('w' — המנהרה, אחרי שהוחלף המצב שלה)"""
+    try:
+        r = run([sys.executable, str(Path(__file__).with_name('fetchurl.py')), 'yt-canary'] + ([only] if only else []),
+                capture_output=True, text=True, timeout=600)
+        out = json.loads((r.stdout or '').strip().splitlines()[-1]) if (r.stdout or '').strip() else {}
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        out = {}
+    rt = str(out.get('rt') or '')
+    print('· בדיקת יוטיוב בשרת' + (' (רק ' + only + ')' if only else '') + ': ' +
+          ('עובד · ' + ('המסלול החינמי' if rt == 'w' else 'ישיר' if rt == 'd' else 'כתובת ' + str(int(rt[1:]) + 1)
+                       if re.match(r'^p\d$', rt) else rt) if out.get('ok') else 'נכשלה (' + str(out.get('error') or '?') + ')'),
+          flush=True)
+    return out
+
+
+def yt_has() -> bool:
+    """יש מה לבדוק בלי המנהרה: חשבון או כתובת ביתית מהשרתון"""
+    return (YT_DIR / 'ck.txt').is_file() or (YT_DIR / 'px.txt').is_file()
+
+
+def yt_due(on: bool, key, lk, last: float, now: float) -> bool:
+    """מתי בודקים: יש מה לבדוק, ו(ההגדרה או מצב המנהרה התחלפו / עבודה דיווחה כשל / עבר הזמן — חצי שעה כשנחסם או
+    כשהבדיקה הקודמת נכשלה, 6 שעות אחרת)"""
+    if not on:
+        return False
+    if key != lk or _yt['fail']:
+        return True
+    return now - last >= (YT_CANARY_BAD_S if _yt['st'] == 'bad' or _yt['cf'] else YT_CANARY_OK_S)
+
+
+def yt_check(W, wu: bool, run=None) -> dict:
+    """בדיקה מלאה; 10/12/2026: כשהמנהרה עלתה ולא היא שעבדה (היא ראשונה — כלומר נכשלה) — המצב הבא שלה / זהות חדשה
+    (warp.Warp.rotate), ובדיקה רק דרכה. עבדה → היא נבחרת שוב (חינם — חוסכת את המכסה של הכתובת הביתית)"""
+    can = (lambda **k: yt_canary(run=run, **k)) if run else yt_canary
+    out = can()
+    if wu and out.get('rt') != 'w':
+        while W.rotate():
+            o2 = can(only='w')
+            if o2.get('ok'):
+                out = o2
+                break
+    if out.get('rt') == 'w':
+        W.good()
+    return out
+
+
 def yt_loop(server: str, tok: str):
+    lk, last = None, 0.0
+    W = warp.Warp(YT_DIR)
     while not _stop:
         try:
-            yt_sync(server, tok)
+            v = yt_sync(server, tok)
+            wu = W.tick(_yt['w'])                 # 10/12/2026: המסלול החינמי — מרים / עוצר / מרים מחדש
+            # המפתח: גרסת ההגדרה + הזהות של המנהרה (רישום חדש = בדיקה מיד; תהליך שקם מחדש — לא)
+            if yt_due(yt_has() or wu, (v, W.reg_at), lk, last, time.time()):
+                last = time.time()
+                _yt['cf'] = not yt_check(W, wu).get('ok')
+                lk = (v, W.reg_at)
+                yt_sync(server, tok)          # התוצאה מיד — לא בעוד 5 דק׳
+                _yt['fail'] = False           # כשל של הבדיקה עצמה לא מזמין בדיקה נוספת בעוד 5 דק׳ (cf → חצי שעה)
         except Exception as e:     # noqa: BLE001 — חוט רקע
-            print('· סנכרון חשבון היוטיוב נכשל (' + type(e).__name__ + ')', flush=True)
+            print('· סנכרון יוטיוב בשרת נכשל (' + type(e).__name__ + ')', flush=True)
         for _ in range(int(YT_SYNC_S)):
             if _stop:
+                W.stop()
                 return
             time.sleep(1)
+    W.stop()
 
 
 # ---------------------------------------------------------------- תור החיסכון (01/11/2026, סבב 3 — I3)
@@ -1824,6 +1999,7 @@ def main(once: bool = False) -> int:
     except OSError:
         pass
     warm = None if once else start_warm()
+    rm_start()                                 # 6/12/2026 (גל 3): מנהל המשאבים — רק עם SNB_RM=on
     print('✓ הסוכן פעיל — שואל את השרתון אם יש עבודה', flush=True)
     ev('up')
     if not once:

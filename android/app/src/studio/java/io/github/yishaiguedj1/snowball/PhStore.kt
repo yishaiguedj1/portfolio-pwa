@@ -55,6 +55,17 @@ object PhStore {
         File(dir(ctx), "$pid.json").delete()
     }
 
+    /** 6/12/2026: העותק הפרטי של סרטון ששותף (cp) — נמחק כשהסרטון בענן והעבודה התחילה (או שאין קול נפרד): לא צריך אותו
+     *  יותר, ו־3–4GB לא נשארים בטלפון עד שהפרויקט נמחק */
+    fun cpDone(ctx: Context, pid: String) {
+        val r = get(ctx, pid) ?: return
+        if (!r.optBoolean("cp") || r.optBoolean("cpGone") || r.optString("vId").isEmpty() || !(r.optBoolean("started") || r.optBoolean("noA"))) return
+        val p = try { android.net.Uri.parse(r.optString("uri")).path } catch (e: Throwable) { null } ?: return
+        val f = File(p)
+        if (f.absolutePath.startsWith(work(ctx, pid).absolutePath + "/")) f.delete()
+        update(ctx, pid) { it.put("cpGone", true) }
+    }
+
     /** ניקוי מקומי (בלי רשת): סרטון שנבחר ולא נוצרה לו עבודה — אחרי שבוע. סרטון של עבודה נשמר עד שהפרויקט נמחק
      *  (25/10/2026, בקשת המשתמש — לצריבה נוספת): gcRemote שואל את השרתון */
     fun gc(ctx: Context, now: Long = System.currentTimeMillis()) {

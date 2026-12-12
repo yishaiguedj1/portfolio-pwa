@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .rmc import cpu
 from .util import log
 
 MODEL_NAME = "voxceleb_resnet34_LM.onnx"
@@ -106,17 +107,48 @@ class Embedder:
             if len(x) < MIN_EMB_S * SR:
                 x = np.tile(x, int(np.ceil(MIN_EMB_S * SR / max(1, len(x)))))[:int(MIN_EMB_S * SR)]
             return fbank(x)
-        feats = [fix(x) for x in xs]
+        # 5/12/2026 (גל 2): ה־fbank של כל הקטעים מראש = ‏~1.9MB לדקת דיבור (בסרטון של 4.5 שעות ‏~0.5GB, ועוד הקטעים
+        # עצמם). עכשיו: מספר הפריימים מהאורך (n_frames — אותה נוסחה), אותן קבוצות באותו סדר ואותן מנות — וה־fbank
+        # (והקטע, כש־xs = Clips מהדיסק) רק למנה שרצה. כל הרצה של המודל מקבלת בדיוק את אותו קלט כמו קודם.
+        lens = xs.lens() if hasattr(xs, "lens") else [len(x) for x in xs]
         groups: dict[int, list[int]] = {}
-        for i, f in enumerate(feats):
-            groups.setdefault(len(f), []).append(i)
-        out = np.zeros((len(feats), 256), dtype=np.float32)
+        for i, n in enumerate(lens):
+            groups.setdefault(n_frames(n), []).append(i)
+        out = np.zeros((len(lens), 256), dtype=np.float32)
         for ix_all in groups.values():
             for k in range(0, len(ix_all), batch):
                 ix = ix_all[k:k + batch]
-                e = self.s.run(None, {"feats": np.stack([feats[i] for i in ix])})[0]
+                feats = np.stack([fix(xs[i]) for i in ix])
+                with cpu():                       # 6/12/2026 (גל 3): אסימון מעבד למנה
+                    e = self.s.run(None, {"feats": feats})[0]
                 out[ix] = e / (np.linalg.norm(e, axis=1, keepdims=True) + 1e-9)
         return out
+
+
+def n_frames(n: int) -> int:
+    """len(fbank(fix(x))) מאורך הקטע בלבד: קטע קצר מ־MIN_EMB_S מוכפל לאורך הזה (ריק נשאר ריק), ‏fbank מרפד ל־400
+    ופריים כל 160 (tests/test_diarize.py בודק מול fbank עצמו)."""
+    if 0 < n < MIN_EMB_S * SR:
+        n = int(MIN_EMB_S * SR)
+    return 1 + (max(n, 400) - 400) // 160
+
+
+class Clips:
+    """הקטעים של assign — נקראים מהקול רק כשמבקשים (‏audio = vt.wav.Wav או מערך). האורך — מהטווח, בלי קריאה."""
+
+    def __init__(self, audio, spans: list[tuple[int, int]]):
+        self.audio, self.spans = audio, spans
+
+    def __len__(self) -> int:
+        return len(self.spans)
+
+    def lens(self) -> list[int]:
+        n = len(self.audio)
+        return [len(range(*slice(a, b).indices(n))) for a, b in self.spans]
+
+    def __getitem__(self, i: int):
+        a, b = self.spans[i]
+        return self.audio[a:b]
 
 
 # --- קטעים מהמילים ---
@@ -145,6 +177,24 @@ def units(words: list[dict]) -> list[tuple[int, int, int]]:
 
 # --- אשכול היררכי average linkage (NN-chain, ‏O(n²)) ---
 
+def sim64(emb: np.ndarray) -> np.ndarray:
+    """(emb @ emb.T).astype(np.float64) — בלי שתי המטריצות בזיכרון יחד (5/12/2026, גל 2: ‏12n² → ‏8n² בתים).
+    אותה מכפלה בדיוק (‏float32, ‏matmul אחד על הכל — מכפלה בבלוקים נותנת ספרות אחרונות אחרות), אבל לתוך החצי
+    הראשון של מאגר ה־float64, ואז הרחבה במקום מהשורה האחרונה לראשונה: שורה i ב־float64 נכתבת על בתים של שורות
+    2i ו־2i+1 ב־float32, שכבר הורחבו. ההמרה float32→float64 מדויקת. ‏tests/test_wave2_mem.py — לבייט מול הדרך הישנה."""
+    emb = np.ascontiguousarray(emb, dtype=np.float32)
+    n = len(emb)
+    buf = np.empty(n * n, dtype=np.float64)
+    f32 = buf.view(np.float32)[:n * n].reshape(n, n)
+    np.matmul(emb, emb.T, out=f32)
+    S = buf.reshape(n, n)
+    for i in range(n - 1, 0, -1):
+        S[i] = f32[i]
+    if n:
+        S[0] = f32[0].copy()
+    return S
+
+
 def cluster(emb: np.ndarray, thresh: float | None = None) -> np.ndarray:
     thresh = THRESH if thresh is None else thresh
     n = len(emb)
@@ -152,7 +202,7 @@ def cluster(emb: np.ndarray, thresh: float | None = None) -> np.ndarray:
         return np.zeros(0, dtype=int)
     if n == 1:
         return np.zeros(1, dtype=int)
-    S = (emb @ emb.T).astype(np.float64)
+    S = sim64(emb)
     np.fill_diagonal(S, -np.inf)
     size = np.ones(n)
     alive = np.ones(n, dtype=bool)
@@ -228,9 +278,9 @@ def assign(words: list[dict], audio: np.ndarray, embed, thresh: float | None = N
     if not us:
         return {"speakers": 0}
     dur = np.array([words[b - 1]["e"] - words[a]["s"] for a, b, _ in us])
-    clips = [audio[int(words[a]["s"] * SR):max(int(words[a]["s"] * SR) + 160, int(words[b - 1]["e"] * SR))]
-             for a, b, _ in us]
-    E = embed.many(clips) if hasattr(embed, "many") else np.stack([embed(x) for x in clips])
+    spans = [(int(words[a]["s"] * SR), max(int(words[a]["s"] * SR) + 160, int(words[b - 1]["e"] * SR))) for a, b, _ in us]
+    clips = Clips(audio, spans)
+    E = embed.many(clips) if hasattr(embed, "many") else np.stack([embed(clips[i]) for i in range(len(clips))])
     strong = np.flatnonzero(dur >= STRONG_S)
     if len(strong) < 2:
         strong = np.arange(len(us))
@@ -366,11 +416,9 @@ def diarize(words: list[dict], wav_path: str) -> dict | None:
         log("זיהוי דוברים: אין מודל — מדלגים")
         return None
     try:
-        import soundfile as sf
+        from .wav import load
         t0 = time.time()
-        audio, sr = sf.read(wav_path, dtype="float32")
-        if audio.ndim > 1:
-            audio = audio.mean(axis=1)
+        audio, sr = load(wav_path)           # 5/12/2026 (גל 2): מהדיסק לפי חלק
         if sr != SR:
             return None
         before = [w.get("spk") for w in words]

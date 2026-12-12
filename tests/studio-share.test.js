@@ -311,14 +311,17 @@ const { fakeR2, ENV } = require('./_r2fake');
     const play = { src: 'https://r2/S', fb: 'https://r2/B', hl: [{ h: 1080, url: 'https://r2/S' }, { h: 480, url: 'https://r2/Q' }], hla: [{ c: 'opus', url: 'https://r2/A' }] };
     const q = P.qPlan(play, P.playPlan('tr', play, true), B);
     ok(q.ladder.length === 2 && q.ladder[0].url === B + 'v0' && q.ladder[1].h === 480 && q.alt[0].url === B + 'a0', 'qPlan: איכויות לנגן עם כתובות קבועות (הקישור החתום מתחלף)');
-    ok(!P.qPlan(play, P.playPlan('tr', play, false), B).ladder && !P.qPlan(Object.assign({}, play, { hl: [play.hl[0]], hla: [] }), P.playPlan('tr', play, true), B).ladder
-      && !P.qPlan(Object.assign({}, play, { hl: [] }), P.playPlan('tr', play, true), B).ladder, 'qPlan: מנגנים את הצרוב / איכות אחת בלי עותק קול / אין — בלי איכויות');
+    ok(!P.qPlan(play, P.playPlan('tr', play, false), B).ladder && !P.qPlan(Object.assign({}, play, { hl: [] }), P.playPlan('tr', play, true), B).ladder, 'qPlan: מנגנים את הצרוב / אין — בלי איכויות');
+    const q1 = P.qPlan(Object.assign({}, play, { hl: [play.hl[0]], hla: [] }), P.playPlan('tr', play, true), B);
+    ok(q1.ladder && q1.ladder.length === 1 && !q1.alt, 'qPlan (5/12/2026): איכות אחת בלי עותק קול — גם דרך הנגן המהיר (כמו בעבודה)');
     const one = P.qPlan(Object.assign({}, play, { hl: [play.hl[0]] }), P.playPlan('tr', play, true), B);
     ok(one.ladder && one.ladder.length === 1 && one.alt && one.alt[0].url === B + 'a0', 'qPlan (17/11/2026): המקור בלבד + עותק קול לנגן — דרך HLS, כדי שהקול יישמע');
     ok(P.qUrl(play, B, B + 'v1') === 'https://r2/Q' && P.qUrl(play, B, B + 'a0') === 'https://r2/A' && P.qUrl(play, B, B + 'v9') === '' && P.qUrl(play, B, 'https://evil/v0') === '' && P.qUrl(play, B, B + 'x0') === '', 'qUrl: הכתובת הקבועה → הקישור החתום הנוכחי, רק שלנו');
     const sp = read('studioplay.js');
-    ok(/fetch\(mapU\(url\)/.test(sp) && /ctx\.url = mapU\(k0\)/.test(sp) && /alt \|\| opts\.mapUrl \? \{ fLoader: FL \}/.test(sp), 'הנגן: mapUrl ברגע כל בקשה (האינדקס והקטעים, גם בניסיון חוזר)');
-    ok(/opts\.mapUrl \? \{ shouldRetry: \(c, n, isTo, resp, def\) => def \|\| n < c\.maxNumRetry \}/.test(sp), 'הנגן: עם mapUrl — מנסים שוב גם אחרי 403 / סטטוס 0 (קישור שפג), עם קישור חדש — לא קופצים לאיכות אחרת');
+    // 5/12/2026: כל בקשה של הנגן — דרך שתי נקודות בלבד (הזרם של הראש/הקטע שבדרך, והזיכרון של הטווחים), שתיהן עם mapU ברגע הבקשה
+    ok((sp.match(/fetch\(/g) || []).length === 2 && /await fetch\(mapU\(u\), \{ headers: \{ Range:/.test(sp) && /rangeGet\(\(u, init\) => fetch\(mapU\(u\), init\)\)/.test(sp)
+      && /pLoader: PL, fLoader: FL/.test(sp), 'הנגן: mapUrl ברגע כל בקשה (הראש והקטעים, גם בניסיון חוזר — הטוען שלנו תמיד)');
+    ok(/errorRetry: \{ maxNumRetry: 3,[^}]*shouldRetry: \(c, n, isTo, resp, def\) => def \|\| n < c\.maxNumRetry \}/.test(sp), 'הנגן: מנסים שוב גם אחרי 403 / סטטוס 0 (קישור שפג — עם קישור חדש; ברשת נייד) — לא קופצים לאיכות אחרת');
   }
   ok(P.playPlan('tr', { src: 'S', fb: 'B' }, true).src === 'S' && P.playPlan('tr', { src: 'S', fb: 'B' }, false).burned && P.playPlan('ka', { src: 'S', fb: 'B' }, true).src === 'B' && P.playPlan('vi', { src: 'S', fb: '' }).src === 'S' && P.playPlan('tr', { src: '', fb: '' }, true) === null, 'הנגן: תרגום — המקור עם הכתוביות (כמו אצלך), אחרת הצרוב; קריוקי — הצרוב; ניתוח — המקור');
   const cg = require(path.join(root, 'tools/coregen.js'));

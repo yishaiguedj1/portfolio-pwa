@@ -35,6 +35,8 @@ function redact(s) {
     .replace(/\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, '⟨jwt⟩')
     .replace(/\b[A-Za-z0-9_-]{12}-[A-Za-z0-9_-]{43}\b/g, '⟨srv⟩')
     .replace(/(--key[ =])\S+/g, '$1⟨key⟩')
+    .replace(/(--proxy[ =])\S+/g, '$1⟨px⟩')                                   // 10/12/2026: היציאה הביתית ליוטיוב
+    .replace(/\b((?:https?|socks5h?):\/\/)[^\s:@\/]+:[^\s@\/]+@/gi, '$1⟨…⟩@')    // משתמש:סיסמה בכתובת
     .replace(/\b((?:key|token|access_token|refresh_token|code|secret|password|sig|signature|X-Amz-Signature|X-Amz-Credential|X-Goog-Signature)=)[^&\s"']+/gi, '$1⟨…⟩')
     .replace(/\b(ya29\.)[A-Za-z0-9._-]{10,}/g, '$1⟨…⟩')
     .replace(/"(key|token|secret|password|access_token|refresh_token|at)"\s*:\s*"[^"]{8,}"/gi, '"$1":"⟨…⟩"')

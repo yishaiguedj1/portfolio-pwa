@@ -188,6 +188,27 @@ object BrCloud {
         }
     }
 
+    /** 7/12/2026: החשבון של Studio (SnbAcc) — אותו חשבון Firebase; הסנכרון ב־Drive של אותו מייל (חלון הרשאה אם צריך).
+        כבר מסונכרן עם אותו מייל — רק אסימון הרענון מתחלף */
+    fun adopt(email: String, fbRt: String, done: (SignIn) -> Unit) {
+        if (!ready) return
+        if (on && email.equals(this.email, true)) { io.execute { runCatching { sp.edit().putString("rt", wrap(fbRt.toByteArray())).apply() } }; return }
+        if (on) reset()
+        sp.edit().putString("em", email).putString("nm", "").apply()
+        io.execute {
+            val r = try {
+                sp.edit().putString("rt", wrap(fbRt.toByteArray())).apply()
+                if (fetchKey() == null) SignIn.Fail("key")
+                else {
+                    val a = Tasks.await(Identity.getAuthorizationClient(app).authorize(request()), 30, TimeUnit.SECONDS)
+                    if (a.hasResolution()) a.pendingIntent?.intentSender?.let { SignIn.Need(it) } ?: SignIn.Fail("resolution")
+                    else { ui.post { enable() }; SignIn.Ok }
+                }
+            } catch (e: Throwable) { SignIn.Fail(e.javaClass.simpleName) }
+            ui.post { done(r) }
+        }
+    }
+
     /** חזרה מחלון ההרשאה של Google */
     fun authorized(a: Activity, data: Intent?): Boolean {
         val ok = runCatching { Identity.getAuthorizationClient(a).getAuthorizationResultFromIntent(data).accessToken != null }.getOrDefault(false)

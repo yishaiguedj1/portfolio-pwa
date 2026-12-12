@@ -122,7 +122,11 @@ export function createShell(o) {
     const A = APPS[k];
     main.append(menuRow(A.icon, A.cls, A.name, A.sub(), () => { setOpen(false); appGo(APP_URL[k]); }));   // באפליקציה לאנדרואיד — האפליקציה המותקנת (core: appGo)
   }
-  for (const it of o.items || []) main.append(menuRow(it.icon, it.cls, it.title, it.sub, () => { setOpen(false); it.on(); }));
+  for (const it of o.items || []) {
+    const sec = menuRow(it.icon, it.cls, it.title, it.sub, () => { setOpen(false); it.on(); });
+    main.append(sec);
+    if (it.ref) it.ref(sec.firstChild);   // 7/12/2026: השורה למי שמעדכן אותה אחר כך (nativeapps.js — "הורדה" במקום החץ)
+  }
   drop.append(main);
   menuWrap.append(menu, drop);
   acts.append(theme, langWrap, menuWrap);

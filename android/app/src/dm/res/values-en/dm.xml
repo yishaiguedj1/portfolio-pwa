@@ -39,6 +39,7 @@
     <string name="dmOpenBr">Open in the DM browser</string>
     <string name="dmOpenBrHint">If the site needs a sign-in, sign in there once. The video shows up when it plays.</string>
     <string name="dmPause">Pause</string>
+    <string name="dmContinue">Resume</string>
     <string name="dmClose">Close</string>
     <string name="dmSegs">%1$d active connections · %2$d segments</string>
     <string name="dmSource">Source</string>
@@ -184,8 +185,6 @@
     <string name="dmDup">This link is already in your downloads.</string>
     <string name="dmSearch">Search downloads</string>
     <string name="dmNoMatch">No downloads found</string>
-    <string name="dmRemoved">Removed from the list — the file stays</string>
-    <string name="dmUndo">Undo</string>
     <string name="dmOpenWith">Open in another app</string>
     <string name="dmUnzip">Extract</string>
     <string name="dmUnzipping">Extracting…</string>
@@ -539,4 +538,10 @@
     <plurals name="dmSelN"><item quantity="one">1 selected</item><item quantity="other">%1$d selected</item></plurals>
     <plurals name="dmSelDelT"><item quantity="one">Delete 1 download?</item><item quantity="other">Delete %1$d downloads?</item></plurals>
     <plurals name="dmWatchNewS"><item quantity="one">1 new download</item><item quantity="other">%1$d new downloads</item></plurals>
+    <!-- 7/12/2026: the account shared with Studio (SnbAcc) -->
+    <string name="snbAccAskT">Connect %1$s to your account?</string>
+    <string name="snbAccAsk">Studio wants to connect this app to %1$s. From now on, signing in, signing out and switching users in Studio, Invest and Academy on this device applies here too.</string>
+    <string name="snbAccYes">Connect</string>
+    <string name="snbAccNo">Not now</string>
+    <string name="snbAccFail">Couldn\'t connect to your account — open it again from Studio.</string>
 </resources>

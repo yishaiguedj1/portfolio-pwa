@@ -45,6 +45,7 @@
     <string name="dmOpenBr">לפתוח בדפדפן של DM</string>
     <string name="dmOpenBrHint">אם האתר דורש התחברות, מתחברים שם פעם אחת. הסרטון יופיע כשהוא מתנגן.</string>
     <string name="dmPause">השהיה</string>
+    <string name="dmContinue">המשך</string>
     <string name="dmClose">סגירה</string>
     <string name="dmSegs">%1$d חיבורים פעילים · %2$d מקטעים</string>
     <string name="dmSource">מקור</string>
@@ -190,8 +191,6 @@
     <string name="dmDup">הקישור הזה כבר ברשימת ההורדות שלך.</string>
     <string name="dmSearch">חיפוש בהורדות</string>
     <string name="dmNoMatch">לא נמצאו הורדות</string>
-    <string name="dmRemoved">הוסר מהרשימה — הקובץ נשאר</string>
-    <string name="dmUndo">ביטול</string>
     <string name="dmOpenWith">פתיחה באפליקציה אחרת</string>
     <string name="dmUnzip">חילוץ</string>
     <string name="dmUnzipping">מחלץ…</string>
@@ -545,4 +544,10 @@
     <plurals name="dmSelN"><item quantity="one">אחת נבחרה</item><item quantity="two">שתיים נבחרו</item><item quantity="other">%1$d נבחרו</item></plurals>
     <plurals name="dmSelDelT"><item quantity="one">למחוק הורדה אחת?</item><item quantity="two">למחוק שתי הורדות?</item><item quantity="other">למחוק %1$d הורדות?</item></plurals>
     <plurals name="dmWatchNewS"><item quantity="one">הורדה אחת חדשה</item><item quantity="two">שתי הורדות חדשות</item><item quantity="other">%1$d הורדות חדשות</item></plurals>
+    <!-- 7/12/2026: החשבון המשותף עם Studio (SnbAcc) -->
+    <string name="snbAccAskT">לחבר את %1$s לחשבון?</string>
+    <string name="snbAccAsk">Studio מבקש לחבר את האפליקציה לחשבון %1$s. מאז — התחברות, התנתקות והחלפת משתמש ב־Studio, ב־Invest וב־Academy במכשיר הזה יחולו גם כאן.</string>
+    <string name="snbAccYes">חיבור</string>
+    <string name="snbAccNo">לא עכשיו</string>
+    <string name="snbAccFail">החיבור לחשבון לא הצליח — פתחו שוב מ־Studio.</string>
 </resources>

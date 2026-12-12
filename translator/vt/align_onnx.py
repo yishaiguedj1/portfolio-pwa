@@ -98,6 +98,22 @@ def use_arena(free: int | None = None, dur_min: float = 0.0) -> bool:
     return free is None or free >= ARENA_NEED_MB + ARENA_PER_MIN * max(0.0, dur_min or 0.0)
 
 
+def shrink_on() -> bool:
+    """5/12/2026 (גל 2): כיווץ ה־arena בסוף כל הרצה — onnxruntime מחזיר למערכת את האזורים שהתפנו (חוץ מהראשון),
+    במקום להחזיק את השיא של החלק הגדול ביותר עד הסוף. רק הקצאת זיכרון — אותו חישוב ואותו פלט.
+    ‏SNB_ARENA_SHRINK=off — כמו קודם."""
+    return os.environ.get("SNB_ARENA_SHRINK", "").lower() not in ("off", "0")
+
+
+def run_options(arena: bool):
+    if not arena or not shrink_on():
+        return None
+    import onnxruntime as ort
+    ro = ort.RunOptions()
+    ro.add_run_config_entry("memory.enable_memory_arena_shrinkage", "cpu:0")
+    return ro
+
+
 def session(path: Path, threads: int | None = None, arena: bool = True):
     """InferenceSession עם הגדרות המחקר: בלי "סיבוב" של תהליכונים מחכים (שורף ליבות שאחרים צריכים),
     תהליכון בין־אופרטורים אחד, כל הליבות שמותרות לתהליך בתוך אופרטור."""
@@ -131,6 +147,7 @@ class OnnxAligner:
         self.conv = session(d / "audio-conv.onnx", threads, self.arena)
         self.enc = session(d / "audio-encoder.onnx", threads, self.arena)
         self.dec = session(d / "text-decoder.onnx", threads, self.arena)
+        self.ro = run_options(self.arena)
         self.embed = np.load(d / "embed.npy", mmap_mode="r")      # float16, ‏(vocab, 1024) — רק השורות שצריך
         self.pos = np.load(d / "pos.npy")
         log(f"מודל היישור (ONNX {self.man.get('quant', '?')}) נטען ({time.time() - t0:.0f} שנ׳)"
@@ -146,11 +163,11 @@ class OnnxAligner:
             c = mel[:, i * 100:(i + 1) * 100]
             pad[i, 0, :, :c.shape[1]] = c
             lens.append(out_len(c.shape[1]))
-        y = self.conv.run(None, {"x": pad})[0]                     # (k, 13, 1024)
+        y = self.conv.run(None, {"x": pad}, getattr(self, "ro", None))[0]                     # (k, 13, 1024)
         y = y + self.pos[: y.shape[1]][None].astype(np.float32)
         h = np.concatenate([y[i, :lens[i]] for i in range(k)], 0)
         assert h.shape[0] == out_len(T)
-        return self.enc.run(None, {"h": h.astype(np.float32)})[0]
+        return self.enc.run(None, {"h": h.astype(np.float32)}, getattr(self, "ro", None))[0]
 
     def align(self, audio: np.ndarray, sr: int, text: str, language: str = "English"):
         from qwen_asr.inference.utils import normalize_audios
@@ -166,7 +183,7 @@ class OnnxAligner:
         if len(at) != af.shape[0]:
             raise RuntimeError(f"aligner_onnx_audio_tokens:{len(at)}/{af.shape[0]}")
         e[at] = af
-        out = self.dec.run(None, {"e": e[None]})[0][0]
+        out = self.dec.run(None, {"e": e[None]}, getattr(self, "ro", None))[0][0]
         ts = out[ids == self.ts_id].astype(np.float64) * self.seg_ms
         res = self.ap.parse_timestamp(word_list, ts)
         return [(it["text"], round(it["start_time"] / 1000.0, 3), round(it["end_time"] / 1000.0, 3)) for it in res]

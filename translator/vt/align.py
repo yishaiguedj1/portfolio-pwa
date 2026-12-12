@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .rmc import cpu
 from .util import log
 
 MODEL_ID = "Qwen/Qwen3-ForcedAligner-0.6B"
@@ -177,10 +178,8 @@ class PartCache:
 
 def align_words(words: list[dict], wav_path: str, device: str = "cpu",
                 max_dev_s: float = 1.2, cache: str | None = None) -> tuple[list[dict], dict]:
-    import soundfile as sf
-    audio, sr = sf.read(wav_path, dtype="float32")
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
+    from .wav import load
+    audio, sr = load(wav_path)            # 5/12/2026 (גל 2): מהדיסק לפי חלק — רק הקטע שמיישרים
     total = len(audio) / sr
     chunks = plan_chunks(words, audio_len=total)
     pc = PartCache(cache, "q", [[w["w"], w["s"], w["e"]] for w in words] + [list(c) for c in chunks] + [audio_key(audio, sr)])
@@ -200,7 +199,8 @@ def align_words(words: list[dict], wav_path: str, device: str = "cpu",
                 if al is None:
                     al = Aligner(device, total / 60)
                     stats["engine"] = al.engine
-                res = al.align_chunk(seg, sr, words[i0:i1])
+                with cpu():                       # 6/12/2026 (גל 3): אסימון מעבד לחלון — אותו חישוב, רק מתי
+                    res = al.align_chunk(seg, sr, words[i0:i1])
             pc.put(ci, res, force=ci + 1 == len(chunks))
         for k, r in enumerate(res):
             w = words[i0 + k]

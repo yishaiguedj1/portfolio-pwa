@@ -32,6 +32,39 @@ class TestPlan(unittest.TestCase):
     def tearDownClass(cls):
         os.environ.pop('SNB_LADDER_LOW', None)
 
+    def test_rekey_plan(self):
+        # 6/12/2026 (החלטת המשתמש): מפתח רחוק מ־5 שנ׳ → קידוד מחדש (גם מעל GOP_MAX, שעד היום לא נארז); 10 ביט / HDR — לא
+        self.assertFalse(L.plan(sm(gop=4.9))['rekey'], 'עד 5 שנ׳ — אריזה בלי קידוד')
+        for g in (5.5, 10.0, 30.0, 300.0):
+            p = L.plan(sm(gop=g))
+            self.assertTrue(p['ok'] and p['rekey'], g)
+        self.assertEqual(L.plan(sm(gop=30.0, pf='yuv420p10le'))['why'], 'gop', '10 ביט מעל GOP_MAX — לא נוגעים')
+        p = L.plan(sm(gop=8.0, ct='smpte2084'))
+        self.assertTrue(p['ok'] and not p['rekey'], 'HDR עם מפתח כל 8 שנ׳ — אריזה בלי קידוד, כמו קודם')
+        self.assertFalse(L.plan(sm(gop=8.0, pf='yuv422p12le'))['rekey'])
+        self.assertEqual(L.plan(sm(gop=8.0), edl=True)['why'], 'edl')
+        os.environ['SNB_REKEY'] = 'off'
+        try:
+            self.assertEqual(L.plan(sm(gop=30.0))['why'], 'gop', 'כבוי — ההתנהגות הקודמת')
+            self.assertFalse(L.plan(sm(gop=8.0))['rekey'])
+        finally:
+            os.environ.pop('SNB_REKEY', None)
+
+    def test_rekey_cmd(self):
+        c = L.remux_cmd('s.mkv', 't.mp4', sm(gop=10.0, vbr=4000000), rekey=True)
+        j = ' '.join(c)
+        for x in ('-c:v libx264', '-crf %d' % L.REKEY_CRF, "-force_key_frames expr:gte(t,n_forced*%d)" % L.REKEY_KEY,
+                  '-fps_mode passthrough', '-c:a copy', '-pix_fmt yuv420p', '-maxrate 10000k', '-bufsize 20000k'):
+            self.assertIn(x, j)
+        self.assertNotIn('-c copy', j)
+        self.assertNotIn('-vf', c, 'מידות זוגיות — בלי סקאלה')
+        self.assertIn('-vf', L.remux_cmd('s', 't', sm(w=1279, h=720), rekey=True), 'מידה אי־זוגית — H.264 4:2:0 צריך זוגי')
+        self.assertNotIn('hvc1', ' '.join(L.remux_cmd('s', 't', sm(v='hevc', gop=10.0), rekey=True)), 'יוצא H.264')
+        self.assertEqual(L.rekey_rate(sm(vbr=0)), 1920 * 1080 * 3 // 1000, 'בלי קצב במקור — לפי הפיקסלים')
+        e = ' '.join(L.remux_cmd('s', 't', sm(a='eac3', gop=10.0), rekey=True))
+        self.assertIn('delay_moov', e, 'Dolby במקור — אותם דגלים כמו באריזה')
+        self.assertIn('-c copy', ' '.join(L.remux_cmd('s', 't', sm())), 'בלי rekey — כמו קודם')
+
     def test_plan(self):
         p = L.plan(sm())
         self.assertTrue(p['ok'])
@@ -40,7 +73,7 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(L.plan(sm(w=1080, h=1920))['short'], 1080, 'אנכי — לפי הצלע הקצרה (לפי ת־נגן)')
         self.assertEqual(L.plan(sm(w=1280, h=720))['rungs'][0][0], 480)
         for kw, why in ((dict(na=L.A_MAX + 1), 'streams'), (dict(other=['?']), 'streams'), (dict(nv=0), 'streams'),
-                        (dict(v='prores'), 'vcodec'), (dict(a='pcm_s16le'), 'acodec'), (dict(gop=30.0), 'gop'),
+                        (dict(v='prores'), 'vcodec'), (dict(a='pcm_s16le'), 'acodec'), (dict(gop=30.0, pf='yuv420p10le'), 'gop'),
                         (dict(gop=0.0), 'gop'), (dict(w=176, h=144), 'small')):
             self.assertEqual(L.plan(sm(**kw))['why'], why, kw)
         self.assertTrue(L.plan(sm(na=0, a=''))['ok'], 'בלי קול — בסדר')
@@ -64,10 +97,18 @@ class TestPlan(unittest.TestCase):
         self.assertIn('delay_moov', c[c.index('-movflags') + 1], 'בלי delay_moov ffmpeg לא כותב E-AC3 ל־MP4 מקוטע')
         self.assertNotIn('delay_moov', ' '.join(L.remux_cmd('in.mp4', 'top.mp4', sm())), 'קול רגיל — בלי שינוי')
         self.assertEqual([L.alt_layout(c) for c in (1, 2, 6, 8, 3)], [('mono', 64), ('stereo', 128), ('5.1', 320), ('7.1', 448), ('5.1', 320)])
-        a = L.alt_cmd('in.mkv', 'alt.mp4', sm(a='eac3', ch=6))
-        self.assertEqual((a[a.index('-c:a') + 1], a[a.index('-af') + 1], a[a.index('-mapping_family') + 1]), ('libopus', 'aformat=channel_layouts=5.1', '1'))
-        self.assertNotIn('-mapping_family', L.alt_cmd('in.mkv', 'alt.mp4', sm(a='ac3', ch=2)))
+        a = L.alt_cmd('top.mp4', 'alt.mp4', sm(a='eac3', ch=6))
+        self.assertEqual((a[a.index('-c:a') + 1], a[a.index('-af') + 1], a[a.index('-mapping_family') + 1]),
+                         ('libopus', 'aresample=async=1:min_hard_comp=0.02:first_pts=0,aformat=channel_layouts=5.1', '1'))
+        self.assertNotIn('-mapping_family', L.alt_cmd('top.mp4', 'alt.mp4', sm(a='ac3', ch=2)))
         self.assertIn('-vn', a)
+        # 5/12/2026: העותק מהקובץ הארוז (ההשהיה נשמרת) + הסימון לנגן — אחרי ‎-map_metadata -1 (אחרת נמחק)
+        self.assertEqual(a[a.index('-i') + 1], 'top.mp4')
+        self.assertEqual(a[a.index('-metadata:s:a:0') + 1], 'handler_name=snb-sync1')
+        self.assertLess(a.index('-map_metadata'), a.index('-metadata:s:a:0'))
+        with open(os.path.join(os.path.dirname(__file__), '..', '..', 'studioplay.js'), encoding='utf-8') as f:
+            js = f.read()
+        self.assertIn("ALT_SYNC = '%s'" % L.ALT_SYNC, js, 'אותו סימון בעובד ובנגן')
 
     def test_summarize_rotation(self):
         info = {'streams': [{'codec_type': 'video', 'codec_name': 'hevc', 'width': 1920, 'height': 1080,
@@ -175,6 +216,67 @@ class TestBuild(unittest.TestCase):
         self.assertAlmostEqual(float(j['format']['duration']), 8.0, delta=0.1)
         self.assertTrue(L.sidx_index(L.head(alt['f'])), 'עם אינדקס — הנגן בונה ממנו רשימת קטעים')
         self.assertLess(Path(alt['f']).stat().st_size, top.stat().st_size / 3)
+
+    def test_alt_sync(self):
+        # 5/12/2026: קול שמתחיל 0.25 שנ׳ אחרי הווידאו (E-AC3 → עותק Opus) — העותק נבנה מהקובץ הארוז ושומר את ההשהיה.
+        # עותק מהמקור (לפני התיקון) איבד אותה: הצפצוף בעותק הגיע 0.25 שנ׳ לפני הצפצוף בקובץ הארוז
+        if not self.ok:
+            self.skipTest('ffmpeg בלי libx264')
+        src = self.tmp / 'delay.mkv'
+        r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(self.src), '-itsoffset', '0.25', '-f', 'lavfi', '-i',
+                            "aevalsrc='if(between(t,1,1.3),sin(2*PI*440*t),0)':d=6:s=48000",
+                            '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'eac3', str(src)], capture_output=True)
+        if r.returncode:
+            self.skipTest('ffmpeg בלי מקודד eac3')
+        res = L.build(src, self.tmp / 'out6', log=lambda m: None)
+        self.assertTrue(res['ok'], res)
+
+        def onset(p):   # הדגימה הראשונה של הצפצוף, בשניות על הציר של הקובץ (0 = תחילת הקובץ, עם ההשהיות)
+            raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(p), '-map', '0:a:0', '-af', 'aresample=async=1:min_hard_comp=0.001:first_pts=0',
+                                  '-ac', '1', '-ar', '8000', '-f', 's16le', '-'], capture_output=True).stdout
+            import array
+            a = array.array('h', raw[:len(raw) // 2 * 2])
+            return next((i for i, x in enumerate(a) if abs(x) > 3000), -1) / 8000.0
+        t_top, t_alt = onset(res['top']['f']), onset(res['alt']['f'])
+        self.assertGreater(t_top, 1.2, 'ההשהיה נשמרה בקובץ הארוז')
+        self.assertAlmostEqual(t_alt, t_top, delta=0.015)
+        tag = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream_tags=handler_name', '-of', 'csv=p=0', res['alt']['f']],
+                             capture_output=True, text=True).stdout.strip()
+        self.assertEqual(tag, L.ALT_SYNC, 'הסימון לנגן: העותק כבר מסונכרן')
+
+    def test_rekey_build(self):
+        # 6/12/2026: מקור עם מפתח כל 10 שנ׳ ו־B-frames — הקובץ הארוז עם מפתח כל 2 שנ׳, אותו מספר פריימים, והקול והתמונה
+        # באותו יחס זמנים כמו במקור (הבזק בתמונה מול צפצוף בקול — נמדד בפענוח, לא ב־start_time של ffprobe, שמטעה בקובץ מקוטע)
+        if not self.ok:
+            self.skipTest('ffmpeg בלי libx264')
+        src = self.tmp / 'far.mp4'
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                        "color=c=black:s=320x240:r=25:d=12,drawbox=x=0:y=0:w=320:h=240:color=white:t=fill:enable='between(t,5,5.03)'",
+                        '-f', 'lavfi', '-i', "aevalsrc='if(between(t,5,5.2),sin(2*PI*1000*t),0)':s=44100:d=12",
+                        '-c:v', 'libx264', '-g', '250', '-keyint_min', '250', '-sc_threshold', '0', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+                        '-shortest', str(src)], check=True)
+        res = L.build(src, self.tmp / 'out7', log=lambda m: None)
+        self.assertTrue(res['ok'] and res.get('rekey'), res)
+        top = res['top']['f']
+        self.assertLessEqual(L.probe(top)['gop'], L.REKEY_KEY + 0.05)
+        self.assertTrue(res['top']['c'].startswith('avc1.'))
+
+        def flash(p):
+            out = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(p), '-map', '0:v', '-vf', 'signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-',
+                                  '-f', 'null', '-'], capture_output=True, text=True).stdout
+            t = None
+            for line in out.splitlines():
+                if 'pts_time:' in line:
+                    t = float(line.split('pts_time:')[1].split()[0])
+                elif 'YAVG=' in line and float(line.split('=')[1]) > 100:
+                    return t
+            return None
+
+        def beep(p):
+            err = subprocess.run(['ffmpeg', '-v', 'info', '-i', str(p), '-map', '0:a', '-af', 'silencedetect=n=-30dB:d=0.5', '-f', 'null', '-'],
+                                 capture_output=True, text=True).stderr
+            return float(err.split('silence_end: ')[1].split()[0])
+        self.assertAlmostEqual(beep(top) - flash(top), beep(src) - flash(src), delta=0.005)
 
     def test_multi_audio(self):
         # 23/10/2026: שתי רצועות קול (AAC אנגלית + E-AC3 עברית, ברירת המחדל) — כולן נשארות במקור בבייטים, ועותק Opus לכל אחת

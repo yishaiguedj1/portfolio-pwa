@@ -4,6 +4,7 @@
 import { openStudio } from './studio.js';
 import { studioShare, studioProbeRes, studioGot, studioDlErr, studioPhPick, studioPhPicks, studioPhErr } from './studio.js';   // 22/10/2026: קישור מהבועה כש־Studio כבר פתוחה; ההורדה בטלפון
 import { createShell, appBoot, APP_URL, loginGate, accountCard, displayCard, advancedRow, advancedCards } from './shell.js';
+import { nativeItems, nativeFromHash } from './nativeapps.js';   // 7/12/2026: Studio Browser ו־Studio DM בתפריט, עם החשבון של Studio
 
 if (window.SNB_MOVING) await new Promise(() => {});   // שלב 5: הכתובת הישנה עוברת לחדשה (הסקריפט המוטבע) — לא מתחילים כאן
 
@@ -67,6 +68,7 @@ const TOWER_IC = (c) => '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke=
 sa.shell = createShell({
   app: 'studio', title: 'THE SNOWBALL Studio', logo: 'logo-studio.webp', logoLg: 'logo-studio-lg.webp',
   items: [
+    ...nativeItems(A),   // מתחת ל־Invest ול־Academy, לפני מגדל הפיקוח (רק באנדרואיד)
     { icon: TOWER_IC('currentColor').replace(' class="ic"', ''),
       title: t('studioTwT'), sub: t('shellTowerSub'), on: () => sa.tower && sa.tower() },
   ],
@@ -76,6 +78,7 @@ sa.shell = createShell({
   action: { label: t('studioTwT'), on: () => sa.tower && sa.tower(), icon: TOWER_IC('var(--primary)') },
 });
 /* לא מחובר — מסך הכניסה של Invest, עם הלוגו והשם של Studio (shell.js) */
+nativeFromHash(A, ready);   // ‎#natinfo= (האפליקציה לא מותקנת) / ‎#hand= (האפליקציה ביקשה להתחבר דרך Studio)
 if (first === 'out') loginGate({ app: 'studio', auth: A, logo: 'logo-studio.webp', logoLg: 'logo-studio-lg.webp', name: 'Studio' });
 else if (first === 'boot') ready.then((st) => { if (st === 'out') loginGate({ app: 'studio', auth: A, logo: 'logo-studio.webp', logoLg: 'logo-studio-lg.webp', name: 'Studio' }); });
 /* 21/10/2026: התמונות של העבודות נטענות מהטלפון לפני הציור הראשון — הרשימה מופיעה איתן, בלי הבהוב.

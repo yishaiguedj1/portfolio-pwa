@@ -20,6 +20,7 @@ import unicodedata
 
 import numpy as np
 
+from .rmc import cpu
 from .util import log
 
 SR = 16000
@@ -173,10 +174,8 @@ def _plan(words: list[dict], key_s: str, key_e: str, max_s: float) -> list[tuple
 
 def ctc_align(words: list[dict], wav_path: str, cache: str | None = None) -> dict:
     """מוסיף לכל מילה s_ctc/e_ctc. חלונות לפי הזמנים הקיימים + שוליים וכוכבית בקצוות."""
-    import soundfile as sf
-    audio, sr = sf.read(wav_path, dtype="float32")
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
+    from .wav import load
+    audio, sr = load(wav_path)            # 5/12/2026 (גל 2): מהדיסק לפי חלק — רק הקטע שמיישרים
     assert sr == SR, "נדרש WAV ב־16kHz (vt ingest יוצר כזה)"
     total = len(audio) / SR
     # גבולות החלון: הזמן המוקדם/המאוחר מבין המקורות, כדי לא לחתוך מילה
@@ -202,7 +201,8 @@ def ctc_align(words: list[dict], wav_path: str, cache: str | None = None) -> dic
             else:
                 if al is None:
                     al = CtcAligner()
-                res = al.align(seg, [spoken(w["w"]) for w in words[i0:i1]])
+                with cpu():                       # 6/12/2026 (גל 3): אסימון מעבד לחלון
+                    res = al.align(seg, [spoken(w["w"]) for w in words[i0:i1]])
             pc.put(ci, res, force=ci + 1 == len(plan))
         for k, r in enumerate(res):
             w = words[i0 + k]

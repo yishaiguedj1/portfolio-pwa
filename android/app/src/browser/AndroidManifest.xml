@@ -51,7 +51,8 @@
         android:roundIcon="@mipmap/br_launcher"
         android:theme="@style/DmTheme">
 
-        <meta-data android:name="asset_statements" tools:node="remove" />
+        <!-- 7/12/2026: הקשר לאתר של Studio — getInstalledRelatedApps בדף יודע שהאפליקציה מותקנת (nativeapps.js) -->
+        <meta-data android:name="asset_statements" android:resource="@string/relSites" tools:replace="android:resource" />
         <activity android:name=".MainActivity" tools:node="remove" />
         <service android:name="com.google.androidbrowserhelper.trusted.DelegationService" tools:node="remove" />
 
@@ -69,6 +70,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.APP_BROWSER" />
+            </intent-filter>
+            <!-- 7/12/2026: Studio פותח עם החשבון (snbsso://sso?c=…) — SnbAcc -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="snbsso" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

@@ -1984,7 +1984,7 @@ async function updatePending(deps, ver, now) {
    המנהל מדביק את cookies.txt במרכז הניהול (adminYt) → מוצפן בכספת (studioVault/_ytck). שרת התרגום מושך אותו עם הטוקן שלו
    (ytCk) רק כשהגרסה (v) השתנתה, מחזיר את הגרסה ש־yt-dlp עדכן (put — רק לאותה גרסה: עוגיות חדשות של המנהל גוברות),
    ומדווח הצלחה/חסימה (rep). שתי חסימות ברצף = "נחסם": הטלפון חוזר להסביר שיוטיוב רק באנדרואיד, ובדיקת המוכנות שולחת התראה */
-const YT_DOC = '_ytck', YT_AAD = 'ytck|cookies', YT_BAD_N = 2;
+const YT_DOC = '_ytck', YT_AAD = 'ytck|cookies', YT_PX_AAD = 'ytck|proxy', YT_BAD_N = 2;   // 10/12/2026: YT_PX_AAD — היציאה הביתית
 let ytC = { at: 0, v: null };
 async function ytDoc(deps, now, fresh) {
   if (!fresh && ytC.v && Math.abs(now - ytC.at) < 60e3) return ytC.v;
@@ -1998,8 +1998,10 @@ async function ytCkOp(deps, body, now) {
   const v = +d.yv || 0;
   const patch = {};
   const rp = YT.normRep(body.rep);
-  if (rp && d.yk && +body.v === v) {
-    if (rp.ok) { if (d.ys !== 'ok' || now - (+d.yo || 0) > 600e3 || +d.yb) Object.assign(patch, { ys: 'ok', yo: now, yb: 0 }); }
+  const w = !d.ywo;                 // 10/12/2026: המסלול החינמי (WARP בעובד) — דלוק כברירת מחדל, המנהל יכול לכבות
+  const on = !!(d.yk || d.yx || w);     // 10/12/2026: כתובת ביתית / WARP בלי חשבון — גם מדווחים
+  if (rp && on && +body.v === v) {
+    if (rp.ok) { if (d.ys !== 'ok' || now - (+d.yo || 0) > 600e3 || +d.yb || (d.yr || '') !== (rp.rt || '')) Object.assign(patch, { ys: 'ok', yo: now, yb: 0, yr: rp.rt || '' }); }
     else {
       const yb = (+d.yb || 0) + 1;
       Object.assign(patch, { yb, yc: rp.code, yt: now }, yb >= YT_BAD_N ? { ys: 'bad' } : {});
@@ -2010,10 +2012,13 @@ async function ytCkOp(deps, body, now) {
     if (!c.error) Object.assign(patch, { yk: vault.seal({ t: c.text }, YT_AAD), yn: c.n, ye: c.exp, yp: now });
   }
   if (Object.keys(patch).length) { await patchDoc(deps, 'studioVault', YT_DOC, patch); ytC = { at: 0, v: null }; }
-  if (!d.yk) return { ok: true, v };
-  if (+body.v === v) return { ok: true, v, same: true };
-  const o = vault.open(d.yk, YT_AAD);
-  return o && o.t ? { ok: true, v, ck: o.t } : { ok: true, v: 0 };
+  const st = patch.ys || d.ys || '';      // 10/12/2026: העובד בודק לבד (yt-canary) — כל חצי שעה כשנחסם, כל כמה שעות כשעובד
+  const wf = w ? 1 : 0;                   // בכל תשובה — העובד מרים / עוצר את המנהרה לפי זה
+  if (!on) return { ok: true, v, st, w: wf };
+  if (+body.v === v) return { ok: true, v, same: true, st, w: wf };
+  const o = d.yk ? vault.open(d.yk, YT_AAD) : null, px = d.yx ? vault.open(d.yx, YT_PX_AAD) : null;
+  if ((d.yk && !(o && o.t)) || (d.yx && !(px && Array.isArray(px.l)))) return { ok: true, v: 0, w: wf };
+  return Object.assign({ ok: true, v, st, w: wf }, o ? { ck: o.t } : {}, px ? { px: px.l.slice(0, YT.PX_MAX) } : {});
 }
 /* 26/10/2026: אימות שרת בזיכרון לפעולות הקלות (ראו server). שרת שהוסר / טוקן שהוחלף — עד SRV_AUTH_MS בפעולות האלה בלבד;
    poll (לקיחת עבודה) תמיד מול Firestore */
@@ -3718,11 +3723,24 @@ async function handler(req, res, deps = {}) {
       if (typeof body.set === 'string') {
         const c = YT.normCookies(body.set);
         if (c.error) return res.status(400).json({ ok: false, error: c.error });
-        await patchDoc(deps, 'studioVault', YT_DOC, { yk: vault.seal({ t: c.text }, YT_AAD), yv: now, ya: now, yn: c.n, ye: c.exp, ys: '', yc: '', yt: 0, yo: 0, yp: 0, yb: 0 });
+        await patchDoc(deps, 'studioVault', YT_DOC, { yk: vault.seal({ t: c.text }, YT_AAD), yv: now, ya: now, yn: c.n, ye: c.exp, ys: '', yc: '', yt: 0, yo: 0, yp: 0, yb: 0, yr: '' });
         await adminLog(deps, user, 'yt_set', String(c.n), now);
       } else if (body.clear === true) {
-        await patchDoc(deps, 'studioVault', YT_DOC, { yk: '', yv: now, ya: now, yn: 0, ye: 0, ys: '', yc: '', yt: 0, yo: 0, yp: 0, yb: 0 });
+        await patchDoc(deps, 'studioVault', YT_DOC, { yk: '', yv: now, ya: now, yn: 0, ye: 0, ys: '', yc: '', yt: 0, yo: 0, yp: 0, yb: 0, yr: '' });
         await adminLog(deps, user, 'yt_clr', '', now);
+      } else if (typeof body.proxy === 'string') {
+        // 10/12/2026: היציאה הביתית (lib/ytck.js normProxy) — הכתובות לא חוזרות לעולם, רק המארחים (host:port)
+        const x = YT.normProxy(body.proxy);
+        if (x.error) return res.status(400).json({ ok: false, error: x.error });
+        await patchDoc(deps, 'studioVault', YT_DOC, { yx: vault.seal({ l: x.list }, YT_PX_AAD), yxn: x.list.length, yxh: x.hosts.join(' '), yxa: now, yv: now, ys: '', yc: '', yt: 0, yo: 0, yb: 0, yr: '' });
+        await adminLog(deps, user, 'yt_px', String(x.list.length), now);
+      } else if (body.proxyClear === true) {
+        await patchDoc(deps, 'studioVault', YT_DOC, { yx: '', yxn: 0, yxh: '', yxa: now, yv: now, ys: '', yc: '', yt: 0, yo: 0, yb: 0, yr: '' });
+        await adminLog(deps, user, 'yt_pxc', '', now);
+      } else if (typeof body.warp === 'boolean') {
+        // 10/12/2026: המסלול החינמי (WARP בעובד) — דלוק כברירת מחדל; כיבוי / הדלקה = גרסה חדשה (העובד בודק מיד)
+        await patchDoc(deps, 'studioVault', YT_DOC, { ywo: !body.warp, yv: now, ys: '', yc: '', yt: 0, yo: 0, yb: 0, yr: '' });
+        await adminLog(deps, user, 'yt_w', body.warp ? '1' : '0', now);
       }
       return res.status(200).json({ ok: true, yt: YT.ytView(await ytDoc(deps, now, true), now), now });
     }
@@ -4389,7 +4407,9 @@ async function handler(req, res, deps = {}) {
       const all = (await listJobs(deps, uid)).filter(userJob);
       if (dr && DR.drFull(all)) return res.status(409).json(Object.assign({ ok: false, error: 'draft_full' }, drLim(all)));
       if (!dr && all.filter((j) => !DR.isDraft(j) && S.ACTIVE.includes(S.effState(j, now).state)).length >= S.maxActive(isAdmin(user))) return res.status(409).json({ ok: false, error: 'too_many' });   // טיוטות — במגבלה משלהן
-      for (const old of all.filter((j) => S.FINAL.includes(S.effState(j, now).state)).slice(S.MAX_STORED - 1)) { await learnSave(deps, old, now); await delDoc(deps, 'studioJobs', old.id); }
+      // 6/12/2026: מעבר לתקרה — קודם עותקי גל ישנים (gs), ורק אחר כך עבודות אמיתיות, הישנות קודם (כמו בניקוי לפני גל). כך גל של
+      // עשרות עותקים לא דוחק את העבודות של המשתמש ואת מקורות הגל הבא
+      for (const old of S.trimOrder(all.filter((j) => S.FINAL.includes(S.effState(j, now).state)), S.MAX_STORED - 1)) { await learnSave(deps, old, now); await delDoc(deps, 'studioJobs', old.id); }
       const job = { id: S.newJobId(), uid, kind: 'tr', state: 'new', created: now, updated: now, spec };
       if (spec.qu && spec.eng === 'api') job.qu = spec.qu;   // 19/11/2026: תור עבודות — שדה עליון, לשאילתה בלקיחה (spec נשמר כ־JSON)
       if (apiJob(job) && R2.config().ok) job.folder = SR.folderFor(job.id);   // ת4: עבודה במצב שרת — הקבצים ב־R2 (Routine נשאר ב־Drive)
@@ -4438,15 +4458,20 @@ async function handler(req, res, deps = {}) {
         // 02/11/2026 (איכות התרגום, PR1 1.8): "הרץ גל" — עד 3 זרועות (מצב, דגלי xf, מקורות), כל המקורות × כל הזרועות בקריאה
         // אחת ובסדר משולב. מנהל בלבד; רק SRT; קריאה אחת לגל (gold_busy)
         if (!isAdmin(user)) return res.status(403).json({ ok: false, error: 'admin' });
-        const gs0 = S.goldSources(all), arms = S.normArms(body.arms, gs0.map((j) => j.id));
-        if (!arms) return res.status(400).json({ ok: false, error: 'bad_params' });
+        // 6/12/2026 (בדיקת העומק, גל 2): nr = מקורות בלי ייחוס (עבודות תרגום שהסתיימו — S.isWaveSrc). אז כל זרוע חייבת רשימת
+        // מקורות מפורשת, ועד goldMax מקורות שונים בגל — לא "כל העבודות"
+        const nr = body.nr === true;
+        const gs0 = S.waveSources(all, nr), arms = S.normArms(body.arms, gs0.map((j) => j.id));
+        if (!arms || (nr && (arms.some((a) => !a.src) || new Set(arms.flatMap((a) => a.src)).size > S.goldMax(true)))) return res.status(400).json({ ok: false, error: 'bad_params' });
         for (const a of arms) if (await modeLocked(a.mode)) return res.status(403).json({ ok: false, error: 'mode_locked' });
         const wv = S.waveOrder(gs0, arms).slice(0, S.goldMax(true) * arms.length);
         if (!wv.length) return res.status(400).json({ ok: false, error: 'no_gold' });
         if (all.some((j) => j.gs && S.ACTIVE.includes(S.effState(j, now).state))) return res.status(409).json({ ok: false, error: 'gold_busy' });
         if (all.filter((j) => S.ACTIVE.includes(S.effState(j, now).state)).length + wv.length > S.maxActive(true)) return res.status(409).json({ ok: false, error: 'too_many' });
         // הניקוי: קודם עותקי זהב ישנים (gs), ורק אחר כך עבודות רגילות — הישנות קודם
-        const fin = all.filter((j) => S.FINAL.includes(S.effState(j, now).state) && !j.gd);
+        // מקורות הגל לא נמחקים בניקוי (בזהב — gd שומר עליהם; בלי ייחוס — הרשימה של הגל)
+        const keep = new Set(wv.map((x) => x[0].id));
+        const fin = all.filter((j) => S.FINAL.includes(S.effState(j, now).state) && !j.gd && !keep.has(j.id));
         const old = fin.filter((j) => j.gs).sort((a, b) => (a.created || 0) - (b.created || 0))
           .concat(fin.filter((j) => !j.gs).sort((a, b) => (a.created || 0) - (b.created || 0)));
         for (const o of old.slice(0, Math.max(0, all.length + wv.length - S.MAX_STORED))) await delDoc(deps, 'studioJobs', o.id);
@@ -4538,6 +4563,31 @@ async function handler(req, res, deps = {}) {
       }
       for (const j of tg) if (Date.now() < until) { const f = await readJob(deps, j.id).catch(() => null); if (f && f.mv === 1) await drMove(deps, f, now, until).catch(() => {}); }
       return res.status(200).json({ ok: true, n: out.filter((x) => x.ok).length, jobs: out, now });
+    }
+    if (op === 'libFix') {
+      // 6/12/2026 (בקשת המשתמש: "שגם כל הסרטונים הקיימים יעבדו לפי העדכון החדש"): פריטי ספרייה שנשמרו לפני הנגן המהיר (בלי pl
+      // במניפסט) — עבודת dx עם fix ישר לתור (S.lfJob): העובד אורז את המקור באותו מזהה, מקודד מחדש כשהמפתחות רחוקים ומוסיף עותקי
+      // קול. כל מניפסט נבדק בתיקייה שלו בגישה של הסטודיו; אחת בכל פעם למשתמש; בלי Claude ובלי עלות
+      if (limited('lf|' + uid, 6)) return res.status(429).json({ ok: false, error: 'rate_limited' });
+      const fx0 = S.normLibFix(body.it);
+      if (!fx0.length) return res.status(400).json({ ok: false, error: 'bad_params' });
+      if ((await readStats(deps, uid)).halt) return res.status(409).json({ ok: false, error: 'halted' });
+      const sbl = await sysBlock(deps, { kind: 'dx', spec: { eng: 'api' } }, now, false, isAdmin(user), uid);   // תחזוקה / משתמש מושהה / דגל כבוי
+      if (sbl) return res.status(409).json(Object.assign({ ok: false }, sbl));
+      const all = (await listJobs(deps, uid)).filter((j) => S.isLibFix(j));
+      if (all.some((j) => S.ACTIVE.includes(S.effState(j, now).state))) return res.status(409).json({ ok: false, error: 'lf_busy' });
+      const fx = [];
+      for (let i = 0; i < fx0.length; i += 10) {
+        const got = await Promise.all(fx0.slice(i, i + 10).map((x) => driveFileInFolder(deps, uid, x.f, x.m).catch(() => null)));
+        const e = got.find((m) => m && m.error);
+        if (e) return res.status(200).json({ ok: false, error: e.error });
+        got.forEach((m, k) => { if (m && m.size > 0 && m.size < 2e6) fx.push(fx0[i + k]); });
+      }
+      if (!fx.length) return res.status(200).json({ ok: false, error: 'lf_none' });
+      for (const old of all) await delDoc(deps, 'studioJobs', old.id);
+      const d = S.lfJob(uid, fx, S.newJobId(), now);
+      await patchJob(deps, d.id, d);
+      return res.status(200).json({ ok: true, n: fx.length });
     }
     let job = await mine(body.job);
     if (!job) return res.status(404).json({ ok: false, error: 'no_job' });

@@ -72,6 +72,7 @@ import io.github.yishaiguedj1.snowball.DlEngine
 import io.github.yishaiguedj1.snowball.YtPage
 import io.github.yishaiguedj1.snowball.HuntMedia
 import io.github.yishaiguedj1.snowball.R
+import io.github.yishaiguedj1.snowball.dm.SnbAcc
 import io.github.yishaiguedj1.snowball.dm.DmActivity
 import io.github.yishaiguedj1.snowball.dm.DmBridge
 import io.github.yishaiguedj1.snowball.dm.DmBrowser
@@ -365,6 +366,7 @@ class BrowserActivity : ComponentActivity() {
         // חזרה מניגון ברקע — הדף שוב יודע שהוא מוצג, והשירות נעצר
         if (bgOn) { bgOn = false; runCatching { bgTab?.web?.evaluateJavascript(BrShield.bgJs(false), null) }; bgTab = null; BrMedia.stop(this) }
         if (privLocked && showsPrivate()) unlockPriv()
+        SnbAcc.check(this)   // 7/12/2026: התנתקות / החלפת משתמש במכשיר (Studio, Invest, Academy, DM)
     }
     /** ניגון ברקע: הטאב שממשיך לנגן כשהאפליקציה לא מוצגת */
     private var bgOn = false
@@ -491,6 +493,9 @@ class BrowserActivity : ComponentActivity() {
                 .map { BrCloudCore.STab(it.url, it.title, it.la, it.sc, it.tx, it.mt) }
         }
         if (BrCloud.on) BrCloud.schedule(this)
+        /* 7/12/2026: החשבון של Studio (SnbAcc) — הסנכרון מתחבר לאותו חשבון, ומתנתק כשהמכשיר מתנתק */
+        SnbAcc.onAdopt = { act, g -> BrCloud.adopt(g.email, g.rt) { r -> (act as? BrowserActivity)?.cloudSignIn(r) ?: run { cloudRev++ } } }
+        SnbAcc.onOut = { _ -> BrCloud.signOut(false) { cloudRev++ } }
     }
 
     /** ההגדרות השתנו מהענן (מכשיר אחר) — המסך מתעדכן */
@@ -586,6 +591,7 @@ class BrowserActivity : ComponentActivity() {
 
     fun cloudOff(wipe: Boolean) {
         cloudWiping = wipe
+        SnbAcc.out(this)   // 7/12/2026: גם Invest/Academy/Studio ו־DM במכשיר
         BrCloud.signOut(wipe) { ok ->
             cloudWiping = false
             if (!ok) Toast.makeText(this, R.string.brCloudWipeFail, Toast.LENGTH_LONG).show()
@@ -620,6 +626,7 @@ class BrowserActivity : ComponentActivity() {
     /** קישור מאפליקציה אחרת / חיפוש / שיתוף — טאב חדש. true = נפתח משהו */
     private fun handle(i: Intent?): Boolean {
         i ?: return false
+        if (SnbAcc.handle(this, i)) return false   // 7/12/2026: Studio פתח אותנו עם החשבון (snbsso) — לא טאב
         val start = i.getStringExtra(DmBrowser.EXTRA_START) ?: ""
         // 68: קובץ כתוביות ששותף (מ־Studio — "שם הסרטון.he.srt") → לדף שנשלח ממנו לתרגום
         if (i.action == Intent.ACTION_SEND) streamOf(i)?.let { u -> subsShared(u, i.type); return true }
@@ -1469,7 +1476,11 @@ class BrowserActivity : ComponentActivity() {
     private fun seen(t: BrTab, url: String, hook: Boolean = false, headers: Map<String, String>? = null) {
         val h = (if (hook) HuntMedia.fromHook(url) else HuntMedia.fromRequest(url, headers)) ?: return
         val now = SystemClock.uptimeMillis()
-        if (h.kind != HuntMedia.Kind.FILE) { ui.post { if (t.found.add(h, now)) { t.recount(); autoPick(t) } }; return }
+        if (h.kind != HuntMedia.Kind.FILE) { ui.post {
+            val m0 = t.found.main()?.url
+            if (t.found.add(h, now)) { t.recount(); autoPick(t) }
+            if (t.found.main()?.url != m0) t.mainRev++   // 11/12/2026: פרק אחר באותו דף — התפריט מתעדכן
+        }; return }
         synchronized(t.headSeen) { if (!t.headSeen.add(h.url) || t.headSeen.size > 60) return }
         val ref = t.page
         val ua = runCatching { t.web?.settings?.userAgentString }.getOrNull() ?: ""
@@ -1523,6 +1534,7 @@ class BrowserActivity : ComponentActivity() {
         val w = t.web ?: return
         // רק הנגן שעל המסך, ו־yt-dlp לא מצא בדף סרטון — בלי כפתור (לא מבטיחים הורדה שלא תעבוד)
         val n = if (!bubble || (t.liveOnly() && DmPre.state(t.page) == 3)) 0 else t.foundN
+        t.menuMain = mainOf(t).p?.url ?: ""
         runCatching { w.evaluateJavascript(BrVideo.stateJs(n, getString(R.string.brBubble), menuJson(t), dlKey), null) }
     }
 
@@ -1538,7 +1550,9 @@ class BrowserActivity : ComponentActivity() {
     fun mainCands(t: BrTab): List<Pick> {
         if (t.private) return emptyList()
         val ps = picks(t)
-        return listOfNotNull(ps.firstOrNull { it.page }, ps.firstOrNull { !it.page && !it.file })
+        // 11/12/2026 (דיווח המשתמש: פרק ב' מתנגן, ירד פרק א'): הזרם שהנגן ביקש אחרון, לא הראשון שנמצא (HuntMedia.Found.main)
+        val m = t.found.main()?.url
+        return listOfNotNull(ps.firstOrNull { it.page }, ps.firstOrNull { !it.page && !it.file && it.url == m } ?: ps.firstOrNull { !it.page && !it.file })
     }
 
     /** הסרטון הראשי שנבדק: המועמד והמידע. st = 2 מוכן, 1 עוד בודק, 3 כולם נכשלו, 0 אין מועמד */
@@ -1572,6 +1586,8 @@ class BrowserActivity : ComponentActivity() {
         if (cur !== t || screen != Screen.PAGE) return
         val m = mainOf(t)
         val p = m.p ?: run { bubbleTap(); return }
+        // 11/12/2026: התפריט שבדף נבנה לסרטון אחר (הנגן עבר לפרק אחר בינתיים) — מרעננים אותו ולא מורידים את הלא נכון
+        if (p.url != t.menuMain) { pushDl(t); return }
         val info = m.info ?: return
         val (q, audio, tr) = DmPre.choice(info, k) ?: return
         if (tr && !AppRoute.studioInstalled(this)) return

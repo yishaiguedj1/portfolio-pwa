@@ -76,6 +76,12 @@ function listen(server) {
 
   // 2. הקרון: רק "דקה שעה * * *"; פעם אחת לדקה; עם CRON_SECRET
   ok(S.parseCron('5 12 * * *').h === 12 && S.parseCron('*/5 * * * *') === null && S.parseCron('61 1 * * *') === null, 'parseCron');
+  // 10/12/2026: רשימת דקות וטווח שעות — חלון הבוקר של IBKR
+  const pw = S.parseCron('5,35 4-11 * * *');
+  ok(pw && pw.ms.join() === '5,35' && pw.hs.join() === '4,5,6,7,8,9,10,11' && S.parseCron('5,61 4 * * *') === null && S.parseCron('5 11-4 * * *') === null && S.parseCron('5 4-24 * * *') === null, 'parseCron: רשימה וטווח');
+  const wj = [Object.assign({ path: '/api/ibkr-sync', name: 'ibkr-sync' }, pw)], wl = {};
+  ok(S.cronDue(wj, Date.UTC(2026, 11, 10, 5, 35, 0), wl).length === 1 && S.cronDue(wj, Date.UTC(2026, 11, 10, 6, 5, 0), wl).length === 1
+    && S.cronDue(wj, Date.UTC(2026, 11, 10, 6, 6, 0), wl).length === 0 && S.cronDue(wj, Date.UTC(2026, 11, 10, 12, 5, 0), wl).length === 0, 'cronDue: כל חצי שעה בתוך הטווח בלבד');
   const last = {};
   const jobs = [{ path: '/api/cron', name: 'cron', m: 5, h: 12 }];
   const t = Date.UTC(2026, 9, 10, 12, 5, 10);

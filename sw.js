@@ -4,19 +4,19 @@
  * הגרסה הקודמת נשארת, והדפדפן מנסה שוב בבדיקת העדכון הבאה. לכן תוכן ו־sw.js עולים יחד, ב־PR אחד.
  */
 /* <swgen> נוצר ב־node tools/swgen.js — לא לערוך ביד. הבדיקות ושומר הפריסה משווים לקבצים */
-const CACHE_NAME = 'portfolio-pwa-v914';
+const CACHE_NAME = 'portfolio-pwa-v923';
 const HASHES = {
-  "./": "d64a9edc8b9c5bcbd6592f84f79125b9",
-  "./index.html": "d64a9edc8b9c5bcbd6592f84f79125b9",
+  "./": "fb4582c0d4ab496a68c00cc75290db4a",
+  "./index.html": "fb4582c0d4ab496a68c00cc75290db4a",
   "./styles.css": "e80dd5f31b989570675ca12cf371def1",
-  "./glass-btn.css": "d5a5d31a4c4051c4e20276afa3a0d56c",
+  "./glass-btn.css": "edbc5ea6a5a23ff7ff75c5b2585ab7ef",
   "./invest-glass.css": "bb596638bf74e7c75f836691e77d3822",
   "./academy-glass.css": "689d316e8872779cdf9808f3cf285272",
   "./studio-glass.css": "fe1f16b58384c8591cea880a3724ee72",
   "./desktop.css": "22dcb3bea6e645027d3146b31d66712a",
-  "./app.js": "f69e08c07f4b7bb09bfbe55c911a93c9",
+  "./app.js": "aead6b5b4730fb948eeb8494ac204c59",
   "./returns.js": "afe0d262348852fd10982ef2d0239545",
-  "./cloud.js": "d403f6c76884375dc9999b80660f1ddf",
+  "./cloud.js": "5c54d11deac10fb388956f5e1e47f452",
   "./firebase-config.js": "a4adfadcd5fe3b79a29e9fa0eeb94df0",
   "./move.js": "23337bb8f2fa6d50dab38f8820ec100d",
   "./manifest.webmanifest": "2919262cf7aaf46f97de6b3762508919",
@@ -79,20 +79,20 @@ const HASHES = {
   "./vendor/foliate-js/vendor/fflate.js": "e63bcc21f83a43e5f71d5cbefd351ff4",
   "./academy.html": "9c6de2f5fd2634d07d9c0e0a6dc9ebe7",
   "./academy-app.js": "8f943cfa4b1bbb60bc8d83d4304d9978",
-  "./strings-academy.js": "3103a9e50fbd72304039f70d5558e883",
-  "./core.js": "ce7c10c3999df475cdcef77649c44e69",
-  "./auth.js": "465d3bc983806d8a2f462e567725df21",
-  "./shell.js": "568d54e3e8ef15bf5ebba098dabcab24",
+  "./strings-academy.js": "2b8832ac427de5909c4a2e3a9d4216ff",
+  "./core.js": "83187fb488f59c21ca89e5bf26ab00f6",
+  "./auth.js": "79a20d2f197b870f17eeaa23b3331620",
+  "./shell.js": "f8108e1ea0fe5c4b4213fa5fcf23f17f",
   "./logo-academy.webp": "1861cb325f7ac8b9a82f90ef41e2b940",
   "./logo-academy-lg.webp": "a116879278b6fa9d301f98fc24137cab",
   "./face-academy.webp": "9aea37be25db82a7a48a5343a8b351b2",
   "./icon-academy-192.png": "b82b5761fdea121b4c7517b5846c4933",
   "./apple-touch-academy.png": "75c0b94a544390ed9ae20cc3f86f0ead",
   "./favicon-academy-48.png": "f6cbfb6ef0edd6cb50bfd3ab8cb69ce2",
-  "./studio.js": "42757850d8c51150c8fe6730fcb84ddd",
-  "./studio.css": "3c8b9f74c1d4f610ea93ead3118498fb",
+  "./studio.js": "0620652dc0c710a9a15e9dd449a40a9d",
+  "./studio.css": "43edbc5f0316ded7dc5a5ffbba4aa734",
   "./studionet.js": "45ac39bcc1c0432636f7a1396cf8bb66",
-  "./studioplay.js": "b645eba186f7a3539412c88ebef02423",
+  "./studioplay.js": "fa13dec4bee26a2430fdc6605a0a6fd3",
   "./studiovi.js": "6543f44c9027953030efd525f36aa887",
   "./studiospk.js": "d2da9bbef05bf9bfcd5b14bfd24b476a",
   "./studiosubs.js": "1eeb2f09271dd3288b3144bbf466e128",
@@ -102,8 +102,9 @@ const HASHES = {
   "./studiostore.js": "5ec1b9cfde5d071934ae9f173fd92869",
   "./studiobg.js": "9013d96cee956642e0735806ea1e60c3",
   "./studio.html": "53863190ddbad03a89972f31cf047782",
-  "./studio-app.js": "eaf31cdf448c231badac7b36e82f39b3",
-  "./strings-studio.js": "19de9d1dbc3e6105f5cb7be75b0c9d1f",
+  "./studio-app.js": "dc8059efc671aac02890343ef0ea8582",
+  "./nativeapps.js": "38bca90d2e90a35888f5772f96be033a",
+  "./strings-studio.js": "82e94e67cd014eb7574761676f6a6b6b",
   "./logo-studio.webp": "0d7c2fa06f0d037782ba1371411e641a",
   "./logo-studio-lg.webp": "607346abe8a670fb1a60499d52575398",
   "./face-studio.webp": "b26a0f320bf8b5ca69526c8275a9e940",
@@ -114,7 +115,7 @@ const HASHES = {
   "./cashflow-app.js": "f13b3182dc0da5df43922c5c79d13bdb",
   "./cashflow.js": "3f9ed14bc733ab8a72f08e954e32080b",
   "./cashflow.css": "6d697a67077c9631f7a849a55b9283cd",
-  "./strings-cashflow.js": "54b405a5ca86cebd015500a471f606cb",
+  "./strings-cashflow.js": "2f4c2af27d96366c2b75fe504ccd8997",
   "./logo-cashflow.webp": "fdd001e0dc9d0a80c30961d58864ad96",
   "./logo-cashflow-lg.webp": "4988d060c48fbdf3f6de792f1237c710",
   "./icon-cashflow-192.png": "cf3bed681a924e2fbecc04893a92f5bf",
@@ -167,7 +168,7 @@ const LIB_SHELL = [
    v355: גם studionet.js ו־libbackup.js (המודולים שהסטודיו מייבא) — בלעדיהם הסטודיו לא נפתח אופליין.
    Mediabunny (vendor/mediabunny) לא כאן: חילוץ הקול צריך רשת בכל מקרה (ההעלאה), והוא נשמר במטמון בשימוש הראשון */
 const STUDIO_SHELL = ['./studio.js', './studio.css', './studionet.js', './libbackup.js', './studioplay.js', './studiovi.js', './studiospk.js', './studiosubs.js', './studiotracks.js', './studioedl.js', './studioai.js', './studiostore.js', './studiobg.js',
-  './desktop.css', './studio.html', './studio-app.js', './strings-studio.js', './core.js', './auth.js', './acclink.js', './shell.js', './logo-studio.webp', './logo-studio-lg.webp', './face-studio.webp', './snow-far-light.png', './snow-mid-light.png', './snow-near-light.png', './snow-far-dark.png', './snow-mid-dark.png', './snow-near-dark.png', './icon-studio-192.png', './apple-touch-studio.png', './favicon-studio-48.png'];   // שלב 3ד: Studio כדף עצמאי   // מ1: הנגן · מ2: עורך הכתוביות · מ4: עורך הווידאו · מ7: גיליון ה־AI · ת4: studiostore.js (מזהי R2)
+  './desktop.css', './studio.html', './studio-app.js', './nativeapps.js', './strings-studio.js', './core.js', './auth.js', './acclink.js', './shell.js', './logo-studio.webp', './logo-studio-lg.webp', './face-studio.webp', './snow-far-light.png', './snow-mid-light.png', './snow-near-light.png', './snow-far-dark.png', './snow-mid-dark.png', './snow-near-dark.png', './icon-studio-192.png', './apple-touch-studio.png', './favicon-studio-48.png'];   // שלב 3ד: Studio כדף עצמאי   // מ1: הנגן · מ2: עורך הכתוביות · מ4: עורך הווידאו · מ7: גיליון ה־AI · ת4: studiostore.js (מזהי R2)
 
 /* 12/10/2026 (פס פריסה אחד): קובץ מהרשת רק אם הוא בדיוק הקובץ שהגרסה הזו נבנתה ממנו.
    ‎?v=<טביעה> = כתובת חדשה ל־CDN (לא עותק ישן מהמטמון שלו), cache:'reload' = לא מהמטמון של הדפדפן.

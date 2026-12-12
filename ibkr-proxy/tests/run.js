@@ -912,9 +912,9 @@ function stubFetch(text, status = 200) {
     // התאריכים בשרתון = התאריכים באפליקציה (אחרת החלקים לא יתאימו)
     const appSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'app.js'), 'utf8');
     const grab = (name) => appSrc.match(new RegExp('function ' + name + '\\([\\s\\S]*?\\n}\\n'))[0];
-    const A = new Function(['ibkrYmd', 'ibkrDateChunks', 'ibkrLastClosedDate', 'ibkrHasWeekday', 'ibkrAutoTargetMs'].map(grab).join('\n') + '\nconst IBKR_AUTO_HOUR_IL = ' + (appSrc.match(/const IBKR_AUTO_HOUR_IL = (\d+)/) || [])[1] + ';\nreturn { ibkrYmd, ibkrDateChunks, ibkrLastClosedDate, ibkrHasWeekday, ibkrAutoTargetMs };')();
+    const A = new Function(['ibkrYmd', 'ibkrDateChunks', 'ibkrLastClosedDate', 'ibkrHasWeekday', 'ibkrAutoTargetMs'].map(grab).join('\n') + '\n' + appSrc.match(/const IBKR_AUTO_TZ = [^\n]*/)[0] + '\n' + appSrc.match(/const IBKR_AUTO_HM = [^\n]*/)[0] + '\nreturn { ibkrYmd, ibkrDateChunks, ibkrLastClosedDate, ibkrHasWeekday, ibkrAutoTargetMs };')();
     const ranges = [['20261001', '20261004'], ['20251215', '20260105'], ['20240101', '20241231'], ['20230601', '20260930'], ['20261003', '20261004']];
-    const times = [Date.UTC(2026, 9, 5, 12, 10), Date.UTC(2026, 9, 4, 22, 30), Date.UTC(2026, 0, 1, 3, 0), Date.UTC(2026, 2, 29, 11, 59), Date.UTC(2026, 10, 2, 12, 5)];
+    const times = [Date.UTC(2026, 9, 5, 12, 10), Date.UTC(2026, 9, 4, 22, 30), Date.UTC(2026, 0, 1, 3, 0), Date.UTC(2026, 2, 29, 11, 59), Date.UTC(2026, 10, 2, 12, 5), Date.UTC(2026, 2, 10, 4, 31), Date.UTC(2026, 11, 10, 5, 29), Date.UTC(2026, 11, 10, 5, 31)];
     ok(ranges.every(([a, b]) => JSON.stringify(D.dateChunks(a, b)) === JSON.stringify(A.ibkrDateChunks(a, b)) && D.hasWeekday(a, b) === A.ibkrHasWeekday(a, b))
       && times.every((t) => D.lastClosedYmd(t) === A.ibkrYmd(A.ibkrLastClosedDate(new Date(t))) && D.autoTargetMs(t) === A.ibkrAutoTargetMs(t)), 'סנכרון ברקע: חלוקה לחלקים, יום סגירה ושעת היעד — זהים לאפליקציה');
 
@@ -987,6 +987,18 @@ function stubFetch(text, status = 200) {
     ib = { send: 0, get: 0, mode: 'ok' }; store.get('ownerUid0001').fields.run = { integerValue: String(NOW) };
     r = await cronRun();
     ok(r.payload.runs.fake === 'bad' && ib.send === 0, 'קרון: רשומה מזויפת בלי המפתח — נפסלת, בלי פנייה ל־IBKR');
+
+    // 10/12/2026: הדוח של היום האחרון עוד לא פורסם (1003) — ניסיון נוסף בריצה הבאה, רק בחלון הבוקר
+    store.delete('fakeUid00003');
+    const own = store.get('ownerUid0001').fields;
+    const lagT = D.autoTargetMs(NOW);
+    ok(lagT === Date.UTC(2026, 9, 5, 4, 30) && D.autoTargetMs(Date.UTC(2026, 11, 10, 5, 31)) === Date.UTC(2026, 11, 10, 5, 30), 'שעת היעד: 00:30 בניו־יורק (קיץ 04:30 UTC, חורף 05:30 UTC)');
+    const lagRun = async (runAt, err, at) => { own.run = { integerValue: String(runAt) }; own.err = { stringValue: err }; ib = { send: 0, get: 0, mode: 'ok' }; const x = mockRes(); await sync._handler({ method: 'GET', headers: {}, query: {} }, x, Object.assign({}, deps, { now: at })); return x.payload.runs.owne; };
+    ok(await lagRun(lagT + 60e3, 'flex_1003', lagT + 31 * 60e3) === 'ok' && ib.send === 1, 'קרון: 1003 בריצה הקודמת → ניסיון נוסף אחרי חצי שעה');
+    ok(await lagRun(lagT + 60e3, 'flex_1003', lagT + 10 * 60e3) === 'skip' && ib.send === 0, 'קרון: 1003 — לא לפני חצי שעה');
+    ok(await lagRun(lagT + 60e3, 'flex_1003', lagT + 6 * 3600e3 + 60e3) === 'skip' && ib.send === 0, 'קרון: 1003 — לא אחרי סוף חלון הבוקר (6 שעות)');
+    ok(await lagRun(lagT + 60e3, 'flex_1018', lagT + 60 * 60e3) === 'skip' && ib.send === 0, 'קרון: שגיאה אחרת (קצב) — לא חוזרים באותו חלון');
+    own.run = { integerValue: String(NOW) }; own.err = { stringValue: '' };
 
     process.env.CRON_SECRET = 'cron-secret-123';
     r = await cronRun();
@@ -2603,6 +2615,28 @@ function stubFetch(text, status = 200) {
         rr = await run({ op: 'libDrop', idToken: OWNER, job: LP, m: 'manif123456789' });
         ok(rr.payload.ok && !vlOf() && !rr.payload.job.lib && SR.libSwap(SR.fromFields(db.get('studioJobs/' + LP).fields)) === null,
           'ספרייה: libDrop — העבודה כבר לא בספרייה, ובפקיעה לא תעבור לקבצים שבפח');
+      }
+      // 6/12/2026: שדרוג פריטי ספרייה ישנים לנגן המהיר (libFix) — עבודת dx עם fix ישר לתור; רק מניפסטים בתיקייה שלהם
+      {
+        driveFiles.set('oldMan12345678', { id: 'oldMan12345678', name: 'project.snb.json', size: '900', parents: ['libProj1234567'], trashed: false });
+        driveFiles.set('oldMan22345678', { id: 'oldMan22345678', name: 'project.snb.json', size: '900', parents: ['otherFold12345'], trashed: false });
+        const LF = (it, tk) => run({ op: 'libFix', idToken: tk || OWNER, it });
+        const fixes = () => [...db.keys()].filter((k) => k.startsWith('studioJobs/')).map((k) => Object.assign(SR.fromFields(db.get(k).fields), { id: k.slice(11) })).filter((j) => SR.isLibFix(j));
+        ok((await LF([])).statusCode === 400 && (await LF([{ f: 'R2_jXXXXXXXXXXXXXXXXXXXX', m: 'oldMan12345678' }])).statusCode === 400, 'שדרוג הספרייה: בלי פריטים / R2 — נדחה');
+        rr = await LF([{ f: 'libProj1234567', m: 'oldMan22345678' }, { f: 'libProj1234567', m: 'missing1234567' }]);
+        ok(rr.payload.error === 'lf_none' && !fixes().length, 'שדרוג הספרייה: מניפסט שלא בתיקייה שנשלחה / חסר — לא נכנס');
+        rr = await LF([{ f: 'libProj1234567', m: 'oldMan12345678' }, { f: 'libProj1234567', m: 'oldMan12345678' }, { f: 'otherFold12345', m: 'oldMan12345678' }, { f: 'otherFold12345', m: 'oldMan22345678' }]);
+        const F1 = fixes();
+        ok(rr.payload.ok && rr.payload.n === 2 && F1.length === 1 && F1[0].state === 'queued' && F1[0].uid === 'ownerUid0001' && F1[0].kind === 'dx' && F1[0].rp === ''
+          && F1[0].spec.dx.fix === 1 && F1[0].spec.dx.fx.map((x) => x.m).join() === 'oldMan12345678,oldMan22345678' && SR.memClass(F1[0]) === 'lf',
+          'שדרוג הספרייה: עבודה אחת בתור, בלי כפילויות, כל מניפסט בתיקייה שלו (mk lf)');
+        ok((await LF([{ f: 'libProj1234567', m: 'oldMan12345678' }])).payload.error === 'lf_busy', 'שדרוג הספרייה: אחת בכל פעם');
+        rr = await LF([{ f: 'libProj1234567', m: 'oldMan12345678' }], READER);
+        ok(!rr.payload.ok && fixes().length === 1, 'שדרוג הספרייה: מי שאין לו גישה ל־Drive / לסטודיו — לא יוצר');
+        await patchJobRaw(F1[0].id, { state: 'done', ended: now });
+        rr = await LF([{ f: 'libProj1234567', m: 'oldMan12345678' }]);
+        ok(rr.payload.ok && fixes().length === 1 && fixes()[0].id !== F1[0].id, 'שדרוג הספרייה: אחרי שהסתיימה — חדשה במקומה (הישנה נמחקת)');
+        for (const j of fixes()) db.delete('studioJobs/' + j.id);
       }
       for (const id of [JP, JN]) await run({ op: 'remove', idToken: OWNER, job: id });
       ok(!db.get('studioJobs/' + R3), 'סטודיו: הפקה מחדש — נמחקת יחד עם העבודה המקורית');
