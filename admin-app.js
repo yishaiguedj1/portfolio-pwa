@@ -527,6 +527,7 @@ page('servers', { tab: 'apps', parent: 'studio', title: () => t('admStudioSrv'),
       const bad = R.kl || R.bd || R.ps || (R.pv != null && R.pv >= 80);
       rows.push(row({ c: bad ? 'orange' : 'gray', ic: '⇆', t: t('admSvRm'), wrap: 1, s: [
         fmt(t('admSvRmNow'), { h: R.h, w: R.w || 0, g: mmGb(R.mb || 0), c: mmGb(R.cap), n: R.sm || '—' }),
+        R.fr ? t('admSvRmFr') : '',
         R.wn ? fmt(t('admSvRmW'), { n: R.wn, x: dur(R.wx || 0), a: dur(R.wa || 0) }) : t('admSvRmW0'),
         R.pr != null ? fmt(t('admSvRmPr'), { p: R.pr, k: cmd(R.prk) }) : '',
         R.pv != null ? fmt(t('admSvRmPv'), { p: R.pv, k: cmd(R.pvk) }) : '',

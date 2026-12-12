@@ -35,7 +35,20 @@ def on() -> bool:
     return os.environ.get('SNB_RM', 'off').lower() in ('on', '1')
 
 
+def fair_on() -> bool:
+    """12/12/2026 (גל 4, §4.6 — ההוגנות בתוך השרת): SNB_RM_FAIR=on — מי מקבל שריון: סבב בין משתמשים, ובתוך זה השלב שהכי
+    קרוב לסוף (SRPT) עם aging. כבוי (ברירת המחדל) = FIFO עם backfill, כמו בגל 3."""
+    return os.environ.get('SNB_RM_FAIR', 'off').lower() in ('on', '1')
+
+
 SOCK_ENV = 'SNB_RM_SOCK'
+UH_RE = re.compile(r'^[0-9a-f]{10}$')  # המשתמש — hash קצר מהשרתון (S.fairUh), לא ה־uid
+# כמה עבודה כבדה עוד נשארת אחרי שהשלב מתחיל, לפי הפקודה — חלק מאורך הסרטון (SRPT: הקרוב לכתוביות קודם). תמלול = הכל
+# עוד לפניה (תמלול, דוברים, יישור, צריבה); צריבה = כמעט סוף
+REM_W = {'asr': 1.0, 'asr-he': 1.0, 'vi-asr': 1.0, 'lang': 0.9, 'speakers': 0.7, 'align': 0.6, 'vi-align': 0.6,
+         'ocr': 0.5, 'slides': 0.5, 'vi-screen': 0.5, 'render': 0.2}
+FAIR_AGE_K = 2.0                    # כל דקת המתנה = 2 דקות פחות במה שנשאר (aging)
+FAIR_OLD_S = 3600.0                 # חיכה שעה לשריון — לפני כולם (לפי הסדר)
 N_JOBS = 8                          # כמה עבודות פעילות במקביל כשהמנהל דולק (ההחלטה של המשתמש, 4/12/2026)
 BASE_MB = 700                       # בסיס לכל עבודה פעילה (שלב קל: הורדה, Claude, הגהה) — כמו גיליון AI; למדוד
 CAP = 0.85                          # סכום השריונות ≤ 85% מהתקרה (שכבה 1)
@@ -146,13 +159,14 @@ class Ledger:
     """המצב המשותף. כל השיטות תחת self.cv (Condition). cap_fn() = כמה MB מותר לשריונות כולם (שכבה 1, אחרי הבסיסים);
     ratio_fn() = כמה מהתקרה באמת תפוס (שכבה 4)."""
 
-    def __init__(self, cap_fn, ratio_fn=lambda: 0.0, cpu_n: int = 1, now=time.time):
+    def __init__(self, cap_fn, ratio_fn=lambda: 0.0, cpu_n: int = 1, now=time.time, fair: bool = False):
         self.cv = threading.Condition()
         self.cap_fn, self.ratio_fn, self.now = cap_fn, ratio_fn, now
         self.mem = {}                  # cid → {'mb', 'k', 'sl', 't', 'pid'}
         self.mq = []                   # [{'cid', 'mb', 'k', 'sl', 't'}] — הסדר = התור
         self.pre = set()               # cid שהשלב שלהם נעצר בבלם (עד free)
         self.cpu_n = max(1, int(cpu_n))
+        self.fair = bool(fair)
         self.cpu = []                  # cid שמחזיקים אסימון
         self.cq = []                   # cid שמחכים לאסימון
         self.last_kill = 0.0
@@ -167,15 +181,46 @@ class Ledger:
     def held(self) -> int:
         return sum(x['mb'] for x in self.mem.values())
 
-    def mem_req(self, cid, mb: int, k: str = '', sl: int = 0, front: bool = False):
+    def mem_req(self, cid, mb: int, k: str = '', sl: int = 0, front: bool = False, u: str = '', du: float = 0):
         with self.cv:
             self.mem_free(cid, _lock=False)
-            it = {'cid': cid, 'mb': max(1, int(mb)), 'k': k, 'sl': sl, 't': self.now()}
+            r = max(0.0, float(du or 0)) / 60 * REM_W.get(k, 1.0)
+            it = {'cid': cid, 'mb': max(1, int(mb)), 'k': k, 'sl': sl, 't': self.now(), 'u': u if isinstance(u, str) else '', 'r': r, 'f': bool(front)}
             if front:
                 self.mq.insert(0, it)
             else:
                 self.mq.append(it)
             self._grant()
+
+    def _key(self, it, now) -> float:
+        w = max(0.0, now - it['t'])
+        return -1e9 - w if w >= FAIR_OLD_S else it['r'] - FAIR_AGE_K * w / 60
+
+    def queue(self) -> list:
+        """סדר התור. כבוי — כמו שנכנסו (FIFO). דלוק (fair) — מי שנעצר בבלם או חרג (front) ראשון, בסדר שלו; אחריו סבב: המשתמש עם
+        הכי מעט שלבים כבדים (מוחזקים + מה שכבר נבחר), ובשוויון / בתוך המשתמש — הכי מעט עבודה כבדה שנשארה פחות aging."""
+        if not self.fair or len(self.mq) < 2:
+            return list(self.mq)
+        now = self.now()
+        out = [x for x in self.mq if x.get('f')]
+        by = {}
+        for x in self.mq:
+            if not x.get('f'):
+                by.setdefault(x.get('u', ''), []).append(x)
+        for l in by.values():
+            l.sort(key=lambda x: (self._key(x, now), x['t']))
+        busy = {}
+        for v in self.mem.values():
+            busy[v.get('u', '')] = busy.get(v.get('u', ''), 0) + 1
+        for x in out:
+            busy[x.get('u', '')] = busy.get(x.get('u', ''), 0) + 1
+        while by:
+            u = min(by, key=lambda u: (busy.get(u, 0), self._key(by[u][0], now), by[u][0]['t']))
+            out.append(by[u].pop(0))
+            busy[u] = busy.get(u, 0) + 1
+            if not by[u]:
+                del by[u]
+        return out
 
     def _grant(self):
         """מעניק לפי הסדר. הראשון — אם נכנס (או שאף אחד לא מחזיק: שריון גדול מהתקרה לא מחכה לנצח); אחריו backfill — רק מה
@@ -185,7 +230,7 @@ class Ledger:
         hot = self.ratio_fn() >= BRAKE_HI
         cap, used, now = self.cap_fn(), self.held(), self.now()
         out = []
-        for i, it in enumerate(self.mq):
+        for i, it in enumerate(self.queue()):
             fits = used + it['mb'] <= cap and not hot
             alone = not self.mem and not out and i == 0
             if fits or alone:
@@ -199,7 +244,7 @@ class Ledger:
         for it in out:
             self.mq.remove(it)
             self.waits.append(max(0.0, now - it['t']))
-            self.mem[it['cid']] = {'mb': it['mb'], 'k': it['k'], 'sl': it['sl'], 't': now, 'pid': 0}
+            self.mem[it['cid']] = {'mb': it['mb'], 'k': it['k'], 'sl': it['sl'], 't': now, 'pid': 0, 'u': it.get('u', '')}
         if out:
             self.cv.notify_all()
 
@@ -207,7 +252,7 @@ class Ledger:
         """None = מוענק; אחרת המקום בתור (1 = הבא)."""
         if cid in self.mem:
             return None
-        for i, it in enumerate(self.mq):
+        for i, it in enumerate(self.queue()):
             if it['cid'] == cid:
                 return i + 1
         return 0
@@ -289,7 +334,8 @@ class Ledger:
 
     def view(self) -> dict:
         with self.cv:
-            return {'h': len(self.mem), 'w': len(self.mq), 'c': len(self.cq), 'mb': self.held(), 'cap': int(self.cap_fn()), 'kl': self.kills}
+            return {'h': len(self.mem), 'w': len(self.mq), 'c': len(self.cq), 'mb': self.held(), 'cap': int(self.cap_fn()), 'kl': self.kills,
+                    'fr': 1 if self.fair else 0}
 
     def note_run(self, k: str, mb, rss, vp, asl, bad: bool = False):
         num = lambda x: float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x < 1e7 else 0.0  # noqa: E731
@@ -425,9 +471,10 @@ class Server:
                     du = m.get('du') if isinstance(m.get('du'), (int, float)) and not isinstance(m.get('du'), bool) else 0
                     mb = m.get('mb') if isinstance(m.get('mb'), (int, float)) and not isinstance(m.get('mb'), bool) and m.get('mb') > 0 else 0
                     sl = m.get('sl') if isinstance(m.get('sl'), int) else 0
+                    u = m.get('u') if isinstance(m.get('u'), str) and UH_RE.match(m.get('u')) else ''
                     mb = int(max(mb, self.need(k, du)))      # mb מהעבודה = מינימום (ניסיון חוזר: כפול)
                     cur = {'k': k, 'du': du, 'mb': mb}
-                    self.lg.mem_req(cid, mb, k, sl, front=bool(m.get('front')))
+                    self.lg.mem_req(cid, mb, k, sl, front=bool(m.get('front')), u=u, du=du)
                     last = None
                     while True:
                         with self.lg.cv:
@@ -532,10 +579,10 @@ class Client:
             self.close()
             return None
 
-    def mem(self, k: str, du: float, mb: int = 0, sl: int = 0, front: bool = False, on_wait=None, beat: float = 60.0):
+    def mem(self, k: str, du: float, mb: int = 0, sl: int = 0, front: bool = False, on_wait=None, beat: float = 60.0, u: str = ''):
         """מחכה לשריון. on_wait(מקום, כמה בשלב כבד) — כשהמקום משתנה, ולפחות כל beat שניות (כדי שהעבודה תמשיך לדווח
         לשרתון: STALE_MS). מחזיר את השריון (MB), או 0 — אין מנהל / החיבור נפל (ממשיכים בלי לחכות)."""
-        if not self.ok or not self._send({'op': 'mem', 'k': k, 'du': du, 'mb': mb, 'sl': sl, 'front': front}):
+        if not self.ok or not self._send({'op': 'mem', 'k': k, 'du': du, 'mb': mb, 'sl': sl, 'front': front, 'u': u}):
             return 0
         last = (0, 0)
         while True:

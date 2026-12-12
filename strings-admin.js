@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של admin (1746 מפתחות מתוך 7543) */
+/* המחרוזות של admin (1747 מפתחות מתוך 7544) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -1240,6 +1240,7 @@ he: {
   "admSvResume": "המשך",
   "admSvRm": "מנהל המשאבים",
   "admSvRmBr": "בלם: {n} פעמים, {k} שלבים נעצרו",
+  "admSvRmFr": "תור הוגן",
   "admSvRmM": "{n} דק׳",
   "admSvRmN": "{n} שלבים נמדדו, {b} חרגו",
   "admSvRmNow": "{h} בשלב כבד · {w} בתור · שמור {g} מתוך {c}GB · עד {n} עבודות",
@@ -2988,6 +2989,7 @@ en: {
   "admSvResume": "Resume",
   "admSvRm": "Resource manager",
   "admSvRmBr": "Brake: {n} times, {k} stages stopped",
+  "admSvRmFr": "fair queue",
   "admSvRmM": "{n} min",
   "admSvRmN": "{n} stages measured, {b} over limit",
   "admSvRmNow": "{h} in a heavy stage · {w} queued · {g} of {c}GB reserved · up to {n} jobs",

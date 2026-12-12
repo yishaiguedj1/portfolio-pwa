@@ -2174,7 +2174,7 @@ function normMp(m) {
 /* 12/12/2026 (הדלקת גל 3 בשרת — docs/studio-scheduler-research.md §7.3): מנהל המשאבים למסך השרת (translator/agent.py — rm_view,
    ‏rm.Ledger.stats). h/w/c — בשלב כבד, מחכים לשריון, מחכים לאסימון; mb/cap — שמור ותקרה (MB); kl — שלבים שנעצרו בבלם; hn — כמה
    פעמים הזיכרון עלה מעל 85%; wn/wx/wa — שריונות שחיכו ≥5 שנ׳, המרבי והממוצע (שנ׳); n/bd — שלבים שנמדדו ושחרגו; pr/pv — השיא
-   מול השריון ו־VmPeak מול התקרה הווירטואלית (%), ו־prk/pvk — הפקודה; sm — תקרת העבודות; ps — asr.part.json שנשארו. מספרים
+   מול השריון ו־VmPeak מול התקרה הווירטואלית (%), ו־prk/pvk — הפקודה; sm — תקרת העבודות; ps — asr.part.json שנשארו; fr — תור הוגן בשריון (SNB_RM_FAIR, גל 4). מספרים
    וקודי פקודה בלבד */
 const RM_CMD = /^[a-z][a-z0-9-]{0,15}$/;
 function normRm(m) {
@@ -2182,7 +2182,7 @@ function normRm(m) {
   const n = (x, hi) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= hi ? Math.round(x) : null);
   const o = {};
   for (const [k, hi] of [['h', 64], ['w', 64], ['c', 64], ['mb', 4e6], ['cap', 4e6], ['kl', 1e6], ['hn', 1e6], ['wn', 1e3], ['wx', 1e6],
-    ['wa', 1e6], ['n', 1e3], ['bd', 1e3], ['pr', 1e4], ['pv', 1e4], ['sm', 64], ['ps', 1e4]]) {
+    ['wa', 1e6], ['n', 1e3], ['bd', 1e3], ['pr', 1e4], ['pv', 1e4], ['sm', 64], ['ps', 1e4], ['fr', 1]]) {
     const v = n(m[k], hi);
     if (v != null) o[k] = v;
   }

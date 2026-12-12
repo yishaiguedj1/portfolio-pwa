@@ -1514,6 +1514,8 @@ function stubFetch(text, status = 200) {
       && /: qd;\n\s*let hol = null;[^\n]*\n\s*for \(const job of order\)/.test(api) && /fairRun: S\.fairRunAdd\(srv\.fairRun, hb\.js, job\.id, job\.uid\)/.test(api)
       && /\(S\.btBack\(j, br, lost\) \? 0 : 4\) \+ \(j\.sm === 1 \? 2 : 0\) \+ \(\(j\.spec \|\| \{\}\)\.vi === 1 \? 1 : 0\)/.test(api),
     'תור הוגן בשרתון: מאחורי st_fair, אותן מחלקות, ו־fairRun בלקיחה');
+    ok(/job: Object\.assign\(\{ id: job\.id, key, kind: job\.kind, uh: S\.fairUh\(job\.uid\) \}/.test(api) && S.normRm({ h: 0, cap: 9, fr: 1 }).fr === 1 && S.normRm({ h: 0, cap: 9, fr: 7 }).fr === undefined,
+      'תור הוגן בשרת: uh (hash) בתשובה לעובד — לסבב בשריון; fr בדופק');
     const SF = require('../lib/sysflags');
     ok(SF.flagOn({}, 'st_fair') === false && SF.flagOn({ flOn: 'st_fair' }, 'st_fair') === true, 'st_fair: כבוי כברירת מחדל, נדלק במרכז הניהול');
   }

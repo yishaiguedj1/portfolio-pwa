@@ -268,6 +268,8 @@ def poll(server: str, tok: str, op: str = 'poll', busy: str = '', fit: dict | No
                 out['vo'] = 1                          # PR 1.2ג: "אמת שוב" — רק האימות (קל, כמו גיליון ה־AI)
             if jb.get('mk') in ('ka', 'vh', 'vx', 'lf'):
                 out['mk'] = jb['mk']                   # 18/11/2026: המסלול לזיכרון — mem_kind (6/12: lf — שדרוג פריטי ספרייה)
+            if isinstance(jb.get('uh'), str) and RM.UH_RE.match(jb['uh']):
+                out['uh'] = jb['uh']                   # 12/12/2026 (גל 4): המשתמש כ־hash קצר — לסבב במנהל המשאבים (SNB_RM_FAIR)
             if isinstance(jb.get('dur'), (int, float)) and 0 < jb['dur'] <= 86400:
                 out['dur'] = jb['dur']                 # 21/10/2026: אורך הסרטון — להזמנת הזיכרון
             return {'job': out}
@@ -1163,6 +1165,8 @@ class Slot:
             d.mkdir(parents=True, exist_ok=True)
         env = dict(os.environ, SNB_STATE=str(self.state), VT_WORK=str(self.work), SNB_SLOT=str(self.n), SNB_FLIGHT_DIR=str(FLIGHT_DIR),
                    SNB_BATCH_DIR=str(BT_DIR))   # 01/11/2026 (I3): תור החיסכון — משותף לכל המשבצות
+        if isinstance(self.jb.get('uh'), str) and RM.UH_RE.match(self.jb['uh']):
+            env['SNB_UH'] = self.jb['uh']                # 12/12/2026 (גל 4): לסבב בין משתמשים בשריון (rm.Ledger.queue)
         tt = tail_model(self.mk)
         if tt:
             env['SNB_TT'] = tt                           # 4/12/2026: המודל של הזנב — job.tr_tail מחשב לפי האורך
@@ -1333,12 +1337,12 @@ def rm_start():
         if not lim:
             return None
         cpu_n = os.environ.get('SNB_RM_CPU', '1')
-        lg = RM.Ledger(lambda: rm_cap(lim, len(_slots)), lambda: RM.used_ratio(lim), int(cpu_n) if cpu_n.isdigit() else 1)
+        lg = RM.Ledger(lambda: rm_cap(lim, len(_slots)), lambda: RM.used_ratio(lim), int(cpu_n) if cpu_n.isdigit() else 1, fair=RM.fair_on())
         path = RM.sock_path(J.STATE.parent)
         RM.Server(path, lg).start()
         os.environ[RM.SOCK_ENV] = str(path)
         _rm = lg
-        print('· מנהל המשאבים פעיל: שריון לשלב, ' + str(lg.cpu_n) + ' אסימוני מעבד, עד ' + str(slots_max()) + ' עבודות', flush=True)
+        print('· מנהל המשאבים פעיל: שריון לשלב, ' + str(lg.cpu_n) + ' אסימוני מעבד, עד ' + str(slots_max()) + ' עבודות' + (', תור הוגן' if lg.fair else ''), flush=True)
         return lg
     except Exception as e:     # noqa: BLE001
         print('· מנהל המשאבים לא עלה (' + type(e).__name__ + ') — כמו היום', flush=True)

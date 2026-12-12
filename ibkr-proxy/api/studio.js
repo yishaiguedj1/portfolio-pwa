@@ -2208,10 +2208,11 @@ async function server(req, res, body, deps) {
       const fx = Object.assign(hb.cpu > 0 ? { hc: Math.round(hb.cpu) } : {}, { cc: Math.max(0, Math.round(hb.nj || 0)) });
       const got = await patchIf(deps, 'studioJobs', job.id, Object.assign({ sid: p.sid, pk: now, vw: 0, bw: 0, qw: null, qt: null, capc: Math.round(cap * 100), kh: S.keyHash(key), kx: now + S.KEY_TTL, updated: now }, fx, S.bwAcc(job, now), lost.includes(job.id) ? { bl: (Number(job.bl) || 0) + 1 } : {}), job._ut);
       if (!got) continue;
+      // 12/12/2026: uh (בתשובה) — המשתמש כ־hash קצר, לסבב במנהל המשאבים בשרת (rm.Ledger.queue, ‏SNB_RM_FAIR)
       await patchDoc(deps, 'studioServers', p.sid, Object.assign(seen, { job: job.id, fairRun: S.fairRunAdd(srv.fairRun, hb.js, job.id, job.uid) }));   // 12/12/2026: fairRun — גם כשהדגל כבוי, כדי שבהדלקה הספירה כבר נכונה
       const dur = job.spec && job.spec.dur > 0 ? Math.round(job.spec.dur) : 0;
       const mk = S.memClass(job);   // 18/11/2026: המסלול לזיכרון (קריוקי / ניתוח בעברית / אוטומטי) — agent.py ‏mem_kind
-      return res.status(200).json({ ok: true, job: Object.assign({ id: job.id, key, kind: job.kind }, dur ? { dur } : {}, mk ? { mk } : {}, job.spec && job.spec.vi === 1 ? Object.assign({ vi: 1 }, job.spec.vo === 1 || job.spec.vj === 1 || job.spec.vp === 1 ? { vo: 1 } : {}) : {}), now });   // vi — הסוכן: perf_kind / MEM_PRIOR['vi']; vo — "אמת שוב", השופט בזוגות וטיוטת הייחוס (PR 1.6): קל, בלי סרטון, לא מלמד את הזיכרון
+      return res.status(200).json({ ok: true, job: Object.assign({ id: job.id, key, kind: job.kind, uh: S.fairUh(job.uid) }, dur ? { dur } : {}, mk ? { mk } : {}, job.spec && job.spec.vi === 1 ? Object.assign({ vi: 1 }, job.spec.vo === 1 || job.spec.vj === 1 || job.spec.vp === 1 ? { vo: 1 } : {}) : {}), now });   // vi — הסוכן: perf_kind / MEM_PRIOR['vi']; vo — "אמת שוב", השופט בזוגות וטיוטת הייחוס (PR 1.6): קל, בלי סרטון, לא מלמד את הזיכרון
     }
     // שרת שעדיין מריץ עבודה (nj) ושאל אם יש עוד — העבודה שלו נשארת רשומה. 27/10/2026: בלי שינוי — לא כותבים (seenDue)
     const clr = !(hb.nj > 0) && !!srv.job;
