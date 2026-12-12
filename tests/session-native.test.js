@@ -78,6 +78,9 @@ const tick = (s) => { NOW += s * 1000; S._reset(); };   // מטמון ריק —
   ok(r.code === 200 && r.body.s === 0 && !r.body.c, 'hand בלי עוגייה → s:0, בלי קוד');
   r = await call(ST, { op: 'hand', to: 'chrome' });
   ok(r.code === 400, 'hand לאפליקציה לא מוכרת → 400');
+  /* הקשחה (12/12/2026): hand רק מהדף של Studio */
+  for (const o of [INV, 'https://academy.thesnowball.app', 'https://account.thesnowball.app', 'https://admin.thesnowball.app', 'https://thesnowball.app'])
+    ok((await call(o, { op: 'hand', to: 'browser' }, { jar: false })).code === 403, 'hand ממקור שאינו Studio → 403 (' + o.replace('https://', '') + ')');
 
   r = await call(ST, { op: 'login', idToken: 'u1' });
   ok(r.code === 200 && jar[S.COOKIE] && !jar[S.DEV_COOKIE], 'login רגיל: עוגייה אחת — עוד אין משפחת מכשיר');

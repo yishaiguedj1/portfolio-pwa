@@ -165,6 +165,15 @@ const hs = (head, claims, key) => { const h = b64url(JSON.stringify(head)), b = 
   NOW += 11 * 60e3;
   ok((await call({ op: 'mailCode', email: 'old2@example.com', code: c2, add: 1 }, ck2)).body.error === 'expired', 'קוד פג אחרי 10 דקות');
   ok(!/\d{6}/.test(JSON.stringify(gs.body)), 'הקוד לא בסטטוס');
+  /* הקשחה (12/12/2026): הוספת מייל — אותה בדיקת חיבור כמו בשאר הפעולות (live), כולל התנתקות המכשיר */
+  NOW += 2000;
+  const ck3 = S.sealCookie({ u: 'UidA1', a: sec(), i: sec(), x: sec() + 3600, p: 'yishaiguedj1-c786e', d: 'ab'.repeat(16) }, key);
+  ok((await call({ op: 'logout' }, ck3)).body.ok, 'התנתקות רגילה במכשיר עם משפחת מכשיר');
+  NOW += 2000; S._reset();
+  await call({ op: 'mailSend', kind: 'in', email: 'late@example.com' });
+  r = await call({ op: 'mailCode', email: 'late@example.com', code: String(mails[mails.length - 1].text), add: 1 }, ck3);
+  ok(r.body.added !== true && !(await acc.get('UidA1')).em.includes('late@example.com'), 'עוגייה שבוטלה בהתנתקות המכשיר — המייל לא נוסף');
+  ok(!/readVs\(cur\./.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'ibkr-proxy', 'lib', 'session.js'), 'utf8')), 'מחגר: בדיקת עוגייה ב־session.js רק דרך live (לא readVs לבד)');
 
   /* ---------- 8. סיסמה אחרי איפוס ב־Firebase ---------- */
   await acc.setPw('UidA1', 'a@example.com', 'old-pass-1');

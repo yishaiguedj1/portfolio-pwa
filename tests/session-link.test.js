@@ -77,9 +77,9 @@ async function nat(body) {   // האפליקציה (בלי Origin ובלי עו�
   await H({ method: 'POST', headers: { 'x-forwarded-for': '10.3.0.' + (++ipN % 250) }, body }, res);
   return res;
 }
-async function get(query, withJar = true) {   // לשונית Chrome שהאפליקציה פתחה
+async function get(query, withJar = true, extra) {   // לשונית Chrome שהאפליקציה פתחה
   const res = mkRes();
-  const headers = { host: 'api.thesnowball.app', 'x-forwarded-for': '10.4.0.' + (++ipN % 250) };
+  const headers = Object.assign({ host: 'api.thesnowball.app', 'x-forwarded-for': '10.4.0.' + (++ipN % 250) }, extra || {});
   if (withJar) headers.cookie = cookieHdr();
   await H({ method: 'GET', headers, query, url: '/api/session' }, res);
   if (withJar) take(res);
@@ -98,6 +98,13 @@ const tick = (s) => { NOW += s * 1000; S._reset(); };
   ok(r.code === 400, 'link: st קצר → 400');
   r = await get({ op: 'link', a: 'browser', st: ST1 });
   ok(r.code === 400, 'link: בלי cc → 400');
+  /* הקשחה (12/12/2026): ניווט מאתר אחר לא כותב עוגיות; כתובת הגיבוי לא תלויה בכותרות הבקשה */
+  r = await get({ op: 'link', a: 'browser', st: ST1, cc: P1.cc }, false, { 'sec-fetch-site': 'cross-site' });
+  ok(r.code === 400 && !r.h['set-cookie'], 'link בניווט מאתר אחר → 400 בלי Set-Cookie');
+  r = await get({ op: 'link', a: 'browser', st: ST1, cc: P1.cc }, false, { 'x-forwarded-host': 'example.com', host: 'example.com', 'sec-fetch-site': 'none' });
+  ok(r.code === 302 && !/example\.com/.test(r.h.location || '') && /api\.thesnowball\.app%2Fapi%2Fsession/.test(r.h.location || ''), 'link: x-forwarded-host לא משנה את כתובת הגיבוי');
+  r = await get({ op: 'link', a: 'browser', st: ST1, cc: P1.cc }, false, { 'sec-fetch-site': 'cross-site', 'sec-fetch-user': '?1' });
+  ok(r.code === 302, 'link אחרי לחיצה של המשתמש (sec-fetch-user) — עובר');
 
   /* 2. בלי חיבור באתר — קוד משפחה, עוגיית מכשיר */
   r = await get({ op: 'link', a: 'browser', st: ST1, cc: P1.cc, l: 'he' });
