@@ -11,6 +11,7 @@ onnx-asr[cpu,hub]
 onnx
 torch==2.11.0+cpu
 torchaudio==2.11.0+cpu
+# qwen-asr: סקריפטי ההדגמה שלו (gradio, flask) לא מותקנים — excludes.txt, משמש ב־uv pip compile (infra/README.md)
 qwen-asr
 anthropic
 # 22/10/2026: הורדה מקישור (translator/fetchurl.py) — yt-dlp + פתרון האתגרים של יוטיוב (EJS, עם Deno מהתמונה) + התחזות לדפדפן
