@@ -36,7 +36,7 @@ ok(/const cashLast = \(x, y\) => \(x\.cash \? 1 : 0\) - \(y\.cash \? 1 : 0\) \|\
 ok(/\.pie-leg-logo\.inv \.pie-leg-fb, \.pie-leg-logo\.ld \.pie-leg-fb \{ display: none; \}/.test(css), 'v174: לוגו לבן מהופך — בלי האות מאחוריו');
 ok(/\.pie-wrap \{ display: flex; justify-content: center; margin-inline: -20px; \}/.test(css) && /#pieChart \{ width: 100%; max-width: 560px;/.test(css), 'v175/v770: העוגה ברוחב הכרטיס כולו');
 ok(A('PIE_RANK_PALETTE').slice(0, 4).join() === '#0088FF,#34C759,#FF8D28,#CB30E0' && A('PIE_RANK_PALETTE_DARK').length === A('PIE_RANK_PALETTE').length &&
-  /const pal = dark \? PIE_RANK_PALETTE_DARK : PIE_RANK_PALETTE;[\s\S]{0,90}x\.color = x\.cash \? PIE_CASH_COLOR : pal\[rk\+\+ % pal\.length\]/.test(src), '12/12/2026: צבעי הפרוסות לפי הדירוג — צבעי המערכת (כחול, ירוק, כתום, סגול…), בהיר וכהה');
+  /const pal = dark \? PIE_RANK_PALETTE_DARK : PIE_RANK_PALETTE;[\s\S]{0,90}x\.color = x\.cash \? \(x\.cur === 'ILS' \? PIE_CASH_COLOR_ILS : PIE_CASH_COLOR\) : pal\[rk\+\+ % pal\.length\]/.test(src), '12/12/2026: צבעי הפרוסות לפי הדירוג — צבעי המערכת (כחול, ירוק, כתום, סגול…), בהיר וכהה');
 ok(new Set(A('PIE_RANK_PALETTE').map((c) => c.toUpperCase())).size === 12, '12/12/2026: 12 גוונים שונים בפלטה');
 ok(/\.pie-leg-logo\.ld \.pie-leg-fb/.test(fs.readFileSync(path.join(root, 'styles.css'), 'utf8')) && /classList\.add\('ld'\)/.test(src), '12/12/2026: לוגו שנטען במקרא — בלי האות מאחוריו (.ld)');
 const geom = { cx: 100, cy: 100, r: 40, R: 90, segs: [{ sym: 'A', a: -Math.PI / 2, a2: 0 }, { sym: 'B', a: 0, a2: 3 * Math.PI / 2 }] };

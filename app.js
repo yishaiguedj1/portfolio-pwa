@@ -1326,6 +1326,10 @@ he: {
   totalStocks: 'סך מניות',
   totalPortfolio: 'סך התיק',
   pieCash: 'מזומן',
+  pieCashUsdS: 'דולרים',
+  pieCashIlsS: 'שקלים',
+  pieCashUsd: 'מזומן בדולרים',
+  pieCashIls: 'מזומן בשקלים',
   myPortfolio: 'התיק שלי',
   pfHoldingsLegend: 'התיק שלי',
   pfNoteManualTwr: 'תשואה משוקללת־זמן (TWR) בדולרים מהעסקאות הידניות — קנייה ומכירה לא נספרות כרווח, כמו ב־IBKR.',
@@ -3233,6 +3237,10 @@ en: {
   totalStocks: 'Stocks total',
   totalPortfolio: 'Portfolio total',
   pieCash: 'Cash',
+  pieCashUsdS: 'USD',
+  pieCashIlsS: 'ILS',
+  pieCashUsd: 'Cash · USD',
+  pieCashIls: 'Cash · ILS',
   myPortfolio: 'My portfolio',
   pfHoldingsLegend: 'My portfolio',
   pfNoteManualTwr: 'Time-weighted return (TWR) in USD from your manual trades — buys and sells are not counted as gains, like IBKR.',
@@ -8270,8 +8278,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.230.1';
-const APP_VERSION = 'v929';
+const APP_RELEASE = '2.230.2';
+const APP_VERSION = 'v930';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -8579,6 +8587,7 @@ const PIE_BRAND_COLORS = {
    הפסטלים: אותה סדרה של 12 גוונים (כחול, ירוק, כתום, סגול, ורוד, ציאן, צהוב, אינדיגו, מנטה, אדום, חום, טורקיז), בגרסה בהירה
    ובגרסה כהה (בכהה מעט בהירים ורוויים יותר). הסדר — כך ששתי שכנות תמיד שונות בבירור. אחרי 12 — מתחילים מחדש. */
 const PIE_CASH_COLOR = '#C7C7CC'; // פרוסת המזומן — אפור ניטרלי, לא מצבעי הדירוג של המניות
+const PIE_CASH_COLOR_ILS = '#A1A1A6'; // 12/12/2026: המזומן בשקלים — אפור כהה יותר, נבדל מהדולרי שלידו
 const PIE_RANK_PALETTE = ['#0088FF', '#34C759', '#FF8D28', '#CB30E0', '#FF2D55', '#00C0E8', '#FFCC00', '#6155F5', '#00C8B3',
   '#FF383C', '#AC7F5E', '#00C3D0'];
 const PIE_RANK_PALETTE_DARK = ['#0091FF', '#30D158', '#FF9230', '#DB34F2', '#FF375F', '#3CD3FE', '#FFD600', '#6D7CFF', '#00DAC3',
@@ -10915,10 +10924,25 @@ function portfolioPrevDayUSD() {
 /* המזומן בדולרים — פרוסה בעוגה וחלק מהמכנה של "משקל בתיק". רק יתרה חיובית
    (יתרה שלילית — מינוף — לא נכנסת לעוגה, והמשקלים נשארים מתוך המניות). טהורה. */
 const PIE_CASH = '$CASH';
+const PIE_CASH_ILS = '$CASH_ILS';
 function pieCashUSD(cash, fx) {
   const c = cash || {};
   const v = (Number(c.usd) || 0) + (fx > 0 ? (Number(c.ils) || 0) / fx : 0);
   return v >= 0.5 ? v : 0;
+}
+/* 12/12/2026 (בקשת המשתמש): המזומן בעוגה לפי מטבע — פרוסה לדולרים ופרוסה לשקלים, כמו בדוח מטבעות של ברוקר.
+   הערך של כל פרוסה בדולרים (השקלים בשער הנוכחי). יתרה שלילית באחד המטבעות (מינוף) — פרוסה אחת נטו במטבע
+   החיובי, כך שסכום הפרוסות תמיד = pieCashUSD והסך במרכז ומשקלי המניות לא משתנים. בלי שער — רק הדולרים. טהורה. */
+function pieCashSlices(cash, fx) {
+  const c = cash || {};
+  const usd = Number(c.usd) || 0, ilsU = fx > 0 ? (Number(c.ils) || 0) / fx : 0;
+  const net = pieCashUSD(cash, fx);
+  if (!net) return [];
+  if (usd < 0 || ilsU < 0) return [{ cur: usd >= ilsU ? 'USD' : 'ILS', value: net }];
+  const out = [];
+  if (usd >= 0.5) out.push({ cur: 'USD', value: usd });
+  if (ilsU >= 0.5) out.push({ cur: 'ILS', value: ilsU });
+  return out.length ? out : [{ cur: usd >= ilsU ? 'USD' : 'ILS', value: net }];
 }
 
 function depositsInCur() {
@@ -13089,7 +13113,13 @@ function drawPie() {
   const slicesUnique = pieDedupeColors(slices);
   // המזומן = פרוסה משלו, כך שאחוז כל מניה הוא מתוך כל התיק (מניות + מזומן)
   const cashV = slicesUnique.length ? pieCashUSD(DB.cash, state.fx) : 0;
-  if (cashV) slicesUnique.push({ sym: PIE_CASH, name: t('pieCash'), value: cashV, color: PIE_CASH_COLOR, cash: true });
+  // 12/12/2026: פרוסה לכל מטבע (pieCashSlices); כשיש שני מטבעות — התווית בעוגה היא שם המטבע, והאריח מציג את סימן המטבע של הפרוסה
+  const cashSl = cashV ? pieCashSlices(DB.cash, state.fx) : [];
+  for (const c of cashSl) {
+    const il = c.cur === 'ILS';
+    slicesUnique.push({ sym: il ? PIE_CASH_ILS : PIE_CASH, name: il ? t('pieCashIls') : t('pieCashUsd'), value: c.value, cash: true, cur: c.cur,
+      color: il ? PIE_CASH_COLOR_ILS : PIE_CASH_COLOR, short: cashSl.length > 1 ? (il ? t('pieCashIlsS') : t('pieCashUsdS')) : t('pieCash') });
+  }
   const total = slicesUnique.reduce((a, s) => a + s.value, 0);
 
   const dpr = window.devicePixelRatio || 1;
@@ -13127,7 +13157,7 @@ function drawPie() {
   const dark = document.documentElement && document.documentElement.getAttribute && document.documentElement.getAttribute('data-theme') === 'dark';
   const pal = dark ? PIE_RANK_PALETTE_DARK : PIE_RANK_PALETTE;
   let rk = 0;
-  ordered.forEach((x) => { x.color = x.cash ? PIE_CASH_COLOR : pal[rk++ % pal.length]; }); // v178: צבע לפי דירוג (גם במקרא); המזומן — צבע קבוע
+  ordered.forEach((x) => { x.color = x.cash ? (x.cur === 'ILS' ? PIE_CASH_COLOR_ILS : PIE_CASH_COLOR) : pal[rk++ % pal.length]; }); // v178: צבע לפי דירוג (גם במקרא); המזומן — צבע קבוע לכל מטבע
   const surface = cssVar('--surface', dark ? '#1C1C1E' : '#FFFFFF');
   const cur = state.currency;
   const val = (v) => (cur === 'ILS' && state.fx ? v * state.fx : v);
@@ -13142,7 +13172,7 @@ function drawPie() {
     const pct = s.value / total * 100;
     // 12/12/2026: זווית התווית (`lab`) נקבעת ב־pieRingLayout — אמצע הפרוסה, או צמודה לצד הימני שלה כשצפוף
     const g = { s: s, a: a0, a2: a2, mid: (a0 + a2) / 2, lab: (a0 + a2) / 2, pctTxt: pct.toFixed(1) + '%',
-      valTxt: fmtShortMoney(val(s.value), cur), symTxt: s.cash ? t('pieCash') : (normalizeSym(s.sym) || '?') };
+      valTxt: fmtShortMoney(val(s.value), cur), symTxt: s.cash ? s.short : (normalizeSym(s.sym) || '?') };
     ctx.font = '700 12px ' + FONT;
     const symW = tw(g.symTxt), pW = tw(g.pctTxt);
     ctx.font = '500 11.5px ' + FONT;
@@ -13460,7 +13490,7 @@ function drawPie() {
     } else {
       ctx.fillStyle = s.cash ? cssVar('--on-primary', '#06281A') : '#3A3A3C'; ctx.font = (s.cash ? '800 ' + Math.round(LS * 0.6) : '700 ' + Math.round(LS * 0.44)) + 'px ' + FONT;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(s.cash ? (cur === 'ILS' ? '₪' : '$') : g.symTxt.charAt(0), x, top + LS / 2 + 0.5);
+      ctx.fillText(s.cash ? (s.cur === 'ILS' ? '₪' : '$') : g.symTxt.charAt(0), x, top + LS / 2 + 0.5);
     }
     top += LS + 2;
     if (!g.chip) { // סימבול — מחוץ לטבעת בצבע הטקסט של הכרטיס, בתוכה כהה על הפסטל
@@ -13538,9 +13568,9 @@ function drawPie() {
     const e = src ? pieLogoImg(s.sym) : null;
     const li = el('li', '',
       '<span class="pie-leg-logo' + (s.cash ? ' cash' : (e && e.ready && e.light ? ' inv' : '') + (e && e.ready ? ' ld' : '')) + '">' + // 12/12: ld — הלוגו נטען, בלי האות מאחוריו
-      '<span class="pie-leg-fb">' + esc(s.cash ? (cur === 'ILS' ? '₪' : '$') : (normalizeSym(s.sym) || '?').charAt(0)) + '</span>' +
+      '<span class="pie-leg-fb">' + esc(s.cash ? (s.cur === 'ILS' ? '₪' : '$') : (normalizeSym(s.sym) || '?').charAt(0)) + '</span>' +
       (src && !(e && e.failed) ? '<img src="' + src + '" alt="" loading="lazy" decoding="async" data-err="hide-self">' : '') + '</span>' +
-      '<span class="lg-name">' + (s.cash ? '<span class="lg-sym">' + esc(t('pieCash')) + '</span>' : '<bdi dir="ltr" class="lg-sym' + (pxOvr(s.sym) !== null ? ' px-ovr' : '') + '">' + esc(s.sym) + '</bdi>') +
+      '<span class="lg-name">' + (s.cash ? '<span class="lg-sym">' + esc(s.name) + '</span>' : '<bdi dir="ltr" class="lg-sym' + (pxOvr(s.sym) !== null ? ' px-ovr' : '') + '">' + esc(s.sym) + '</bdi>') +
       '</span>' +
       '<span class="lg-bar" aria-hidden="true"><i style="width:' + Math.max(2, s.value / maxV * 100).toFixed(1) + '%;background:' + s.color + '"></i></span>' +
       // 25/11/2026: מחיר לבדיקה — האחוז של כל שורה זז (הסך השתנה), והשווי של המניה ששונתה
