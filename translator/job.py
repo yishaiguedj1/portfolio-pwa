@@ -2444,7 +2444,7 @@ def rm_vt(ctx, args, stage, lo, hi, t0):
             rw_set({'w': 'q', 'k': kk, 'q': max(1, q), 'h': h})
             ctx.report(stage, lo, force=True)    # גם כל דקה — כדי שהשרתון לא יסמן אותה "תקועה" (STALE_MS)
         try:
-            got = c.mem(k, du, mb=mb, sl=slot, front=front, on_wait=waiting)
+            got = c.mem(k, du, mb=mb, sl=slot, front=front, on_wait=waiting, u=os.environ.get('SNB_UH', ''))   # 12/12/2026: המשתמש (hash) — לסבב (SNB_RM_FAIR)
         except BaseException:
             c.close()
             rw_set(None)

@@ -527,6 +527,7 @@ page('servers', { tab: 'apps', parent: 'studio', title: () => t('admStudioSrv'),
       const bad = R.kl || R.bd || R.ps || (R.pv != null && R.pv >= 80);
       rows.push(row({ c: bad ? 'orange' : 'gray', ic: '⇆', t: t('admSvRm'), wrap: 1, s: [
         fmt(t('admSvRmNow'), { h: R.h, w: R.w || 0, g: mmGb(R.mb || 0), c: mmGb(R.cap), n: R.sm || '—' }),
+        R.fr ? t('admSvRmFr') : '',
         R.wn ? fmt(t('admSvRmW'), { n: R.wn, x: dur(R.wx || 0), a: dur(R.wa || 0) }) : t('admSvRmW0'),
         R.pr != null ? fmt(t('admSvRmPr'), { p: R.pr, k: cmd(R.prk) }) : '',
         R.pv != null ? fmt(t('admSvRmPv'), { p: R.pv, k: cmd(R.pvk) }) : '',
@@ -949,6 +950,7 @@ const FL = {
   st_auto: [() => t('admFlStAuto'), () => t('admFlStAutoS')], learn: [() => t('admFlLearn'), () => t('admFlLearnS')], learn_full: [() => t('admFlFull'), () => t('admFlFullS')],
   push: [() => t('admFlPush'), () => t('admFlPushS')], iv_live: [() => t('admFlLive'), () => t('admFlLiveS')],
   ud_srv: [() => t('admFlUd'), () => t('admFlUdS')],   // 6/11/2026: שלב 4 — כבוי כברירת מחדל
+  st_fair: [() => t('admFlStFair'), () => t('admFlStFairS')],   // 12/12/2026: גל 4 של מנהל העבודות — תור הוגן בשרת (S.fairOrder)
   acc_srv: [() => t('admFlAcc'), () => t('admFlAccS')],   // 6/11/2026: שלב 2 — החשבונות אצלנו (lib/accounts.js), כבוי בייצור עד שמדליקים
 };
 const APPN = { studio: 'Studio', invest: 'Invest', all: () => t('admFlAll') };
