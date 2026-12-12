@@ -56,7 +56,7 @@ ok(/kc-cell::before\s*\{[^}]*#fff 96%[^}]*drop-shadow/.test(strip(read('chart.cs
 // 4. הזוהר מגיב לקצב ההתקדמות — הדוגם ב־app.js (<core>), ו־--cmt-v ב־CSS
 const app = read('app.js');
 const a0 = app.indexOf('const CMT_TRACKS'), a1 = app.indexOf('/* </core> */', a0);
-ok(a0 > 0 && app.lastIndexOf('/* <core> */', a0) > app.lastIndexOf('/* </core> */', a0), 'הדוגם בתוך אזור <core> (נטען גם ב־Academy/Studio/ניהול/Cashflow)');
+ok(a0 > 0 && app.lastIndexOf('/* <core> */', a0) > app.lastIndexOf('/* </core> */', a0), 'הדוגם בתוך אזור <core> (נטען גם ב־Academy/Studio/ניהול)');
 const vm = require('vm');
 const ctx = {}; vm.createContext(ctx); vm.runInContext(app.slice(a0, a1) + ';this.cmtSpeed=cmtSpeed;this.cmtStep=cmtStep;this.CMT_TRACKS=CMT_TRACKS;', ctx);
 ok(!ctx.CMT_TRACKS.includes('st-pl-track'), 'הנגן לא נדגם — נשאר כמו בסרטון');
