@@ -116,6 +116,11 @@ const { fakeR2, ENV } = require('./_r2fake');
   ok(S.WL_RE.test(QU), 'מזהה התור תקין');
   ok((await api('create', { spec: Object.assign({}, spec, { qu: undefined }), dr: true })).error === 'bad_draft', 'טיוטה רק בתור');
   ok((await api('create', { spec, dr: true, fu: 'x' })).error === 'bad_fu', 'טופס שאינו JSON — נדחה');
+  // 12/12/2026 (שלב ג): דרך Studio לאנדרואיד (nu — האפליקציה מעלה) — טיוטה כמו כל עבודה; המסלול הישן (ph, הכל בטלפון) — לא
+  ok((await api('create', { spec: Object.assign({}, spec, { ph: 1 }), dr: true })).error === 'bad_draft', 'ph (הכל בטלפון) — לא טיוטה');
+  { const jn = await api('create', { spec: Object.assign({}, spec, { nu: 1 }), dr: true, fu: { tr: [1] } });
+    ok(jn.ok && jn.job && jn.job.dr && jn.job.state === 'new', 'nu (האפליקציה מעלה) — טיוטה בשרת');
+    if (jn.ok && jn.job) await api('remove', { job: jn.job.id }); }
   let j = await api('create', { spec, dr: true, fu: { tr: [1, 2] }, start: true });
   const A = j.job.id, FA = j.job.folder;
   ok(j.ok && !j.start && j.job.state === 'new' && j.job.dr && j.job.dr.dre === R.now + DR.DR_TTL && j.job.dr.fu === '{"tr":[1,2]}', 'טיוטה נוצרת: חדשה, נשמרת יומיים, הטופס נשמר, start מתעלם');

@@ -80,6 +80,8 @@
     <string name="phBurnFailed">הצריבה בטלפון נכשלה</string>
     <!-- 1/11/2026: תרגום רגיל בשרת — האפליקציה רק מעלה (spec.pu) -->
     <string name="phUpVB">%1$s מתוך %2$s · %3$s לשנייה</string>
+    <string name="phDrSaved">הסרטון עלה — מחכה בתור בשרת</string>
+    <string name="phDrSavedS">התרגום יתחיל כשתיגע ב״להתחיל״ בעמוד התור, מכל מכשיר</string>
     <string name="phPuSent">הקול עלה — התרגום רץ בשרת</string>
     <string name="phPuSentS">הסרטון ממשיך לעלות ברקע, גם כשהמסך כבוי. הצריבה בשרת, כמו תמיד</string>
     <!-- 1/12/2026: "עובר דרך הטלפון" (PhGr) — האתר חוסם את השרת, הטלפון מעביר את הסרטון ל־R2 בלי לשמור אותו -->
