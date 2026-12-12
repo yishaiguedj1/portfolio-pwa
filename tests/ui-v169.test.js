@@ -27,8 +27,6 @@ ok(cn('POLI.TA') === 'הפועלים' && (vm.runInContext('state.lang = "en"', s
 ok(/'longName', 'shortName'\]/.test(proxy) && /longName: meta\.longName \|\| meta\.shortName/.test(src), 'מניה שלא ברשימה: השם מ־Yahoo דרך השרתון');
 ok(/return cnt >= 5 && cnt <= w \* h \* 0\.8 && sum \/ cnt > 225;/.test(src) && /e\.light = logoIsLight\(e\.img\)/.test(src), 'לוגו לבן על שקוף (UNH/UBER/APP) מזוהה; לבן אטום (AAPL, v221) לא');
 ok(/ctx\.drawImage\(e\.inv \|\| e\.img,/.test(src) && /pie-leg-logo' \+ \(s\.cash \? ' cash' : \(e && e\.ready && e\.light \? ' inv'/.test(src) && /\.pie-leg-logo\.inv img \{ filter: invert\(1\); background: transparent; \}/.test(css), 'v173: לוגו לבן — מתהפך לשחור על אריח לבן, כמו בטאב המניות (עוגה ומקרא)');
-ok(/for \(const sc of \[1, 0\.9, 0\.82, 0\.76, 0\.7\]\)/.test(src) && /R = Math\.max\(R0 \* 0\.6, Math\.min\(R0, \(rho - \(1 - LF\) \* holeOf\(R0\)\) \/ LF\)\);/.test(src), 'v173: כל התוויות באותו גודל על מעגל אחד — מעט מניות במרכז הפרוסות, יותר מניות: המעגל מתרחק באחידות');
-ok(/const clash = \(p, q\) =>/.test(src) && /placed\.some\(\(o\) => clash\(o, g\)\)/.test(src), 'v173/v187: אין שתי תוויות שנוגעות זו בזו (שרשרת ב־posAt)');
 ok(/pctTxt: pct\.toFixed\(1\) \+ '%'/.test(src), 'v172: אחוז עם ספרה עשרונית תמיד (18.1%)');
 ok(/ctx\.strokeStyle = surface; ctx\.lineWidth = gap;/.test(src), 'רווח דק בצבע הכרטיס בין הפרוסות');
 ok(/\.pie-leg-logo \{[^}]*width: 34px; height: 34px; border-radius: 10px;/.test(css), 'מקרא: לוגו גדול יותר, אריח מעוגל');
@@ -72,11 +70,36 @@ ok(/#pieLegend li\.active \.pie-leg-logo \{ transform: scale\(1\.18\)/.test(css)
   ok(/const OUTER = segs\.length > 12;/.test(src) && /pieCalloutLayout\(items, w, w \* 1\.5, CHIP_H \* sc, colW0 \* sc, 12\)/.test(src) && /canvas\.style\.height = h \+ 'px';/.test(src), 'v183/v186: מעל 12 מניות — שבבים סביב העוגה, הקנבס מתארך לפי הצורך');
   ok(/const CHIP_H = LS \+ 2 \+ BUB_H;/.test(src) && /g\.chipW = Math\.max\(LS, g\.bubW\)/.test(src) && /if \(!g\.chip\) \{ \/\/ סימבול/.test(src) && !/const drawChip = /.test(src), 'v186: שבב אנכי — לוגו מעל בועת אחוז/שווי, בלי סימבול, אותו מצייר כמו במעט מניות');
 }
-ok(/g\.out = OUTER \|\| rho > \(holeOf\(R\) \+ R\) \/ 2 \+ 6;/.test(src) && /const len = Math\.min\(18, dist - edge - 3\);/.test(src) && /if \(dist <= edge \+ 6\) continue;/.test(src) && /if \(onSlice\) continue;/.test(src), 'v184/v186: במעט מניות — סיכה קצרה (≤18px) מקצה התווית לתוך הפרוסה; בלי קו כשהתווית יושבת בבירור על הפרוסה שלה');
-ok(/const LF = 1\.12;\n  let R = R0, rho = ringAt\(R0, LF\), ok = false;/.test(src) && /g\.y = Math\.sin\(t\) \* rho \+ dyL\(g\) \* 0\.6;/.test(src) && /const logoOn = \(\) =>/.test(src) && /const t = rev \? g\.a2 \+ 0\.35 - k \* 0\.02 : g\.a - 0\.35 \+ k \* 0\.02;/.test(src) && /if \(g === segs\[0\]\) \{ th = t0;/.test(src) && /for \(const sc of \[1, 0\.9, 0\.82, 0\.76, 0\.7\]\)/.test(src) && /g\.skip = false;/.test(src) && !/g\.skip = shown\.some/.test(src), 'v185/v188: שרשרת בסדר השעון — הגדולה מול הפרוסה; כל השאר: הלוגו על הפרוסה, הכי נגד כיוון השעון שאפשר בלי נגיעה (הבועה מותר לה לגלוש); תוויות קטנות יותר לפני יציאה מהטבעת; אף תווית לא נשמטת');
+ok(/const len = Math\.min\(18, dist - edge - 3\);/.test(src) && /if \(dist <= edge \+ 6\) continue;/.test(src) && /if \(onSlice\) continue;/.test(src), 'v184/v186: במעט מניות — סיכה קצרה (≤18px) מקצה התווית לתוך הפרוסה; בלי קו כשהתווית יושבת בבירור על הפרוסה שלה');
+// 12/12/2026 (בקשת המשתמש): עד 12 מניות — pieRingLayout: כל התוויות באותו גודל, באותו מרווח מחוץ לשפה,
+// מול אמצע הפרוסה; כשצפוף — הימנית נצמדת לצד הימני של הפרוסה שלה; בלי חפיפה; לוגו מחוץ לפרוסה — קו לקצה הקרוב שלה
+{
+  const m = src.match(/function pieRingLayout\(items, w, LS, H\) \{[\s\S]*?\n\}\n/);
+  ok(!!m, 'pieRingLayout קיימת');
+  const pieRingLayout = vm.runInNewContext('(' + m[0] + ')');
+  const TAU = Math.PI * 2, LS = 30, H = 30 + 2 + 14 + 2 + 31;
+  const mk = (pcts) => { let a = -Math.PI / 2; const tot = pcts.reduce((x, y) => x + y, 0);
+    return pcts.map((v) => { const it = { a, a2: a + v / tot * TAU, W: 52 }; a = it.a2; return it; }); };
+  const boxes = (L, items) => L.lx.map((x, i) => [[x - 15 * L.sc, L.ly[i] - 15 * L.sc, x + 15 * L.sc, L.ly[i] + 15 * L.sc],
+    [x - 26 * L.sc, L.ly[i] + 15 * L.sc, x + 26 * L.sc, L.ly[i] - 15 * L.sc + H * L.sc]]);
+  const hit = (A, B) => A.some((x) => B.some((y) => x[0] < y[2] && y[0] < x[2] && x[1] < y[3] && y[1] < x[3]));
+  const inSlice = (q, it) => { let t = q; while (t < it.a) t += TAU; while (t > it.a + TAU) t -= TAU; return t <= it.a2 + 1e-9; };
+  // תיק בפיזור כמו של המשתמש: 10 מניות + מזומן זעיר
+  const items = mk([18.2, 17.4, 15.4, 11.2, 9.9, 7.7, 7.3, 7.2, 4.2, 1.2, 0.4]);
+  const L = pieRingLayout(items, 380, LS, H);
+  ok(L.ok && L.sc >= 0.76 && L.R > 380 * 0.3, 'פריסה: גודל אחד לכולם (sc=' + L.sc + '), עוגה גדולה (R=' + Math.round(L.R) + ')');
+  const B = boxes(L, items);
+  let overlap = false; for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) if (hit(B[i], B[j])) overlap = true;
+  ok(!overlap, 'פריסה: אין שתי תוויות שנוגעות');
+  ok(B.every((b) => b.every((r) => { const nx = Math.max(r[0], Math.min(0, r[2])), ny = Math.max(r[1], Math.min(0, r[3])); return Math.hypot(nx, ny) >= L.R + 6.9; })), 'פריסה: כל התוויות מחוץ לשפה — באותו מרווח');
+  const big = items.map((it, i) => i).filter((i) => items[i].a2 - items[i].a > 0.6);
+  ok(big.every((i) => Math.abs(L.p[i] - (items[i].a + items[i].a2) / 2) < 0.2), 'פריסה: פרוסה גדולה — התווית מול אמצעה');
+  ok(items.slice(0, 9).every((it, i) => inSlice(L.p[i], it)), 'פריסה: כל תווית של פרוסה שיש לה מקום — בתוך הזווית של הפרוסה שלה');
+  // צפוף: שתי פרוסות קטנות — הימנית (עם כיוון השעון) זזה לצד הימני של שלה ולא יוצאת ממנה
+  const it2 = mk([30, 30, 6, 6, 28]); const L2 = pieRingLayout(it2, 380, LS, H);
+  ok(L2.p[3] > (it2[3].a + it2[3].a2) / 2 && inSlice(L2.p[3], it2[3]) && inSlice(L2.p[2], it2[2]), 'פריסה: כשצפוף — התווית הימנית נצמדת לצד הימני של הפרוסה שלה');
+  ok(/if \(thG > g\.a2\) \{[^\n]*\n\s+const ins = Math\.min\(0\.04, \(g\.a2 - g\.a\) \/ 2\), tgt = /.test(src) && /for \(const g of segs\) g\.h = H;/.test(src) && !/g\.mini/.test(src) && !/posAt/.test(src),
+    'לוגו מחוץ לזווית של הפרוסה — קו לקצה הקרוב שלה; בועה לכל מניה');
+  ok(/g\.x = L\.lx\[i\]; g\.y = L\.ly\[i\] \+ dy;/.test(src) && /state\.pieLayoutCache = \{ key: layKey, L: L \}/.test(src), 'drawPie משתמש ב־pieRingLayout, עם מטמון');
+}
 console.log('\n' + n + ' בדיקות עברו');
-// 12/12/2026: כל לוגו על הפרוסה שלו, ותמיד עם בועה — הגדולה זזה לפנות מקום ליד 12, נגיעה לפי לוגו+גוף, מרכז הלוגו בתוך פרוסה צרה,
-// ולוגו שבכל זאת לא מעל הפרוסה שלו — קו עד שפת הפרוסה
-ok(/for \(const g of segs\) g\.h = H;/.test(src) && !/g\.mini/.test(src) && /for \(const rev of \[true, false\]\)[\s\S]{0,120}const mi = posAt1\(rho, t0, rev\);/.test(src) &&
-  /return narrow \? Math\.abs\(phi - g\.mid\) < \(span >= m \? span \/ 2 : m \+ 0\.07\)/.test(src) && /if \(thG > g\.a2\) \{\s+const pr = R - 7/.test(src),
-  '12/12/2026: לוגו על הפרוסה שלו (או קו אליה), בועה לכל מניה');

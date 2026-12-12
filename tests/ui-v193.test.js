@@ -31,7 +31,7 @@ ok(/try \{ dialSync\(!!\(opts && \(opts\.restore \|\| opts\.instant\)\), name\);
 
 // --- 2. עוגה: מפתח ציור + מטמון פריסה + איחוד ציורי לוגו ---
 ok(/canvas\._pieDrawKey === key/.test(src), 'drawPie: פריים זהה (טיק חי בלי שינוי) לא מצויר מחדש');
-ok(/state\.pieLayoutCache/.test(src) && /layHit/.test(src), 'drawPie: פריסת התוויות (≤12) נשמרת במטמון');
+ok(/state\.pieLayoutCache/.test(src) && /pieRingLayout\(/.test(src), 'drawPie: פריסת התוויות (≤12) נשמרת במטמון');
 ok((src.match(/schedulePie\(\)/g) || []).length >= 2 && /function schedulePie\(\)/.test(src), 'לוגו שנטען מצייר מחדש פעם אחת בפריים (rAF), לא לכל תמונה');
 
 // --- 3. fitNumbers: רק הטאב הנראה, קבוצות, זיכרון ---

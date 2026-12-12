@@ -9016,6 +9016,71 @@ function companyName(sym, fallback) {
   if (!n) { const p = POSITIONS.find((x) => x.sym === sym); n = (p && (p.full || (p.name !== p.sym ? p.name : ''))) || fallback || ''; }
   return String(n).replace(/,?\s+(Inc|Corp|Corporation|Co|Ltd|Limited|Holdings|Hldgs|N\.V|plc|S\.A|AG|SE|Company)\.?(?=\s|$)/gi, '').replace(/\s{2,}/g, ' ').trim();
 }
+/* 12/12/2026 (בקשת המשתמש, הכללים שלו אחד לאחד): פריסת התוויות של העוגה (עד 12 מניות) מסביב לעוגה, מחוץ לשפה.
+   - כל התוויות באותו גודל (sc אחד לכולם) ובאותו מרווח מהשפה (GAP — הקצה הקרוב של התווית) — אחידות.
+   - ברירת מחדל: מול אמצע הפרוסה. כשתוויות שכנות נוגעות — הימנית (עם כיוון השעון) זזה קודם לצד הימני של הפרוסה שלה,
+     ומפנה מקום לשכנה משמאל; אם לא מספיק — השמאלית זזה לצד השמאלי של שלה; ורק אז יוצאות מהפרוסה, לפי גודל (הגדולה זזה יותר).
+   - הגודל: הגדול ביותר (מ־1 עד 0.7) שבו אין שתי תוויות שנוגעות (בדיקה מדויקת לפי לוגו + גוף).
+   items: [{a, a2, W}] (זוויות הפרוסה, רוחב התווית בלי קנה מידה). מחזירה {ok, sc, R, p, lx, ly, h, cy}: p — זווית כל תווית, lx/ly — מרכז הלוגו,
+   h — גובה הקנבס (התוויות התחתונות תלויות מתחת לעוגה), cy — מרכז העוגה. פונקציה טהורה, נבדקת. */
+function pieRingLayout(items, w, LS, H) {
+  const n = items.length, TAU = Math.PI * 2, GAP = 7;
+  const run = (sc) => {
+    const ls = LS * sc, hh = H * sc, b = hh / 2;
+    const a = (it) => Math.max(LS, it.W) * sc / 2;
+    // מרחק מרכז התווית מהמרכז: הקצה הקרוב של התווית בדיוק GAP מחוץ לשפה — אותו מרווח מהעוגה לכל התוויות
+    const dist = (it, q, R) => R + GAP + a(it) * Math.abs(Math.cos(q)) + b * Math.abs(Math.sin(q));
+    const fitR = (p) => Math.min(...items.map((it, i) => w / 2 - 3 - GAP - a(it) * (1 + Math.abs(Math.cos(p[i])))));
+    const box = (it, q, R) => {
+      const d = dist(it, q, R), cx = Math.cos(q) * d, cyb = Math.sin(q) * d, top = cyb - b;
+      return [[cx - ls / 2, top, cx + ls / 2, top + ls], [cx - a(it), top + ls, cx + a(it), top + hh]];
+    };
+    const hit = (A, B) => A.some((x) => B.some((y) => x[0] < y[2] + 3 && y[0] < x[2] + 3 && x[1] < y[3] + 3 && y[1] < x[3] + 3));
+    const p = items.map((it) => (it.a + it.a2) / 2);
+    let R = fitR(p);
+    const f = (it, q) => (Math.abs(Math.sin(q)) * a(it) + Math.abs(Math.cos(q)) * b) / dist(it, q, R); // חצי התווית לאורך המעגל
+    const extra = items.map(() => 0);
+    let ok = n < 2;
+    for (let round = 0; round < 14 && !ok; round++) {
+      for (let sweep = 0; sweep < 500; sweep++) {
+        let moved = false;
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n, wrap = j === 0 ? TAU : 0, A = items[i], B = items[j];
+          let d = f(A, p[i]) + f(B, p[j]) + 0.015 + extra[i] - (p[j] + wrap - p[i]);
+          if (d <= 1e-6) continue;
+          moved = true;
+          const mB = Math.min(ls / 2 / dist(B, p[j], R), (B.a2 - B.a) / 2), mA = Math.min(ls / 2 / dist(A, p[i], R), (A.a2 - A.a) / 2);
+          let mj = Math.min(d, Math.max(0, B.a2 - mB - p[j])); d -= mj; // הימנית (עם כיוון השעון) — לצד הימני של הפרוסה שלה
+          let mi = Math.min(d, Math.max(0, p[i] - (A.a + mA))); d -= mi; // השמאלית — לצד השמאלי של שלה
+          if (d > 0) { const sa = A.a2 - A.a, sb = B.a2 - B.a, t = sb / ((sa + sb) || 1); mj += d * t; mi += d * (1 - t); } // ואז מחוץ לפרוסה — הגדולה זזה יותר
+          p[j] += mj; p[i] -= mi;
+        }
+        if (!moved) break;
+      }
+      R = Math.min(R, fitR(p)); // תווית שזזה לצד צריכה אולי עוד רוחב
+      ok = true;
+      for (let i = 0; i < n; i++) for (let k = 1; k <= Math.min(2, n - 1); k++) {
+        const j = (i + k) % n;
+        if (hit(box(items[i], p[i], R), box(items[j], p[j], R))) { ok = false; extra[k === 1 ? i : (i + 1) % n] += 0.02; }
+      }
+    }
+    return { ok, sc, R, p, box, ls };
+  };
+  let L = null;
+  for (const sc of [1, 0.9, 0.82, 0.76, 0.7]) { L = run(sc); if (L.ok && L.R >= w * 0.26) break; }
+  // הקנבס: מראש התווית העליונה (או העוגה) עד תחתית התחתונה; 8px לפרוסה ש"מורמת"
+  let top = -L.R - 8, bot = L.R + 8;
+  L.lx = []; L.ly = [];
+  L.p.forEach((q, i) => {
+    const bx = L.box(items[i], q, L.R);
+    top = Math.min(top, bx[0][1]); bot = Math.max(bot, bx[1][3]);
+    L.lx.push((bx[0][0] + bx[0][2]) / 2); L.ly.push((bx[0][1] + bx[0][3]) / 2);
+  });
+  L.h = Math.ceil(bot - top + 4); L.cy = -top + 2;
+  delete L.box; delete L.ls;
+  return L;
+}
+
 /* v183: פריסת "הסברים" (callouts) לתיק עם הרבה מניות — ארבעה אזורים סביב העוגה: שורה מעל (פרוסות ליד 12),
    טור מימין, שורה מתחת (ליד 6), טור משמאל — השורות רק עם rows=true; ברירת המחדל: שני טורים מאוזנים. כל התוויות על לולאה אחת עם כיוון השעון (שמאל למעלה → מעל → ימין
    למטה → מתחת → שמאל למעלה), כך שהקווים המובילים לעולם לא מצטלבים; שורה מלאה שופכת לטורים הסמוכים, והטורים
@@ -13334,7 +13399,7 @@ function drawPie() {
   const segs = ordered.map((s) => {
     const a2 = a0 + (s.value / total) * Math.PI * 2;
     const pct = s.value / total * 100;
-    // v187: זווית התווית (`lab`) נקבעת בשרשרת ב־posAt — צמודה לצד שנגד כיוון השעון של הפרוסה
+    // 12/12/2026: זווית התווית (`lab`) נקבעת ב־pieRingLayout — אמצע הפרוסה, או צמודה לצד הימני שלה כשצפוף
     const g = { s: s, a: a0, a2: a2, mid: (a0 + a2) / 2, lab: (a0 + a2) / 2, pctTxt: pct.toFixed(1) + '%',
       valTxt: fmtShortMoney(val(s.value), cur), symTxt: s.cash ? t('pieCash') : (normalizeSym(s.sym) || '?') };
     ctx.font = '700 12px ' + FONT;
@@ -13350,131 +13415,25 @@ function drawPie() {
   // (עשרות מניות זעירות) — רק ברשימה, לפי סדר גודל.
   const R0 = Math.min(w, h) / 2 - 7; // v178: מקום לפרוסה ש"מורמת" בנגיעה (12/12: 11→7 — עוגה גדולה יותר)
   const holeOf = (R) => Math.max(R * HOLE, Math.min(R * 0.62, 58)); // החור נשאר רחב מספיק לסכום במרכז
-  let SC = 1;
-  // 12/12/2026: נגיעה לפי שני חלקי התווית — אריח הלוגו (צר, למעלה) והגוף שמתחתיו (סימבול + בועה, ברוחב g.W). כך תוויות
-  // צפופות נצמדות יותר (לוגו ליד לוגו מעל בועה של שכנה). g.h = גובה התווית
-  const boxes = (g) => {
-    const top = g.y - g.h / 2 * SC, lw = LS / 2 * SC;
-    const b = [[g.x - lw, top, g.x + lw, top + LS * SC]];
-    if (g.h > LS) b.push([g.x - g.W / 2 * SC, top + LS * SC, g.x + g.W / 2 * SC, top + g.h * SC]);
-    return b;
-  };
-  const clash = (p, q) => { const bq = boxes(q); return boxes(p).some((a) => bq.some((b) => a[0] < b[2] + 3 && b[0] < a[2] + 3 && a[1] < b[3] + 3 && b[1] < a[3] + 3)); };
-  // v187: "שרשרת" — התוויות מונחות בסדר השעון (מ־12), כל אחת צמודה ככל האפשר לצד שנגד כיוון השעון של הפרוסה שלה
-  // (הקצה שהיא חולקת עם הפרוסה הגדולה ממנה), ורק נדחקת עם כיוון השעון אם היא נוגעת בתווית שכבר הונחה.
-  // כך UNH יורדת, מפנה מקום ל־UBER, שמפנה ל־GOOG… ואף תווית לא נשמטת. מחזיר true כשהכול נכנס בלי נגיעות ובלי לגלוש מהפרוסה.
-  const posAt1 = (rho, t0, rev) => {
-    // v190: ρ = רדיוס המעגל של ה*לוגואים* (לא של מרכזי התוויות) — כך כל הלוגואים באותו מרחק מהמרכז, קרוב לשפה החיצונית,
-    // בין אם הפרוסה למעלה (הבועה מתחת ללוגו, לתוך הטבעת) ובין אם למטה (הבועה מתחת ללוגו, החוצה). מראה אחיד לכולן.
-    // v188: הקריטריון = הלוגו (החלק העליון של התווית) יושב על הפרוסה של המניה, כמה שיותר קרוב לקצה שנגד כיוון השעון;
-    // הבועה עם המספרים מותר לה לגלוש לפרוסה השכנה (בקשת המשתמש) — מה שחשוב שהלוגו משויך בוודאות לפרוסה.
-    const placed = [];
-    const dyL = (g) => (g.h / 2 - LS / 2) * SC; // הלוגו מעל מרכז התווית (מסך), לא רדיאלי
-    // v190: התווית תלויה מתחת למעגל הלוגואים (חלקית — שלא לאבד רדיוס בתחתית הקנבס): g.y = … + dyL(g) * 0.6
-    let fine = true;
-    // 12/12/2026 (בקשת המשתמש): rev — השרשרת הפוכה: אחרי הגדולה, מהאחרונה (לפני 12) נגד כיוון השעון; כל תווית נצמדת לצד שעם
-    // כיוון השעון של הפרוסה שלה ("הצד הימני" למעלה) ומפנה מקום לשכנה שמשמאלה. בלי rev — השרשרת המקורית (צמודה לצד השני)
-    let miss = 0;
-    for (const g of rev ? [segs[0]].concat(segs.slice(1).reverse()) : segs) {
-      const put = (t) => { g.x = Math.cos(t) * rho; g.y = Math.sin(t) * rho + dyL(g) * 0.6; }; // v190: הלוגואים על מעגל אחד, התווית תלויה מתחת
-      const hit = () => placed.some((o) => clash(o, g));
-      const logoOn = () => { // מרכז הלוגו בתוך הפרוסה (עם שוליים של חצי לוגו); פרוסה צרה מהלוגו — הלוגו מול אמצע הפרוסה
-        const lx = g.x, ly = g.y - dyL(g), rl = Math.hypot(lx, ly), m = (LS / 2) * SC / Math.max(rl, 1);
-        let phi = Math.atan2(ly, lx);
-        while (phi < g.a - Math.PI) phi += Math.PI * 2;
-        while (phi > g.a + Math.PI) phi -= Math.PI * 2;
-        const narrow = g.a2 - g.a < 2 * m + 0.02;
-        // צרה: מרכז הלוגו בתוך הפרוסה; זעירה (פחות מחצי לוגו) — הלוגו מול הפרוסה, עד חצי לוגו ועוד מעט מחוץ לה (12/12/2026)
-        const span = g.a2 - g.a;
-        return narrow ? Math.abs(phi - g.mid) < (span >= m ? span / 2 : m + 0.07) : (phi >= g.a + m && phi <= g.a2 - m);
-      };
-      let th = null;
-      if (g === segs[0]) { th = t0; put(th); } // הגדולה — מול הפרוסה שלה (v185); 12/12: ואם צריך — נצמדת לצד שעם כיוון השעון (posAt)
-      else {
-        let best = null;
-        for (let k = 0, n = Math.ceil((g.a2 - g.a + 0.7) / 0.02); k <= n; k++) { // הראשון שמתאים = הכי צמוד לצד שממנו השרשרת מגיעה
-          const t = rev ? g.a2 + 0.35 - k * 0.02 : g.a - 0.35 + k * 0.02;
-          put(t);
-          if (hit()) continue;
-          if (logoOn()) { th = t; break; }
-          if (best === null || Math.abs(t - g.mid) < Math.abs(best - g.mid)) best = t;
-        }
-        if (th === null) { // אין מקום על הפרוסה — הקרוב ביותר בלי נגיעה (עם סיכה), גם רחוק יותר
-          fine = false; miss++;
-          if (best === null) for (let t = g.mid - 1.6; t <= g.mid + 1.6; t += 0.03) { put(t); if (!hit() && (best === null || Math.abs(t - g.mid) < Math.abs(best - g.mid))) best = t; }
-          th = best === null ? g.mid : best; put(th);
-        }
-      }
-      if (hit()) { fine = false; miss += 10; }
-      g.lab = th;
-      placed.push(g);
-    }
-    // v189: מעבר חוזר — כל תווית חוזרת לכיוון אמצע הפרוסה שלה עד שהיא נוגעת בשכנה (12/12: נגד כיוון השעון, מהשנייה והלאה).
-    // כך תווית נצמדת לצד רק כשבאמת צריך לפנות מקום לשכנות הצפופות; כשיש מקום — היא ממורכזת.
-    for (let j = 1; j < segs.length; j++) {
-      const g = segs[rev ? j : segs.length - j], others = segs.filter((o) => o !== g), d = rev ? -0.02 : 0.02;
-      const put = (t) => { g.x = Math.cos(t) * rho; g.y = Math.sin(t) * rho + dyL(g) * 0.6; }; // v190: הלוגואים על מעגל אחד, התווית תלויה מתחת
-      let best = g.lab;
-      for (let t = g.lab + d; rev ? t >= g.mid : t <= g.mid; t += d) { put(t); if (others.some((o) => clash(o, g))) break; best = t; }
-      g.lab = best; put(best);
-    }
-    return fine ? 0 : miss || 1;
-  };
-  // 12/12/2026 (בקשת המשתמש: כל לוגו על הפרוסה שלו): הקטנות שבסוף (לפני 12) נדחקו אל הפרוסה הגדולה, כי הלוגו שלה היה קבוע באמצעה.
-  // עכשיו — קודם באמצע; אם משהו לא נכנס, הלוגו של הגדולה זז בצעדים לצד שעם כיוון השעון של הפרוסה שלה ומפנה מקום ליד 12.
-  // ועדיין לא נכנס — התווית שאין לה מקום על הפרוסה יושבת הכי קרוב שאפשר, עם סיכה עד הפרוסה שלה (בציור).
-  // שני כיווני השרשרת (קודם "צמוד לימין"); אם אף אחד לא מושלם — זה שבו הכי מעט לוגואים לא על הפרוסה שלהם.
-  const posAt = (rho) => {
-    const g0 = segs[0], m0 = (LS / 2) * SC / Math.max(rho, 1) + 0.03;
-    let best = null;
-    for (const rev of [true, false]) {
-      for (let t0 = g0.mid; t0 <= g0.a2 - m0 || t0 === g0.mid; t0 += 0.04) {
-        const mi = posAt1(rho, t0, rev);
-        if (!mi) return true;
-        if (!best || mi < best[0]) best = [mi, t0, rev];
-      }
-    }
-    posAt1(rho, best[1], best[2]);
-    return false;
-  };
-  // v185: התוויות שואפות לחלק החיצוני של הפרוסה (62% מרוחב הטבעת) — נוגעות בפרוסה, לא עמוק בפנים
-  const ringAt = (RR, f) => holeOf(RR) + (RR - holeOf(RR)) * f;
-  // v191: הלוגואים ב־90% מרוחב הטבעת. 12/12/2026 (בקשת המשתמש: "להרחיק מהמרכז", אחיד לכולם): מרכז כל הלוגואים על השפה החיצונית
-  // (100%) — חצי לוגו מחוץ לעוגה, יותר מקום בין השכנות. (78% נוסה ונדחה — הלוגואים הצטופפו)
-  const LF = 1.12;
-  let R = R0, rho = ringAt(R0, LF), ok = false;
-  const OUTER = segs.length > 12; // v193: מעל 12 — הפריסה של השבבים (למטה); שלבי התוויות של מעט מניות מיותרים
+  let SC = 1, R = R0;
+  const OUTER = segs.length > 12; // v193: מעל 12 — הפריסה של השבבים (למטה)
   for (const g of segs) g.h = H; // גובה התווית — לוגו, סימבול ובועה לכל מניה, גם בפרוסה זעירה (12/12/2026, בקשת המשתמש)
-  // v193: מטמון פריסה — אותן פרוסות (זוויות, רוחבי תוויות) באותו רוחב = אותה פריסה; החיפוש (סריקות + נגיעות) לא רץ שוב
-  const layKey = w + '|' + h + '|' + segs.map((g) => g.s.sym + ':' + g.a.toFixed(4) + ':' + g.a2.toFixed(4) + ':' + g.W).join('|');
-  const LC = state.pieLayoutCache;
-  const layHit = !OUTER && LC && LC.key === layKey && LC.pos.length === segs.length;
-  if (layHit) { rho = LC.rho; R = LC.R; SC = LC.SC; ok = true; segs.forEach((g, i) => { g.x = LC.pos[i][0]; g.y = LC.pos[i][1]; g.lab = LC.pos[i][2]; }); }
-  // 1) מעט מניות: במרכז הפרוסות — אם צריך, כל התוויות קטנות יחד (עד 82%) כדי שלא ייגעו
-  if (!OUTER && !layHit) for (const sc of [1, 0.9, 0.82, 0.76, 0.7]) { // v188: עדיף תוויות קטנות יותר מאשר תוויות מחוץ לטבעת — הלוגו על הפרוסה
-    SC = sc;
-    const cap = Math.min(w, h) / 2 - 2 - Math.max(...segs.map((g) => Math.max(g.W / 2, g.h / 2 + (g.h / 2 - LS / 2) * 0.6) * SC)); // v190: הבועה שתלויה מתחת ללוגו נשארת בתוך הקנבס
-    for (const d of [0, 6, 12, 18]) { const r1 = Math.min(rho + d, cap); if (posAt(r1)) { ok = true; rho = r1; break; } }
-    if (ok) break;
-  }
-  if (ok && !layHit && !OUTER) { // v192: אם הקנבס לא מאפשר להגיע ל־90% מרוחב הטבעת — הטבעת מתכווצת כך שהלוגואים באמת יושבים על השפה
-    let RR = R0;
-    for (let i = 0; i < 4; i++) RR = (rho - (1 - LF) * holeOf(RR)) / LF;
-    R = Math.max(R0 * 0.7, Math.min(R0, RR));
-  }
-  // 2) יותר מניות: כל התוויות מתרחקות מהמרכז באותה מידה (הטבעת מתכווצת ונשארת מתחתן), עד שאין נגיעות
-  if (!ok && !OUTER) {
-    let rhoMax = 0;
-    for (const sc of [0.85, 0.78, 0.72]) { // v190: אם גם בשפה לא נכנס — תוויות קטנות עוד יותר לפני שמקבלים נגיעות
-      SC = sc;
-      rhoMax = Math.min(w, h) / 2 - 2 - Math.max(...segs.map((g) => Math.max(g.W / 2, g.h / 2 + (g.h / 2 - LS / 2) * 0.6) * SC));
-      for (rho = ringAt(R0, LF); rho <= rhoMax; rho += 3) { if (posAt(rho)) { ok = true; break; } }
-      if (ok) break;
+  // 12/12/2026: עד 12 מניות — pieRingLayout (כל הלוגואים על מעגל אחד מחוץ לשפה, באותו גודל; הכללים שם). מטמון לפי הפרוסות והרוחב.
+  if (!OUTER) {
+    const layKey = w + '|' + segs.map((g) => g.s.sym + ':' + g.a.toFixed(4) + ':' + g.a2.toFixed(4) + ':' + g.W).join('|');
+    let L = state.pieLayoutCache && state.pieLayoutCache.key === layKey ? state.pieLayoutCache.L : null;
+    if (!L) { L = pieRingLayout(segs.map((g) => ({ a: g.a, a2: g.a2, W: g.W })), w, LS, H); state.pieLayoutCache = { key: layKey, L: L }; }
+    SC = L.sc; R = L.R;
+    if (Math.abs(L.h - h) > 0.5) { // הקנבס מתארך — התוויות התחתונות תלויות מתחת לעוגה
+      h = L.h;
+      if (canvas.style) canvas.style.height = h + 'px';
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    if (!ok) { rho = rhoMax; posAt(rho); }
-    R = Math.max(R0 * 0.6, Math.min(R0, (rho - (1 - LF) * holeOf(R0)) / LF)); // v175→12/12: הלוגואים על אותו מעגל כמו בשלב 1 (מחוץ לשפה)
+    cy = L.cy;
+    const dy = (H / 2 - LS / 2) * SC; // מרכז התווית — מתחת למרכז הלוגו
+    segs.forEach((g, i) => { g.lab = L.p[i]; g.x = L.lx[i]; g.y = L.ly[i] + dy; });
   }
-  if (!OUTER && !layHit) state.pieLayoutCache = { key: layKey, rho: rho, R: R, SC: SC, pos: segs.map((g) => [g.x, g.y, g.lab]) };
   // 3) v183: הרבה מניות (מעל 12) — "הסברים": לכל מניה שבב (פס בצבע הפרוסה + לוגו + אחוז מעל שווי) בטור לצד העוגה,
   // ממוין לפי הזווית, עם קו מוביל בצבע הפרוסה מהפרוסה אל השבב — הקווים לא מצטלבים, ואף מניה לא מוסתרת.
   // הקנבס מתארך לפי הצורך (עד פי 1.5 מהרוחב); גודל השבב — הגדול ביותר שמשאיר עוגה של לפחות 29% מהרוחב.
@@ -13509,32 +13468,11 @@ function drawPie() {
       segs.forEach((g, i) => { g.chip = true; g.chipW = L.chipW[i]; g.x = L.pos[i].x - cx; g.y = L.pos[i].y - cy; g.side = L.pos[i].side; g.zone = L.pos[i].zone; g.W = g.chipW; });
     }
   }
-  if (!OUTER && canvas.style && canvas.style.height) { canvas.style.height = ''; } // חזרה לקנבס מרובע
-  // v187: כל תווית מוצגת תמיד (המיקום נקבע בשרשרת ב־posAt) — אף מניה לא נשמטת מהגרף
+  // v187: כל תווית מוצגת תמיד (המיקום נקבע ב־pieRingLayout) — אף מניה לא נשמטת מהגרף
   for (const g of segs) {
-    g.sc = SC; g.out = OUTER || rho > (holeOf(R) + R) / 2 + 6; // תווית על השפה (לא במרכז הפרוסה) → קו מוביל
+    // הסימבול (מתחת ללוגו) מחוץ לעוגה → בצבע הטקסט של הכרטיס; על הטבעת → על צבע הפרוסה
+    g.sc = SC; g.out = OUTER || Math.hypot(g.x, g.y - (H / 2 - LS / 2) * SC + (LS + SYM_H / 2) * SC) > R;
     g.skip = false;
-  }
-  // v770: הפריסה מקטינה את כל התוויות יחד (עד 72%) בגלל הפרוסות הצפופות; כאן כל תווית שיש סביבה מקום — בעיקר בפרוסות הגדולות —
-  // חוזרת לגודל מלא (או קרוב), בלי לגעת בשכנות, בלי לגלוש מהקנבס ובלי להיכנס לחור שבמרכז (הסכום). מהפרוסה הגדולה לקטנה.
-  if (!OUTER && segs.length > 1) {
-    const hole0 = holeOf(R);
-    const hw = (g, s) => g.W * s / 2 + 1.5, hh = (g, s) => g.h * s / 2 + 1.5;
-    const inSlice = (g, x, y) => { let t = Math.atan2(y, x); while (t < g.a) t += Math.PI * 2; return t <= g.a2; };
-    const fits = (g, s) => { // מחזיר מיקום (אולי מוזז פנימה מקצה הקנבס) או null
-      const x = Math.max(-w / 2 + 2 + hw(g, s), Math.min(w / 2 - 2 - hw(g, s), g.x));
-      const y = Math.max(-h / 2 + 2 + hh(g, s), Math.min(h / 2 - 2 - hh(g, s), g.y));
-      if (!inSlice(g, x, y - (g.h / 2 - LS / 2) * s)) return null; // הלוגו נשאר על הפרוסה שלו
-      const x0 = x - hw(g, s), x1 = x + hw(g, s), y0 = y - hh(g, s), y1 = y + hh(g, s);
-      const nx = Math.max(x0, Math.min(0, x1)), ny = Math.max(y0, Math.min(0, y1));
-      if (Math.hypot(nx, ny) < hole0 - 2) return null;
-      return segs.every((o) => o === g || Math.abs(o.x - x) >= hw(o, o.sc) + hw(g, s) || Math.abs(o.y - y) >= hh(o, o.sc) + hh(g, s)) ? [x, y] : null;
-    };
-    let cap = 1; // גודל יורד עם גודל הפרוסה — פרוסה קטנה לא מקבלת תווית גדולה מפרוסה גדולה ממנה
-    for (const g of segs.slice().sort((x, y) => (y.a2 - y.a) - (x.a2 - x.a))) {
-      for (const s of [1, 0.93, 0.86, 0.8]) { if (s > cap) continue; if (s <= g.sc) break; const at = fits(g, s); if (at) { g.sc = s; g.x = at[0]; g.y = at[1]; break; } }
-      cap = Math.min(cap, g.sc);
-    }
   }
   const r = holeOf(R);
   const gap = ordered.length > 1 ? 2.5 : 0;
@@ -13703,8 +13641,9 @@ function drawPie() {
         let thG = Math.atan2(lgy, lgx);
         while (thG < g.a) thG += Math.PI * 2;
         while (thG > g.a + Math.PI * 2) thG -= Math.PI * 2;
-        if (thG > g.a2) {
-          const pr = R - 7, px = ox + Math.cos(g.mid) * pr, py = oy + Math.sin(g.mid) * pr;
+        if (thG > g.a2) { // מחוץ לזווית של הפרוסה — הקו לקצה הקרוב שלה (פרוסה זעירה — לאמצע)
+          const ins = Math.min(0.04, (g.a2 - g.a) / 2), tgt = thG - g.a2 < g.a + Math.PI * 2 - thG ? g.a2 - ins : g.a + ins;
+          const pr = R - 7, px = ox + Math.cos(tgt) * pr, py = oy + Math.sin(tgt) * pr;
           const dx = px - lgx, dy = py - lgy, dist = Math.hypot(dx, dy), half = LS / 2 * g.sc + 2;
           const ux = dx / Math.max(dist, 1), uy = dy / Math.max(dist, 1);
           const edge = Math.min(Math.abs(ux) > 1e-6 ? half / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-6 ? half / Math.abs(uy) : Infinity);
