@@ -520,6 +520,21 @@ page('servers', { tab: 'apps', parent: 'studio', title: () => t('admStudioSrv'),
     // נראה ליד PSI (צילום של המשתמש: "✓ PSI" כשאין PSI); wrap — ערכי הזנב והמטמון בסוף השורה לא נחתכים
     if (hb.mp) rows.push(row({ c: 'gray', ic: '⚙', t: t('admSvMp'), s: [['PSI', hb.mp.p], ['memory.stat', hb.mp.s], ['RLIMIT_AS', hb.mp.a]]
       .filter((x) => x[1] != null).map((x) => '\u2066' + x[0] + ' ' + (x[1] ? '✓' : '✗') + '\u2069').concat(hb.mp.ca != null ? [fmt(t('admSvMpCa'), { g: mmGb(hb.mp.ca) })] : []).join(' · '), wrap: 1 }));
+    // 12/12/2026 (הדלקת גל 3 — docs/studio-scheduler-research.md §7.3): מנהל המשאבים — רק כש־SNB_RM=on. מה שבודקים אחרי ההדלקה:
+    // השיא מול השריון ו־VmPeak מול התקרה הווירטואלית (×3 מספיק?), הבלם, ההמתנות בתור, חריגות, ו־asr.part.json שלא נמחק
+    if (hb.rm) {
+      const R = hb.rm, cmd = (k) => (k ? ' \u2066' + k + '\u2069' : ''), dur = (s) => (s < 90 ? fmt(t('admSvRmS'), { n: s }) : fmt(t('admSvRmM'), { n: Math.round(s / 60) }));
+      const bad = R.kl || R.bd || R.ps || (R.pv != null && R.pv >= 80);
+      rows.push(row({ c: bad ? 'orange' : 'gray', ic: '⇆', t: t('admSvRm'), wrap: 1, s: [
+        fmt(t('admSvRmNow'), { h: R.h, w: R.w || 0, g: mmGb(R.mb || 0), c: mmGb(R.cap), n: R.sm || '—' }),
+        R.wn ? fmt(t('admSvRmW'), { n: R.wn, x: dur(R.wx || 0), a: dur(R.wa || 0) }) : t('admSvRmW0'),
+        R.pr != null ? fmt(t('admSvRmPr'), { p: R.pr, k: cmd(R.prk) }) : '',
+        R.pv != null ? fmt(t('admSvRmPv'), { p: R.pv, k: cmd(R.pvk) }) : '',
+        R.n != null ? fmt(t('admSvRmN'), { n: R.n, b: R.bd || 0 }) : '',
+        fmt(t('admSvRmBr'), { n: R.hn || 0, k: R.kl || 0 }),
+        R.ps ? fmt(t('admSvRmPs'), { n: R.ps }) : '',
+      ].filter(Boolean).join(' · ') }));
+    }
     if (hb.iso) rows.push(row({ c: hb.iso === 'g' ? 'green' : 'orange', ic: '⛨', t: hb.iso === 'g' ? t('studioIsoG') : (ISO[hb.iw] || (() => t('studioIsoR')))(), s: hb.al === 'o' ? t('admSvAlO') : hb.al === 't' ? t('admSvAlT') : '' }));
     // 2/11/2026: תור החיסכון — רק כשיש בו משהו או כשהוא נכשל (בקשות שמחכות לשליחה, batches בדרך ומאז מתי, תקלה)
     if (hb.be || hb.bp || hb.bf) rows.push(row({ c: hb.be ? 'red' : 'gray', ic: '⧗', t: t('admSvBt'),

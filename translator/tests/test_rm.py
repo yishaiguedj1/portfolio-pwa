@@ -113,6 +113,63 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(RM.need_mb('zzz', 0, []), round(4600 * 1.15), 'פקודה שלא נמדדה — שמרני')
 
 
+class StatsTest(unittest.TestCase):
+    """12/12/2026 (ההדלקה בשרת): Ledger.stats — מה שבודקים אחרי SNB_RM=on, במסך השרת (hb.rm)."""
+
+    def test_waits_runs_and_brake(self):
+        now, ratio = [1000.0], [0.0]
+        L = RM.Ledger(lambda: 10000, lambda: ratio[0], 1, now=lambda: now[0])
+        L.mem_req('a', 6000)
+        L.mem_req('b', 6000)
+        now[0] += 120
+        L.mem_free('a')                                  # b חיכה 2 דק׳
+        L.note_run('align', 6000, 4800, 15000, 18000)
+        L.note_run('asr', 4000, 3000, 9000, 12000, bad=True)
+        ratio[0] = 0.88
+        L.brake(kill=lambda pid: None)
+        L.brake(kill=lambda pid: None)                   # אותו אירוע — נספר פעם אחת
+        ratio[0] = 0.5
+        L.brake(kill=lambda pid: None)
+        ratio[0] = 0.86
+        L.brake(kill=lambda pid: None)
+        v = L.stats()
+        self.assertEqual((v['h'], v['w'], v['hn']), (1, 0, 2))
+        self.assertEqual((v['wn'], v['wx'], v['wa']), (1, 120, 120), 'רק מי שחיכה ≥5 שנ׳')
+        self.assertEqual((v['n'], v['bd']), (2, 1))
+        self.assertEqual((v['pr'], v['prk']), (80, 'align'))
+        self.assertEqual((v['pv'], v['pvk']), (83, 'align'))
+        self.assertTrue(all(isinstance(x, (int, str)) for x in v.values()), 'מספרים וקודים בלבד')
+
+    def test_server_notes_run_with_as(self):
+        d = tempfile.mkdtemp(prefix='rms')
+        lg = RM.Ledger(lambda: 10000, lambda: 0.0, 1)
+        srv = RM.Server(Path(d) / 'rm.sock', lg, need=lambda k, du: 100, note=lambda *a: None).start()
+        self.addCleanup(srv.close)
+        c = RM.Client(Path(d) / 'rm.sock')
+        c.mem('align', 60, mb=5000)
+        c.free(rss=4000, vp=12000, asl=15000)
+        c.close()
+        v = lg.stats()
+        self.assertEqual((v['n'], v['pr'], v['pv'], v['bd']), (1, 80, 80, 0))
+
+    def test_agent_hb(self):
+        import agent as A
+        orig = A._rm
+        self.addCleanup(setattr, A, '_rm', orig)
+        A._rm = None
+        self.assertNotIn('rm', A.host_info(), 'כבוי — בלי השדה (כמו היום)')
+        A._rm = RM.Ledger(lambda: 10000, lambda: 0.0, 1)
+        w = Path(tempfile.mkdtemp(prefix='rmw'))
+        (w / 'p1').mkdir()
+        (w / 'p2').mkdir()
+        (w / 'p1' / 'asr.part.json').write_text('{}')
+        (w / 'p2' / 'asr.part.json').write_text('{}')
+        os.utime(w / 'p1' / 'asr.part.json', (time.time() - 7200, time.time() - 7200))
+        with mock.patch.object(A.J, 'VT_WORK', w):
+            v = A.host_info()['rm']
+        self.assertEqual((v['h'], v['sm'], v['ps']), (0, 8, 1), 'רק קובץ שלא השתנה שעה נספר')
+
+
 class SockBase(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix='rm')

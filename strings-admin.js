@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של admin (1733 מפתחות מתוך 7529) */
+/* המחרוזות של admin (1744 מפתחות מתוך 7540) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -1236,6 +1236,17 @@ he: {
   "admSvRebuild": "הקמת שרת מחדש",
   "admSvRebuildS": "Actions ← server (עם האישור שלך)",
   "admSvResume": "המשך",
+  "admSvRm": "מנהל המשאבים",
+  "admSvRmBr": "בלם: {n} פעמים, {k} שלבים נעצרו",
+  "admSvRmM": "{n} דק׳",
+  "admSvRmN": "{n} שלבים נמדדו, {b} חרגו",
+  "admSvRmNow": "{h} בשלב כבד · {w} בתור · שמור {g} מתוך {c}GB · עד {n} עבודות",
+  "admSvRmPr": "שיא מול שריון עד {p}%{k}",
+  "admSvRmPs": "{n} קבצי תמלול חלקי לא נמחקו",
+  "admSvRmPv": "וירטואלי מול תקרה עד {p}%{k}",
+  "admSvRmS": "{n} שנ׳",
+  "admSvRmW": "{n} שלבים חיכו לתורם, עד {x} (ממוצע {a})",
+  "admSvRmW0": "אף שלב לא חיכה",
   "admSvS": "{n} מקוונים מתוך {m}",
   "admSvUp": "עלה {a}",
   "admSvc": "שירותים",
@@ -2971,6 +2982,17 @@ en: {
   "admSvRebuild": "Rebuild a server",
   "admSvRebuildS": "Actions ← server (with your approval)",
   "admSvResume": "Resume",
+  "admSvRm": "Resource manager",
+  "admSvRmBr": "Brake: {n} times, {k} stages stopped",
+  "admSvRmM": "{n} min",
+  "admSvRmN": "{n} stages measured, {b} over limit",
+  "admSvRmNow": "{h} in a heavy stage · {w} queued · {g} of {c}GB reserved · up to {n} jobs",
+  "admSvRmPr": "Peak vs reservation up to {p}%{k}",
+  "admSvRmPs": "{n} partial transcript files not deleted",
+  "admSvRmPv": "Virtual vs cap up to {p}%{k}",
+  "admSvRmS": "{n}s",
+  "admSvRmW": "{n} stages waited their turn, up to {x} (avg {a})",
+  "admSvRmW0": "No stage waited",
   "admSvS": "{n} online of {m}",
   "admSvUp": "Up since {a}",
   "admSvc": "Services",
