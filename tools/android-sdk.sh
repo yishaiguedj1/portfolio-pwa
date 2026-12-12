@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # מתקין את כלי הבנייה של אנדרואיד לסשן הנוכחי — רק כשנוגעים ב־android/ (כ־300MB, לא בכל סשן).
 # שימוש:  bash tools/android-sdk.sh            — התקנה בלבד (אידמפוטנטי)
-#         bash tools/android-sdk.sh build      — התקנה + בדיקת קומפילציה (Kotlin, manifest, משאבים) של invest
+#         bash tools/android-sdk.sh build      — התקנה + בדיקת קומפילציה (Kotlin, manifest, משאבים) של invest + בדיקות היחידה של Studio
 # Maven Central מחזיר לפעמים 429 — הבנייה מנסה שוב עד 6 פעמים; מה שירד נשמר במטמון של gradle.
 set -u
 export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
@@ -23,7 +23,7 @@ G=$(command -v gradle || echo /opt/gradle/bin/gradle)
 LOG=$(mktemp)
 cd "$(dirname "$0")/../android" || exit 1
 for i in 1 2 3 4 5 6; do
-  timeout 900 "$G" --no-daemon -q --max-workers=1 :app:compileInvestReleaseKotlin :app:compileStudioReleaseKotlin :app:processInvestReleaseManifest :app:mergeInvestReleaseResources >"$LOG" 2>&1 && { echo "בנייה עברה (ניסיון $i)"; exit 0; }
+  timeout 900 "$G" --no-daemon -q --max-workers=1 :app:compileInvestReleaseKotlin :app:compileStudioReleaseKotlin :app:processInvestReleaseManifest :app:mergeInvestReleaseResources :app:testStudioReleaseUnitTest >"$LOG" 2>&1 && { echo "בנייה עברה (ניסיון $i)"; exit 0; }
   grep -q 429 "$LOG" || break
   echo "429 מ־Maven — ניסיון $i, ממתין דקה"; sleep 60
 done

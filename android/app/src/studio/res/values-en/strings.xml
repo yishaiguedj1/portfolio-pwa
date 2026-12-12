@@ -79,6 +79,8 @@
     <string name="phBurnFailed">Burning on the phone failed</string>
     <!-- 1/11/2026: regular server translation — the app only uploads (spec.pu) -->
     <string name="phUpVB">%1$s of %2$s · %3$s/s</string>
+    <string name="phDrSaved">Uploaded — waiting in the queue on the server</string>
+    <string name="phDrSavedS">Translation starts when you tap “Start” on the queue page, from any device</string>
     <string name="phPuSent">Audio uploaded — the translation is running on the server</string>
     <string name="phPuSentS">The video keeps uploading in the background, even with the screen off. Burning happens on the server, as always</string>
     <!-- 1/12/2026: "through your phone" (PhGr) — the site blocks the server; the phone relays the video to R2 without saving it -->

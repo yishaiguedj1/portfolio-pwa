@@ -534,7 +534,7 @@ def frame_bytes(src: str, t: float, h: int = FRAME_H, timeout: float = 60) -> by
 def webp(png: bytes, max_w: int = VIS_W, q: int = VIS_Q) -> tuple[bytes, int, int, str]:
     """PNG → WebP (או JPEG כש־Pillow בלי WebP), ברוחב עד max_w. מחזיר (bytes, w, h, סוג)."""
     from PIL import Image, features
-    im = Image.open(io.BytesIO(png))
+    im = Image.open(io.BytesIO(png), formats=["PNG"])  # רק פלט ה־PNG של ffmpeg — בלי זיהוי פורמט אוטומטי
     im.load()
     if im.mode not in ("RGB", "L"):
         im = im.convert("RGB")
@@ -552,7 +552,7 @@ def webp(png: bytes, max_w: int = VIS_W, q: int = VIS_Q) -> tuple[bytes, int, in
 
 def thumb(png: bytes, out: Path, w: int = THUMB_W) -> None:
     from PIL import Image
-    im = Image.open(io.BytesIO(png)).convert("RGB")
+    im = Image.open(io.BytesIO(png), formats=["PNG"]).convert("RGB")
     if im.width > w:
         im = im.resize((w, max(1, round(im.height * w / im.width))), Image.LANCZOS)
     im.save(out, format="JPEG", quality=82, optimize=True)

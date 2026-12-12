@@ -131,6 +131,13 @@ class PhCoreTest {
         assertEquals("", PhCore.packSubs(listOf(L[1] to big), 100))
     }
 
+    /** 12/12/2026 (שלב ג): phStart לטיוטה בתור — "נשמרה בשרת", לא תקלה; כל שגיאה אחרת — תקלה */
+    @Test fun draftWait() {
+        assertTrue(PhCore.isDraftWait(org.json.JSONObject("{\"ok\":false,\"error\":\"draft\"}")))
+        assertFalse(PhCore.isDraftWait(org.json.JSONObject("{\"ok\":false,\"error\":\"no_files\"}")))
+        assertFalse(PhCore.isDraftWait(org.json.JSONObject("{\"ok\":true,\"state\":\"queued\"}")))
+    }
+
     /** 20/11/2026: תור עבודות — פריט של phq / phq2 (קישור להורדה בטלפון, base64url כמו b64 בדף) */
     @Test fun queueItems() {
         val P = "p0123456789abcdef"; val J = "j" + "A".repeat(20); val K = "k".repeat(43)
@@ -146,7 +153,7 @@ class PhCoreTest {
         assertNull("לא base64", PhCore.qItem("$P.$J.$K.@@@", true))
         assertTrue(PhCore.ytOk(u)); assertFalse(PhCore.ytOk("https://a b.com/x")); assertFalse(PhCore.ytOk("ftp://example.com/v"))
         assertFalse(PhCore.ytOk("https://x.com/" + "a".repeat(2100)))
-        assertEquals(8, PhCore.CAP)
+        assertEquals(9, PhCore.CAP)
     }
     /** 1/12/2026: "עובר דרך הטלפון" — הבחירה מתוך ‎-J‎ של yt-dlp (פורמטים במבנה של אתר וידאו), השמות שהעובד מזהה והטווחים */
     private fun f(id: String, v: String, a: String, h: Int = 0, tbr: Double = 0.0, ext: String = "mp4", extra: (JSONObject) -> Unit = {}) =

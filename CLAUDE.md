@@ -86,7 +86,6 @@
 | עקרונות ServiceNow (המגדל וההחלטות בסטודיו) | `docs/servicenow.md` |
 | **התקנים הפנימיים** (עיצוב, **מספרים** — סכומים מקוצרים ואחוזים, קורא, גרף, ניתוח, נגן, פיקוח, הרצאה) + חוקי הבנייה הנקייה | `docs/standards.md` |
 | היסטורי: תיאום הסשנים הישן, פריטים פתוחים ישנים | `docs/sessions-history.md`, `docs/open-items-history.md` |
-| **Cashflow** — האפליקציה הרביעית (תזרים מרייזאפ): מודול השרת `/api/cashflow` (גל 1), המנוע מ־riseup-finance, אבטחה, הדלקה, הגלים | `docs/cashflow.md` |
 | **הפיכת הריפו לפרטי** (11/11/2026): מה נשבר (דקות Actions, שער האישור, Releases, GHCR, Pages, CodeQL), התחליפים בחינם (runner בשרת, R2 להורדות, אימג׳ים בשרת, אישור באפליקציה) והגלים | `docs/private-repo-plan.md` |
 | משימות פתוחות (הרשימה הפעילה) | `משימות-פתוחות.md` |
 
@@ -111,7 +110,7 @@
 - `node --check` לכל קובץ JS ששונה; מודול ES — דרך עותק `.mjs` (`--check` לא תמיד תופס).
 - **הדחיפה מותנית בבדיקות** — `bash tools/t.sh && git push …`. אסור `node tests/x | tail` (קוד היציאה של tail) ואסור `;` אחרי בדיקות.
 - קוד שנוגע ב־`window`/`document` — עם שמירה (`typeof window !== 'undefined'`), הבדיקות ב־vm.
-- נגיעה ב־`android/` → `bash tools/android-sdk.sh build` (מתקין את ה־SDK רק לסשן הזה, ובודק קומפילציה).
+- נגיעה ב־`android/` → `bash tools/android-sdk.sh build` (מתקין את ה־SDK רק לסשן הזה, בודק קומפילציה ומריץ את בדיקות היחידה של Studio).
 - פייתון של העובד: `bash tools/t.sh --py` (או `cd translator && python3 -m unittest …` לקובץ אחד). פירוט ומוסכמות: `docs/tests.md`.
 
 ## 8. פריסה — קריטי (הפרוטוקול המלא: `docs/deploy.md`)

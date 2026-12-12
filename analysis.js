@@ -519,7 +519,7 @@ function bufCalc(co) {
     // GAAP, ובאפט מתחיל מהדוח ולא ממספר של אנליסטים. ‏Yahoo (JKHY ‏+5.8%, ‏PGR, ‏SW) נשאר רק כסימן בגיליון
     if (!reit && own && rep == null && rel.length > 19 && rel[19] === 0 && Math.abs(st - gi) > 0.005) { st = gi; rep = 'g'; }
     rows.push({ s: st, s0: reit ? null : hq.a, rep, g: gi, sb: amv * (1 - tau.t) / ns, pre: amv / ns, pol: rel ? (rel[1] ? 1 : 0) : null, t: tau.t, ts: tau.s, as: am.s, oth: !!am.oth && !(so > 0),
-      so: so * (1 - tau.t) / ns, ra: w2.raAvg * (1 - tau.t) / ns, rx: own && Array.isArray(rel[12]), amz: amz > 0 ? amz * (1 - 0.21) / sh : 0, aeX: aeD && rep !== 'ae' });
+      so: so * (1 - tau.t) / ns, ra: w2.raAvg * (1 - tau.t) / ns, rx: own && Array.isArray(rel[12]), amz: amz > 0 ? amz * (1 - 0.21) / sh : 0, aeX: aeD && rep !== 'ae', ae });
   }
   // החלפה בהנהלה — הכל או כלום (Uber: ‏0.81 מול 1.17 הוחלף, ו־0.88 מול 0.25 לא — חלון מעורב של שני מדדים): רבעון אחד שהמספר שלו שונה
   // מההנהלה ולא הוחלף → מחזירים את כולם ל־Yahoo
@@ -536,7 +536,10 @@ function bufCalc(co) {
     if (r.pol === 1) p1++; else if (r.pol === 0) p0++;
     // הרחוב של הרבעון = GAAP (סדרה מעורבת של Yahoo — TPG, ‏ARE, ‏B-028): התגמול כבר ירד בו. רבעון־רבעון (§2ו.3, ‏EBAY): בלי שער של
     // כל השנה (yGaap — רק לסימון) — כל הוצאה מנוכה פעם אחת, רק ברבעון שבו הרחוב מוציא אותה. מענק חריג — × mk (נפרס על 3 שנים)
-    const adj = !eqG(r), d = r.pol === 1 && adj ? r.sb * mk : 0;
+    // B-068 (בדיקת העומק r10; החלטת המשתמש 12/12 — "איך שבאפט היה מחליט"): הרחוב הוא המספר של ההנהלה (ae בהודעה, עד חצי סנט), וההנהלה
+    // מוציאה את התגמול — מנכים, גם כשהוא במקרה שווה ל־GAAP עד סנט (PLTR ‏0.41 מול 0.41: התגמול ‏0.06 הוצא ממנו, ו־GAAP ירד מסיבה אחרת).
+    // תגמול במניות הוא הוצאה אמיתית: לפי מה שהמספר מוציא, לא לפי המרחק שלו מ־GAAP
+    const adj = !eqG(r) || (r.pol === 1 && r.ae != null && Math.abs(r.s - r.ae) <= 0.005), d = r.pol === 1 && adj ? r.sb * mk : 0;
     st += r.s; g += r.g; ded += d; sbcAt += r.sb; pre += r.pre; amz += r.amz;
     if (d > 0) so += r.so;
     if (raOn && adj) ra += r.ra;
