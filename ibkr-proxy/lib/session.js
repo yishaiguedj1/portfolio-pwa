@@ -31,6 +31,7 @@ const APPS = ['invest', 'academy', 'studio', 'account'];
 /* מרכז הניהול (17/10/2026): admin[-staging].thesnowball.app — הפעולות שלו ב־/api/studio, ולכן מבחינת
    ההרשאות (appscope, הטענה app בטוקן) הוא Studio. לא אפליקציה חדשה: בלי מסמך משלו ובלי פעולות משלו */
 const ALIAS = { admin: 'studio' };
+const STUDIO_ORIGIN_RE = /^https:\/\/studio(?:-staging)?\.thesnowball\.app$/;   // hand — רק מ־Studio עצמו (לא ממרכז הניהול)
 const UID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
 const b64url = (b) => Buffer.from(b).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -546,6 +547,10 @@ async function linkGet(req, res, deps, q, h) {
   const nowMs = deps.now(), now = Math.floor(nowMs / 1000);
   const ip = String(h['x-forwarded-for'] || '').split(',')[0].trim() || 'x';
   if (limited(ip, nowMs)) return res.status(429).json({ ok: false, error: 'rate' });
+  /* הקשחה (12/12/2026): link כותב עוגיות — רק בפתיחה מהאפליקציה (none) או בלחיצה של המשתמש, לא בניווט מאתר אחר */
+  if (q.op === 'link' && String(h['sec-fetch-site'] || '') === 'cross-site' && String(h['sec-fetch-user'] || '') !== '?1') {
+    tally('link:xsite', a); return res.status(400).json({ ok: false, error: 'bad_req' });
+  }
   if (q.op === 'linkback') {
     const c = String(q.c || '');
     if (!HCODE_RE.test(c)) return res.status(400).json({ ok: false, error: 'bad_req' });
@@ -568,8 +573,7 @@ async function linkGet(req, res, deps, q, h) {
   if (u && !cur.d) cks.unshift(setCookieHeader(sealCookie(Object.assign({}, cur, { d }), key), Math.max(60, cur.x - now)));
   res.setHeader('Set-Cookie', cks);
   const c = sealAs('h1', { u, d, a, ci, cc, x: now + HAND_TTL, n: b64url(crypto.randomBytes(12)), p: PROJECT() }, subKey(key, 'hand/v1'));
-  const host = String(h['x-forwarded-host'] || h.host || '');
-  const base = /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? 'https://' + host + '/api/session' : 'https://api.thesnowball.app/api/session';
+  const base = sessEnv(deps.env) === 'staging' ? 'https://api-staging.thesnowball.app/api/session' : 'https://api.thesnowball.app/api/session';   // כתובת קבועה לפי סביבה
   const fb = base + '?op=linkback&a=' + a + '&st=' + st + '&l=' + lg + '&c=' + c;
   tally(u ? 'link:ok' : 'link:family', a);
   res.setHeader('Location', linkIntent(a, st, c, fb));
@@ -780,6 +784,7 @@ function makeHandler(over = {}) {
     if (op === 'hand') {
       const to = String(body.to || '');
       if (!NATIVE.includes(to)) return res.status(400).json({ ok: false, error: 'bad_app' });
+      if (app !== 'studio' || !STUDIO_ORIGIN_RE.test(origin)) { tally('hand:wrong_app', app); return res.status(403).json({ ok: false, error: 'wrong_app' }); }   // הקשחה (12/12/2026): רק מהדף של Studio
       if (!cur) { tally('hand:none', app); return res.status(200).json({ ok: true, s: 0 }); }
       let sess;
       try { sess = await readSess(cur.u, deps); } catch (e) { tally('hand:store', app); return res.status(503).json({ ok: false, error: 'store' }); }
@@ -868,8 +873,8 @@ function makeHandler(over = {}) {
         let added = '';
         if (deps.accOn() && cur) {
           try {
-            const vs = await readVs(cur.u, deps);
-            if (cur.i >= vs) { const r = await deps.acc().addEmail(cur.u, email); added = r.ok ? 'ok' : r.error || 'x'; }
+            const sess = await readSess(cur.u, deps);
+            if (live(sess, cur.i, cur.d)) { const r = await deps.acc().addEmail(cur.u, email); added = r.ok ? 'ok' : r.error || 'x'; }
             else added = 'logged_out';
           } catch (e) { added = 'store'; }
           tally('acc:add:' + added, app);
