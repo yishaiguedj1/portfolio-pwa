@@ -592,15 +592,19 @@ def png_bytes(img) -> bytes:
     return buf.getvalue()
 
 
+# 12/12/2026: רק פורמטים נפוצים — בלי זיהוי אוטומטי שפותח את כל המפענחים של Pillow
+IMG_FORMATS = ("PNG", "JPEG", "WEBP")
+
+
 def _rgb(src):
     """נתיב / bytes / PIL / numpy → PIL RGB."""
     from PIL import Image
     if isinstance(src, Image.Image):
         im = src
     elif isinstance(src, (bytes, bytearray)):
-        im = Image.open(io.BytesIO(bytes(src)))
+        im = Image.open(io.BytesIO(bytes(src)), formats=IMG_FORMATS)
     elif isinstance(src, (str, Path)):
-        im = Image.open(str(src))
+        im = Image.open(str(src), formats=IMG_FORMATS)
     else:
         im = Image.fromarray(src)
     im.load()

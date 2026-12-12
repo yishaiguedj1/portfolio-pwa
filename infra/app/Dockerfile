@@ -2,11 +2,11 @@
 # אותן פונקציות שרצות היום ב־Vercel, דרך ibkr-proxy/server.js — המעבר הוא החלפת כתובת, ו־Vercel נשאר גיבוי.
 #
 # אבטחה (כמו קופסת העובד):
-#   • בסיס נעול ב־digest (Node 22 LTS, Debian 13 slim). עדכון = שינוי מכוון כאן (Dependabot יציע).
+#   • בסיס נעול ב־digest (Node 22 LTS, Debian 13 slim). עדכון = שינוי מכוון כאן (Dependabot יציע); רצפה — tests/deps-floor.test.js.
 #   • בלי npm install — לשרתון אין תלויות בכלל (package.json), כך שאין שרשרת אספקה מעבר ל־Node עצמו.
 #   • משתמש רגיל (10001), מערכת קבצים לקריאה בלבד (compose), בלי הרשאות. הסודות רק ממשתני הסביבה בשרת.
 #   • לא חשוף לאינטרנט: רק השער (Caddy / Cloudflare Tunnel) ברשת הפנימית מגיע אליו.
-ARG NODE_IMAGE=node:22.20.0-trixie-slim@sha256:f3bca16c4b87ad0c7abfad97f6803898ee9b08a1f153a269140f0a08f50231d2
+ARG NODE_IMAGE=node:22.24.0-trixie-slim@sha256:8aab0e10f343ab58893adc2250a47ec2bd1d3bf0d255e2d971a3045abbaea4e1
 FROM ${NODE_IMAGE}
 
 COPY --chown=root:root ibkr-proxy/api /app/api
