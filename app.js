@@ -8270,8 +8270,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.229.2';
-const APP_VERSION = 'v927';
+const APP_RELEASE = '2.229.3';
+const APP_VERSION = 'v928';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -8772,7 +8772,7 @@ function pieRingLayout(items, w, LS, H) {
     const a = (it) => Math.max(LS, it.W) * sc / 2;
     // מרחק מרכז התווית מהמרכז: הקצה הקרוב של התווית בדיוק GAP מחוץ לשפה — אותו מרווח מהעוגה לכל התוויות
     const dist = (it, q, R) => R + GAP + a(it) * Math.abs(Math.cos(q)) + b * Math.abs(Math.sin(q));
-    const fitR = (p) => Math.min(...items.map((it, i) => w / 2 - 3 - GAP - a(it) * (1 + Math.abs(Math.cos(p[i])))));
+    const fitR = (p) => Math.min(...items.map((it, i) => w / 2 - 3 - GAP - (a(it) * 1.1 + 4) * (1 + Math.abs(Math.cos(p[i]))))); // 1.1 ו־4: מקום לתווית שנבחרה (גדלה וזזה החוצה)
     const box = (it, q, R) => {
       const d = dist(it, q, R), cx = Math.cos(q) * d, cyb = Math.sin(q) * d, top = cyb - b;
       return [[cx - ls / 2, top, cx + ls / 2, top + ls], [cx - a(it), top + ls, cx + a(it), top + hh]];
@@ -8818,7 +8818,9 @@ function pieRingLayout(items, w, LS, H) {
     top = Math.min(top, bx[0][1]); bot = Math.max(bot, bx[1][3]);
     L.lx.push((bx[0][0] + bx[0][2]) / 2); L.ly.push((bx[0][1] + bx[0][3]) / 2);
   });
-  L.h = Math.ceil(bot - top + 4); L.cy = -top + 2;
+  // מרווח לתווית שנבחרה: היא גדלה פי 1.2 וזזה החוצה עם הפרוסה (12/12/2026, בקשת המשתמש — לא להיחתך בקצה)
+  const M = Math.ceil(0.1 * H * L.sc + 10);
+  L.h = Math.ceil(bot - top + 4 + 2 * M); L.cy = -top + 2 + M;
   delete L.box; delete L.ls;
   return L;
 }
@@ -13433,9 +13435,16 @@ function drawPie() {
     const s = g.s, x = 0;
     ctx.save();
     if (lift(g) < 0.5) ctx.globalAlpha = dimA;
-    ctx.translate(cx + g.x, cy + g.y);
     const gL = lift(g);
-    const pop = 1 + 0.2 * gL; // v180: התווית "קופצת" יחד עם הפרוסה — אותו קפיץ, אותו תזמון
+    const pop = 1 + 0.2 * gL;
+    // 12/12/2026: תווית שנבחרה גדלה וזזה החוצה — נשארת כולה בתוך הקנבס (בלי חיתוך בקצוות)
+    let tx = g.x, ty = g.y;
+    if (gL > 0.001 && !g.chip) {
+      const hw = Math.max(LS, g.W || 0) * (g.sc || 1) * pop / 2 + 5, hh = g.h * (g.sc || 1) * pop / 2 + 6;
+      tx = Math.max(hw - cx, Math.min(w - cx - hw, tx));
+      ty = Math.max(hh - cy, Math.min(h - cy - hh, ty));
+    }
+    ctx.translate(cx + tx, cy + ty); // v180: התווית "קופצת" יחד עם הפרוסה — אותו קפיץ, אותו תזמון
     ctx.scale((g.sc || 1) * pop, (g.sc || 1) * pop); // גודל יחסי לפרוסה — הלוגו, הסימבול והבועה יחד
     let top = -(g.chip ? CHIP_H : g.h) / 2; // v186: שבב (הרבה מניות) — בלי שורת הסימבול
     // לוגו — אותו גודל לכל החברות

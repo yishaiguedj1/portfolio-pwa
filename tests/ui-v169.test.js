@@ -103,3 +103,6 @@ ok(/const len = Math\.min\(18, dist - edge - 3\);/.test(src) && /if \(dist <= ed
   ok(/g\.x = L\.lx\[i\]; g\.y = L\.ly\[i\] \+ dy;/.test(src) && /state\.pieLayoutCache = \{ key: layKey, L: L \}/.test(src), 'drawPie משתמש ב־pieRingLayout, עם מטמון');
 }
 console.log('\n' + n + ' בדיקות עברו');
+// 12/12/2026 (בקשת המשתמש): תווית שנבחרה גדלה וזזה החוצה — לא נחתכת בקצוות: מרווח בגובה הקנבס, מקום בצדדים, והגבלה לתוך הקנבס
+ok(/const M = Math\.ceil\(0\.1 \* H \* L\.sc \+ 10\);/.test(src) && /\(a\(it\) \* 1\.1 \+ 4\) \* \(1 \+ Math\.abs/.test(src) && /tx = Math\.max\(hw - cx, Math\.min\(w - cx - hw, tx\)\);/.test(src) && /ty = Math\.max\(hh - cy, Math\.min\(h - cy - hh, ty\)\);/.test(src),
+  'תווית שנבחרה בקצה — נשארת שלמה בתוך הקנבס');
