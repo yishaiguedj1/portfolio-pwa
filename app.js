@@ -13348,68 +13348,103 @@ function drawPie() {
   // v173: כל התוויות באותו גודל, על מעגל אחד. מעט מניות — במרכז הפרוסות; ככל שיש יותר מניות, המעגל של
   // התוויות מתרחק מהמרכז (והטבעת מתכווצת בהתאם) — עד שאין שתי תוויות שנוגעות זו בזו. מה שגם אז לא נכנס
   // (עשרות מניות זעירות) — רק ברשימה, לפי סדר גודל.
-  const R0 = Math.min(w, h) / 2 - 11; // v178: מקום לפרוסה ש"מורמת" בנגיעה
+  const R0 = Math.min(w, h) / 2 - 7; // v178: מקום לפרוסה ש"מורמת" בנגיעה (12/12: 11→7 — עוגה גדולה יותר)
   const holeOf = (R) => Math.max(R * HOLE, Math.min(R * 0.62, 58)); // החור נשאר רחב מספיק לסכום במרכז
   let SC = 1;
-  const clash = (p, q) => Math.abs(p.x - q.x) < (p.W + q.W) / 2 * SC + 3 && Math.abs(p.y - q.y) < H * SC + 3;
+  // 12/12/2026: נגיעה לפי שני חלקי התווית — אריח הלוגו (צר, למעלה) והגוף שמתחתיו (סימבול + בועה, ברוחב g.W). כך תוויות
+  // צפופות נצמדות יותר (לוגו ליד לוגו מעל בועה של שכנה). g.h = גובה התווית
+  const boxes = (g) => {
+    const top = g.y - g.h / 2 * SC, lw = LS / 2 * SC;
+    const b = [[g.x - lw, top, g.x + lw, top + LS * SC]];
+    if (g.h > LS) b.push([g.x - g.W / 2 * SC, top + LS * SC, g.x + g.W / 2 * SC, top + g.h * SC]);
+    return b;
+  };
+  const clash = (p, q) => { const bq = boxes(q); return boxes(p).some((a) => bq.some((b) => a[0] < b[2] + 3 && b[0] < a[2] + 3 && a[1] < b[3] + 3 && b[1] < a[3] + 3)); };
   // v187: "שרשרת" — התוויות מונחות בסדר השעון (מ־12), כל אחת צמודה ככל האפשר לצד שנגד כיוון השעון של הפרוסה שלה
   // (הקצה שהיא חולקת עם הפרוסה הגדולה ממנה), ורק נדחקת עם כיוון השעון אם היא נוגעת בתווית שכבר הונחה.
   // כך UNH יורדת, מפנה מקום ל־UBER, שמפנה ל־GOOG… ואף תווית לא נשמטת. מחזיר true כשהכול נכנס בלי נגיעות ובלי לגלוש מהפרוסה.
-  const posAt = (rho) => {
+  const posAt1 = (rho, t0, rev) => {
     // v190: ρ = רדיוס המעגל של ה*לוגואים* (לא של מרכזי התוויות) — כך כל הלוגואים באותו מרחק מהמרכז, קרוב לשפה החיצונית,
     // בין אם הפרוסה למעלה (הבועה מתחת ללוגו, לתוך הטבעת) ובין אם למטה (הבועה מתחת ללוגו, החוצה). מראה אחיד לכולן.
     // v188: הקריטריון = הלוגו (החלק העליון של התווית) יושב על הפרוסה של המניה, כמה שיותר קרוב לקצה שנגד כיוון השעון;
     // הבועה עם המספרים מותר לה לגלוש לפרוסה השכנה (בקשת המשתמש) — מה שחשוב שהלוגו משויך בוודאות לפרוסה.
     const placed = [];
-    const dyLogo = (H / 2 - LS / 2) * SC; // הלוגו מעל מרכז התווית (מסך), לא רדיאלי
-    const dyShift = dyLogo * 0.6; // v190: התווית תלויה מתחת למעגל הלוגואים (חלקית — שלא לאבד רדיוס בתחתית הקנבס)
+    const dyL = (g) => (g.h / 2 - LS / 2) * SC; // הלוגו מעל מרכז התווית (מסך), לא רדיאלי
+    // v190: התווית תלויה מתחת למעגל הלוגואים (חלקית — שלא לאבד רדיוס בתחתית הקנבס): g.y = … + dyL(g) * 0.6
     let fine = true;
-    for (const g of segs) {
-      const put = (t) => { g.x = Math.cos(t) * rho; g.y = Math.sin(t) * rho + dyShift; }; // v190: הלוגואים על מעגל אחד, התווית תלויה מתחת
+    // 12/12/2026 (בקשת המשתמש): rev — השרשרת הפוכה: אחרי הגדולה, מהאחרונה (לפני 12) נגד כיוון השעון; כל תווית נצמדת לצד שעם
+    // כיוון השעון של הפרוסה שלה ("הצד הימני" למעלה) ומפנה מקום לשכנה שמשמאלה. בלי rev — השרשרת המקורית (צמודה לצד השני)
+    let miss = 0;
+    for (const g of rev ? [segs[0]].concat(segs.slice(1).reverse()) : segs) {
+      const put = (t) => { g.x = Math.cos(t) * rho; g.y = Math.sin(t) * rho + dyL(g) * 0.6; }; // v190: הלוגואים על מעגל אחד, התווית תלויה מתחת
       const hit = () => placed.some((o) => clash(o, g));
       const logoOn = () => { // מרכז הלוגו בתוך הפרוסה (עם שוליים של חצי לוגו); פרוסה צרה מהלוגו — הלוגו מול אמצע הפרוסה
-        const lx = g.x, ly = g.y - dyLogo, rl = Math.hypot(lx, ly), m = (LS / 2) * SC / Math.max(rl, 1);
+        const lx = g.x, ly = g.y - dyL(g), rl = Math.hypot(lx, ly), m = (LS / 2) * SC / Math.max(rl, 1);
         let phi = Math.atan2(ly, lx);
         while (phi < g.a - Math.PI) phi += Math.PI * 2;
         while (phi > g.a + Math.PI) phi -= Math.PI * 2;
         const narrow = g.a2 - g.a < 2 * m + 0.02;
-        return narrow ? Math.abs(phi - g.mid) < m + 0.04 : (phi >= g.a + m && phi <= g.a2 - m); // צרה: הלוגו עד חצי מחוץ לפרוסה
+        // צרה: מרכז הלוגו בתוך הפרוסה; זעירה (פחות מחצי לוגו) — הלוגו מול הפרוסה, עד חצי לוגו ועוד מעט מחוץ לה (12/12/2026)
+        const span = g.a2 - g.a;
+        return narrow ? Math.abs(phi - g.mid) < (span >= m ? span / 2 : m + 0.07) : (phi >= g.a + m && phi <= g.a2 - m);
       };
       let th = null;
-      if (g === segs[0]) { th = g.mid; put(th); } // הגדולה — מול הפרוסה שלה (v185), משאירה מקום ליד 12 לקטנות שבסוף
+      if (g === segs[0]) { th = t0; put(th); } // הגדולה — מול הפרוסה שלה (v185); 12/12: ואם צריך — נצמדת לצד שעם כיוון השעון (posAt)
       else {
         let best = null;
-        for (let t = g.a - 0.35; t <= g.a2 + 0.35; t += 0.02) { // סריקה עם כיוון השעון — הראשון שמתאים = הכי נגד כיוון השעון
+        for (let k = 0, n = Math.ceil((g.a2 - g.a + 0.7) / 0.02); k <= n; k++) { // הראשון שמתאים = הכי צמוד לצד שממנו השרשרת מגיעה
+          const t = rev ? g.a2 + 0.35 - k * 0.02 : g.a - 0.35 + k * 0.02;
           put(t);
           if (hit()) continue;
           if (logoOn()) { th = t; break; }
           if (best === null || Math.abs(t - g.mid) < Math.abs(best - g.mid)) best = t;
         }
         if (th === null) { // אין מקום על הפרוסה — הקרוב ביותר בלי נגיעה (עם סיכה), גם רחוק יותר
-          fine = false;
+          fine = false; miss++;
           if (best === null) for (let t = g.mid - 1.6; t <= g.mid + 1.6; t += 0.03) { put(t); if (!hit() && (best === null || Math.abs(t - g.mid) < Math.abs(best - g.mid))) best = t; }
           th = best === null ? g.mid : best; put(th);
         }
       }
-      if (hit()) fine = false;
+      if (hit()) { fine = false; miss += 10; }
       g.lab = th;
       placed.push(g);
     }
-    // v189: מעבר חוזר, מהאחרונה אחורה — כל תווית חוזרת לכיוון אמצע הפרוסה שלה עד שהיא נוגעת בשכנה שאחריה (עם כיוון השעון).
-    // כך תווית נצמדת לקצה שנגד כיוון השעון רק כשבאמת צריך לפנות מקום לשכנות הצפופות; כשיש מקום — היא ממורכזת (META/ADBE/MBLY/MSFT).
-    for (let i = segs.length - 1; i >= 1; i--) {
-      const g = segs[i], others = segs.filter((o) => o !== g);
-      const put = (t) => { g.x = Math.cos(t) * rho; g.y = Math.sin(t) * rho + dyShift; }; // v190: הלוגואים על מעגל אחד, התווית תלויה מתחת
+    // v189: מעבר חוזר — כל תווית חוזרת לכיוון אמצע הפרוסה שלה עד שהיא נוגעת בשכנה (12/12: נגד כיוון השעון, מהשנייה והלאה).
+    // כך תווית נצמדת לצד רק כשבאמת צריך לפנות מקום לשכנות הצפופות; כשיש מקום — היא ממורכזת.
+    for (let j = 1; j < segs.length; j++) {
+      const g = segs[rev ? j : segs.length - j], others = segs.filter((o) => o !== g), d = rev ? -0.02 : 0.02;
+      const put = (t) => { g.x = Math.cos(t) * rho; g.y = Math.sin(t) * rho + dyL(g) * 0.6; }; // v190: הלוגואים על מעגל אחד, התווית תלויה מתחת
       let best = g.lab;
-      for (let t = g.lab + 0.02; t <= g.mid; t += 0.02) { put(t); if (others.some((o) => clash(o, g))) break; best = t; }
+      for (let t = g.lab + d; rev ? t >= g.mid : t <= g.mid; t += d) { put(t); if (others.some((o) => clash(o, g))) break; best = t; }
       g.lab = best; put(best);
     }
-    return fine;
+    return fine ? 0 : miss || 1;
+  };
+  // 12/12/2026 (בקשת המשתמש: כל לוגו על הפרוסה שלו): הקטנות שבסוף (לפני 12) נדחקו אל הפרוסה הגדולה, כי הלוגו שלה היה קבוע באמצעה.
+  // עכשיו — קודם באמצע; אם משהו לא נכנס, הלוגו של הגדולה זז בצעדים לצד שעם כיוון השעון של הפרוסה שלה ומפנה מקום ליד 12.
+  // ועדיין לא נכנס — התווית שאין לה מקום על הפרוסה יושבת הכי קרוב שאפשר, עם סיכה עד הפרוסה שלה (בציור).
+  // שני כיווני השרשרת (קודם "צמוד לימין"); אם אף אחד לא מושלם — זה שבו הכי מעט לוגואים לא על הפרוסה שלהם.
+  const posAt = (rho) => {
+    const g0 = segs[0], m0 = (LS / 2) * SC / Math.max(rho, 1) + 0.03;
+    let best = null;
+    for (const rev of [true, false]) {
+      for (let t0 = g0.mid; t0 <= g0.a2 - m0 || t0 === g0.mid; t0 += 0.04) {
+        const mi = posAt1(rho, t0, rev);
+        if (!mi) return true;
+        if (!best || mi < best[0]) best = [mi, t0, rev];
+      }
+    }
+    posAt1(rho, best[1], best[2]);
+    return false;
   };
   // v185: התוויות שואפות לחלק החיצוני של הפרוסה (62% מרוחב הטבעת) — נוגעות בפרוסה, לא עמוק בפנים
   const ringAt = (RR, f) => holeOf(RR) + (RR - holeOf(RR)) * f;
-  let R = R0, rho = ringAt(R0, 0.9), ok = false; // v191: הלוגואים ב־90% מרוחב הטבעת — ממש על השפה החיצונית
+  // v191: הלוגואים ב־90% מרוחב הטבעת. 12/12/2026 (בקשת המשתמש: "להרחיק מהמרכז", אחיד לכולם): מרכז כל הלוגואים על השפה החיצונית
+  // (100%) — חצי לוגו מחוץ לעוגה, יותר מקום בין השכנות. (78% נוסה ונדחה — הלוגואים הצטופפו)
+  const LF = 1.12;
+  let R = R0, rho = ringAt(R0, LF), ok = false;
   const OUTER = segs.length > 12; // v193: מעל 12 — הפריסה של השבבים (למטה); שלבי התוויות של מעט מניות מיותרים
+  for (const g of segs) g.h = H; // גובה התווית — לוגו, סימבול ובועה לכל מניה, גם בפרוסה זעירה (12/12/2026, בקשת המשתמש)
   // v193: מטמון פריסה — אותן פרוסות (זוויות, רוחבי תוויות) באותו רוחב = אותה פריסה; החיפוש (סריקות + נגיעות) לא רץ שוב
   const layKey = w + '|' + h + '|' + segs.map((g) => g.s.sym + ':' + g.a.toFixed(4) + ':' + g.a2.toFixed(4) + ':' + g.W).join('|');
   const LC = state.pieLayoutCache;
@@ -13418,26 +13453,26 @@ function drawPie() {
   // 1) מעט מניות: במרכז הפרוסות — אם צריך, כל התוויות קטנות יחד (עד 82%) כדי שלא ייגעו
   if (!OUTER && !layHit) for (const sc of [1, 0.9, 0.82, 0.76, 0.7]) { // v188: עדיף תוויות קטנות יותר מאשר תוויות מחוץ לטבעת — הלוגו על הפרוסה
     SC = sc;
-    const cap = Math.min(w, h) / 2 - 2 - Math.max(...segs.map((g) => Math.max(g.W / 2, H / 2 + (H / 2 - LS / 2) * 0.6) * SC)); // v190: הבועה שתלויה מתחת ללוגו נשארת בתוך הקנבס
+    const cap = Math.min(w, h) / 2 - 2 - Math.max(...segs.map((g) => Math.max(g.W / 2, g.h / 2 + (g.h / 2 - LS / 2) * 0.6) * SC)); // v190: הבועה שתלויה מתחת ללוגו נשארת בתוך הקנבס
     for (const d of [0, 6, 12, 18]) { const r1 = Math.min(rho + d, cap); if (posAt(r1)) { ok = true; rho = r1; break; } }
     if (ok) break;
   }
   if (ok && !layHit && !OUTER) { // v192: אם הקנבס לא מאפשר להגיע ל־90% מרוחב הטבעת — הטבעת מתכווצת כך שהלוגואים באמת יושבים על השפה
     let RR = R0;
-    for (let i = 0; i < 4; i++) RR = (rho - 0.1 * holeOf(RR)) / 0.9;
-    R = Math.max(R0 * 0.8, Math.min(R0, RR));
+    for (let i = 0; i < 4; i++) RR = (rho - (1 - LF) * holeOf(RR)) / LF;
+    R = Math.max(R0 * 0.7, Math.min(R0, RR));
   }
   // 2) יותר מניות: כל התוויות מתרחקות מהמרכז באותה מידה (הטבעת מתכווצת ונשארת מתחתן), עד שאין נגיעות
   if (!ok && !OUTER) {
     let rhoMax = 0;
     for (const sc of [0.85, 0.78, 0.72]) { // v190: אם גם בשפה לא נכנס — תוויות קטנות עוד יותר לפני שמקבלים נגיעות
       SC = sc;
-      rhoMax = Math.min(w, h) / 2 - 2 - Math.max(...segs.map((g) => Math.max(g.W / 2, H / 2 + (H / 2 - LS / 2) * 0.6) * SC));
-      for (rho = ringAt(R0, 0.9); rho <= rhoMax; rho += 3) { if (posAt(rho)) { ok = true; break; } }
+      rhoMax = Math.min(w, h) / 2 - 2 - Math.max(...segs.map((g) => Math.max(g.W / 2, g.h / 2 + (g.h / 2 - LS / 2) * 0.6) * SC));
+      for (rho = ringAt(R0, LF); rho <= rhoMax; rho += 3) { if (posAt(rho)) { ok = true; break; } }
       if (ok) break;
     }
     if (!ok) { rho = rhoMax; posAt(rho); }
-    R = Math.max(R0 * 0.6, Math.min(R0, rho + H * SC * 0.22)); // v175: התוויות יושבות על השפה — הטבעת נשארת גדולה
+    R = Math.max(R0 * 0.6, Math.min(R0, (rho - (1 - LF) * holeOf(R0)) / LF)); // v175→12/12: הלוגואים על אותו מעגל כמו בשלב 1 (מחוץ לשפה)
   }
   if (!OUTER && !layHit) state.pieLayoutCache = { key: layKey, rho: rho, R: R, SC: SC, pos: segs.map((g) => [g.x, g.y, g.lab]) };
   // 3) v183: הרבה מניות (מעל 12) — "הסברים": לכל מניה שבב (פס בצבע הפרוסה + לוגו + אחוז מעל שווי) בטור לצד העוגה,
@@ -13484,12 +13519,12 @@ function drawPie() {
   // חוזרת לגודל מלא (או קרוב), בלי לגעת בשכנות, בלי לגלוש מהקנבס ובלי להיכנס לחור שבמרכז (הסכום). מהפרוסה הגדולה לקטנה.
   if (!OUTER && segs.length > 1) {
     const hole0 = holeOf(R);
-    const hw = (g, s) => g.W * s / 2 + 1.5, hh = (g, s) => H * s / 2 + 1.5;
+    const hw = (g, s) => g.W * s / 2 + 1.5, hh = (g, s) => g.h * s / 2 + 1.5;
     const inSlice = (g, x, y) => { let t = Math.atan2(y, x); while (t < g.a) t += Math.PI * 2; return t <= g.a2; };
     const fits = (g, s) => { // מחזיר מיקום (אולי מוזז פנימה מקצה הקנבס) או null
       const x = Math.max(-w / 2 + 2 + hw(g, s), Math.min(w / 2 - 2 - hw(g, s), g.x));
       const y = Math.max(-h / 2 + 2 + hh(g, s), Math.min(h / 2 - 2 - hh(g, s), g.y));
-      if (!inSlice(g, x, y - (H / 2 - LS / 2) * s)) return null; // הלוגו נשאר על הפרוסה שלו
+      if (!inSlice(g, x, y - (g.h / 2 - LS / 2) * s)) return null; // הלוגו נשאר על הפרוסה שלו
       const x0 = x - hw(g, s), x1 = x + hw(g, s), y0 = y - hh(g, s), y1 = y + hh(g, s);
       const nx = Math.max(x0, Math.min(0, x1)), ny = Math.max(y0, Math.min(0, y1));
       if (Math.hypot(nx, ny) < hole0 - 2) return null;
@@ -13547,7 +13582,7 @@ function drawPie() {
   const glassOn = !!(ctx.createLinearGradient && ctx.createRadialGradient && ctx.clip);
   const sliceGlass = (g, L, ox, oy) => {
     if (!glassOn) return;
-    const X = cx + ox, Y = cy + oy, Ro = R + L * 4, k = dark ? 0.7 : 1;
+    const X = cx + ox, Y = cy + oy, Ro = R + L * 4, k = 1; // 12/12/2026 (בקשת המשתמש): אותה זכוכית בכהה ובבהיר — קצה מבריק וברק מלאים
     const a = (v) => Math.max(0, Math.min(1, v)).toFixed(3);
     const box = () => ctx.fillRect(X - Ro - 2, Y - Ro - 2, Ro * 2 + 4, Ro * 2 + 4);
     ctx.save();
@@ -13556,19 +13591,19 @@ function drawPie() {
     // 1) עובי הזכוכית: השוליים (ליד החור וליד השפה) כהים מעט — האור נשבר בעובי, האמצע צלול
     const th = ctx.createRadialGradient(X, Y, r, X, Y, Ro);
     if (th && th.addColorStop) {
-      th.addColorStop(0, 'rgba(0,0,0,' + a(dark ? 0.1 : 0.06) + ')'); // 12/12/2026: שוליים כהים פחות — בלי "בוץ" על צבעי המערכת
+      th.addColorStop(0, 'rgba(0,0,0,0.06)'); // 12/12/2026: שוליים כהים פחות — בלי "בוץ" על צבעי המערכת
       th.addColorStop(0.2, 'rgba(0,0,0,0)');
       th.addColorStop(0.78, 'rgba(0,0,0,0)');
-      th.addColorStop(1, 'rgba(0,0,0,' + a(dark ? 0.12 : 0.07) + ')');
+      th.addColorStop(1, 'rgba(0,0,0,0.07)');
       ctx.fillStyle = th; box();
     }
     // 2) ברק: אור אחד מלמעלה לכל העוגה — חזק בחלק העליון, נעלם באמצע, הצללה בתחתית
     const sh = ctx.createLinearGradient(X, Y - Ro, X, Y + Ro);
     if (sh && sh.addColorStop) {
-      sh.addColorStop(0, 'rgba(255,255,255,' + a((dark ? 0.5 : 0.36) * k + 0.1 * L) + ')'); // ברק רך יותר — הצבע לא נשטף
-      sh.addColorStop(0.3, 'rgba(255,255,255,' + a((dark ? 0.16 : 0.12) * k) + ')');
+      sh.addColorStop(0, 'rgba(255,255,255,' + a(0.36 * k + 0.1 * L) + ')'); // ברק רך יותר — הצבע לא נשטף
+      sh.addColorStop(0.3, 'rgba(255,255,255,' + a(0.12 * k) + ')');
       sh.addColorStop(0.5, 'rgba(255,255,255,0)');
-      sh.addColorStop(1, 'rgba(0,0,0,' + a(dark ? 0.1 : 0.05) + ')');
+      sh.addColorStop(1, 'rgba(0,0,0,0.05)');
       ctx.fillStyle = sh; box();
     }
     // 3) עדשה: זוהר של אור שנשבר לאורך השפה הפנימית
@@ -13598,7 +13633,7 @@ function drawPie() {
     if (lift(g) > 0.001) continue;
     const [ox, oy] = slicePath(g, 0);
     ctx.save();
-    ctx.globalAlpha = dimA * (dark ? 0.88 : 0.92); // v770: גוף זכוכית שקוף למחצה — הכרטיס נראה דרכו (12/12: מעט אטום יותר, צבע נקי)
+    ctx.globalAlpha = dimA * 0.92; // v770: גוף זכוכית שקוף למחצה — הכרטיס נראה דרכו (12/12: אותו דבר בכהה ובבהיר)
     ctx.fillStyle = g.s.color; // (גם לבדיקות: הצבע הבסיסי)
     sliceFill(g, 0, ox, oy);
     ctx.globalAlpha = dimA;
@@ -13659,7 +13694,31 @@ function drawPie() {
     ctx.save();
     ctx.lineCap = 'round';
     for (const g of segs) {
-      if (g.skip || !g.out) continue;
+      if (g.skip) continue;
+      // 12/12/2026 (בקשת המשתמש): לוגו שלא יושב מעל הפרוסה שלו (פרוסות זעירות צפופות — אין מקום) — קו דק מקצה הלוגו
+      // עד שפת הפרוסה שלו, עם נקודה עליה; כך ברור לאיזו פרוסה הוא שייך
+      {
+        const L = lift(g), off = L * 6, ox = Math.cos(g.mid) * off, oy = Math.sin(g.mid) * off;
+        const lgx = g.x, lgy = g.y - (g.h / 2 - LS / 2) * g.sc;
+        let thG = Math.atan2(lgy, lgx);
+        while (thG < g.a) thG += Math.PI * 2;
+        while (thG > g.a + Math.PI * 2) thG -= Math.PI * 2;
+        if (thG > g.a2) {
+          const pr = R - 7, px = ox + Math.cos(g.mid) * pr, py = oy + Math.sin(g.mid) * pr;
+          const dx = px - lgx, dy = py - lgy, dist = Math.hypot(dx, dy), half = LS / 2 * g.sc + 2;
+          const ux = dx / Math.max(dist, 1), uy = dy / Math.max(dist, 1);
+          const edge = Math.min(Math.abs(ux) > 1e-6 ? half / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-6 ? half / Math.abs(uy) : Infinity);
+          if (dist > edge + 2) {
+            ctx.globalAlpha = L > 0.5 ? 1 : (0.75 + 0.25 * (1 - focus));
+            ctx.strokeStyle = ctx.fillStyle = dark ? '#FFFFFF' : pieShade(g.s.color, -0.35);
+            ctx.lineWidth = 1.5 + L;
+            ctx.beginPath(); ctx.moveTo(cx + lgx + ux * edge, cy + lgy + uy * edge); ctx.lineTo(cx + px, cy + py); ctx.stroke();
+            ctx.beginPath(); ctx.arc(cx + px, cy + py, 2.4 + L, 0, Math.PI * 2); ctx.fill();
+          }
+          continue;
+        }
+      }
+      if (!g.out) continue;
       // v186: בלי סיכה כשהתווית יושבת בבירור על הפרוסה שלה — בתוך הזווית שלה, והפרוסה רחבה מהתווית בגובה התווית
       const rhoL = Math.hypot(g.x, g.y);
       let thL = Math.atan2(g.y, g.x);
@@ -13673,7 +13732,7 @@ function drawPie() {
       const dx = tx - g.x, dy = ty - g.y, dist = Math.hypot(dx, dy);
       if (dist < 1) continue;
       const ux = dx / dist, uy = dy / dist;
-      const hw = g.W * g.sc / 2 + 2, hh = H * g.sc / 2 + 2;
+      const hw = g.W * g.sc / 2 + 2, hh = g.h * g.sc / 2 + 2;
       const edge = Math.min(Math.abs(ux) > 1e-6 ? hw / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-6 ? hh / Math.abs(uy) : Infinity);
       if (dist <= edge + 6) continue; // התווית כבר מכסה את אמצע הפרוסה — ברור בלי קו
       const len = Math.min(18, dist - edge - 3);
@@ -13698,7 +13757,7 @@ function drawPie() {
     const gL = lift(g);
     const pop = 1 + 0.2 * gL; // v180: התווית "קופצת" יחד עם הפרוסה — אותו קפיץ, אותו תזמון
     ctx.scale((g.sc || 1) * pop, (g.sc || 1) * pop); // גודל יחסי לפרוסה — הלוגו, הסימבול והבועה יחד
-    let top = -(g.chip ? CHIP_H : H) / 2; // v186: שבב (הרבה מניות) — בלי שורת הסימבול
+    let top = -(g.chip ? CHIP_H : g.h) / 2; // v186: שבב (הרבה מניות) — בלי שורת הסימבול
     // לוגו — אותו גודל לכל החברות
     const e = s.cash ? { ready: false, failed: true } : pieLogoImg(s.sym);
     const lx = x - LS / 2;
@@ -13725,7 +13784,7 @@ function drawPie() {
     }
     top += LS + 2;
     if (!g.chip) { // סימבול — מחוץ לטבעת בצבע הטקסט של הכרטיס, בתוכה כהה על הפסטל
-      ctx.fillStyle = g.out ? cssVar('--on-surface', ink) : 'rgba(28,28,30,.88)';
+      ctx.fillStyle = g.out ? cssVar('--on-surface', ink) : dark ? '#FFFFFF' : 'rgba(28,28,30,.88)'; // 12/12: בכהה לבן — צבעי המערכת הכהים רוויים, טקסט כהה לא נקרא
       ctx.font = '700 12px ' + FONT;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(g.symTxt, x, top + SYM_H / 2);
@@ -13735,9 +13794,14 @@ function drawPie() {
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,.14)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1;
     pieRoundRect(ctx, x - g.bubW / 2, top, g.bubW, BUB_H, 10);
-    ctx.fillStyle = dark ? 'rgba(44,44,46,.96)' : 'rgba(255,255,255,.96)';
+    // 12/12/2026: בכהה — בועת זכוכית כהה־שקופה (הצבע של הפרוסה נראה דרכה) עם קו שיער בהיר, במקום אפור אטום שישב כמו מדבקה
+    ctx.fillStyle = dark ? (g.out ? 'rgba(44,44,46,.82)' : 'rgba(18,18,20,.42)') : 'rgba(255,255,255,.96)';
     ctx.fill();
     ctx.restore();
+    if (dark) {
+      pieRoundRect(ctx, x - g.bubW / 2 + 0.5, top + 0.5, g.bubW - 1, BUB_H - 1, 10);
+      ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1; ctx.stroke();
+    }
     if (g.out && !dark) { // על רקע הכרטיס הלבן — קו מתאר עדין במקום צל בלבד
       pieRoundRect(ctx, x - g.bubW / 2 + 0.5, top + 0.5, g.bubW - 1, BUB_H - 1, 10);
       ctx.strokeStyle = 'rgba(0,0,0,.08)'; ctx.lineWidth = 1; ctx.stroke();
@@ -13745,7 +13809,7 @@ function drawPie() {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = ink; ctx.font = '700 12px ' + FONT;
     ctx.fillText(g.pctTxt, x, top + 10.5);
-    ctx.fillStyle = sub; ctx.font = '500 11.5px ' + FONT;
+    ctx.fillStyle = dark && !g.out ? 'rgba(255,255,255,.78)' : sub; ctx.font = '500 11.5px ' + FONT;
     ctx.fillText(g.valTxt, x, top + 22.5);
     ctx.restore();
   }
