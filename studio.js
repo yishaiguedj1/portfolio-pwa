@@ -227,6 +227,7 @@ export const PH_CAP_NU = 5;
 export const PH_CAP_PV = 6;
 export const PH_CAP_Q = 7;    // 20/11/2026: phq — כמה עבודות בפתיחה אחת, ההעלאות אחת אחרי השנייה (תור עבודות)
 export const PH_CAP_YD = 8;   // 20/11/2026: phq2 — בתור גם קישורים שיורדים בטלפון (יוטיוב חוסם את השרת), ובחירה מרובה (‎#phpicks=)
+export const PH_CAP_DR = 9;   // 12/12/2026: שלב ג — Studio שמעלה לטיוטה בשרת כבר בהוספה לתור (phStart → 'draft' = נשמרה, לא תקלה)
 /* 5/12/2026 (בקשת המשתמש — "הטיוטות בשרת, זמינות מכל מקום"): dr מהשרתון (drView) — {dre, sz, fu}. טהורה */
 export const FU_MAX = 16000;   // = FU_MAX ב־ibkr-proxy/lib/studiodraft.js
 export function normDr(d) {
@@ -1602,7 +1603,6 @@ async function refreshJobs(force) {
   store.jobs = store.jobs.filter(keep).sort((a, b) => b.created - a.created);
   rrJobs = rr; rrPv = pv; vvJobs = vv;
   vaSync();   // PR 1.2ג: "אמת שוב" הסתיים — הקובץ החדש; או רק מצב הכפתור
-  quMigrate();   // 5/12/2026: טיוטות תור שנשמרו רק במכשיר (לפני המעבר לשרת) — עוברות לשרת, פעם אחת
   save();
   // v371: התקלה הרחבה עברה — עבודות שחיכו לה מתחילות לבד
   if (ui.inc && !majorOn(ui.inc)) for (const r of store.jobs.filter((x) => x.up.wait === 'major' && !x.up.started)) { r.up.wait = ''; tryStart(r.id); }
@@ -3722,10 +3722,9 @@ function quUp(f, id, run) {
    עם הקובץ עצמו, ב־IndexedDB ('qdr'; File נשמר כמו שהוא), והמזהים ב־QDR_LS (מפתח של החשבון — יציאה מוחקת אותו, ומה שלא
    ברשימה נמחק מ־IndexedDB בטעינה). דרך Studio לאנדרואיד (nu) — האפליקציה כבר שומרת את הסרטון עם הרשאה קבועה (pid); ב"להתחיל"
    העבודות נוצרות כבר כשהחלון נפתח, והנגיעה באישור פותחת את האפליקציה פעם אחת לכולן (phq — ההעלאות אחת אחרי השנייה) */
+/* 12/12/2026 (שלב ג): הרשימה במכשיר יצאה — כל טיוטה בשרת, גם דרך Studio לאנדרואיד. מה שנשאר מהגרסה הקודמת (QDR_LS ומאגר
+   'qdr') נמחק פעם אחת בטעינה (quDrGone); המאגר נשאר ב־IDB_STORES — בלי שינוי סכמה */
 export const QDR_LS = 'pwa_studio_qdr_v1';
-const quDr = new Map();     // qu → [{ id, at, f, k, name, dur, sec, usd, spec }]
-const quDrOf = (qu) => quDr.get(qu) || [];
-let quDrNames = {};         // qu → שם (נשמר ב־QDR_LS, בלי לכתוב שוב את הקבצים)
 export function quCost(spec, est, vu, bt) {   // טהורה: העלות לעבודה — תרגום (חצי מחיר: bt), ניתוח (+תרגום), קריוקי = 0
   if (spec.ka) return 0;
   if (spec.vi) return spec.dry ? 0 : Math.round((vu + (spec.vt ? est : 0)) * 100) / 100;
@@ -3764,70 +3763,17 @@ export function phQList(xs) {
 }
 const b64u = (t) => btoa(String.fromCharCode(...new TextEncoder().encode(String(t)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const qdrClone = (v) => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
-function quDrIdx() {
-  const ids = [...quDr.values()].flat().map((x) => x.id);
-  try { if (ids.length) localStorage.setItem(QDR_LS, JSON.stringify({ ids, qn: quDrNames })); else localStorage.removeItem(QDR_LS); } catch (e) {}
-}
-function quDrPut(it) {
-  quDrIdx();
-  idbOp('qdr', 'put', it.id, { id: it.id, at: it.at, k: it.k, name: it.name, dur: it.dur, sec: it.sec, usd: it.usd, spec: it.spec, f: quSer(it.f, qdrClone) });
-}
-function quDrDel(it) {
-  quDr.set(it.f.qu, quDrOf(it.f.qu).filter((x) => x !== it));
-  if (!quDrOf(it.f.qu).length) { quDr.delete(it.f.qu); delete quDrNames[it.f.qu]; }
-  quDrIdx(); idbOp('qdr', 'del', it.id);
-}
-/* בטעינה: הרשימה מ־IndexedDB לפי המזהים של החשבון; מה שלא ברשימה (חשבון אחר, שארית) — נמחק */
-async function quDrLoad() {
-  let ix = null;
-  try { ix = JSON.parse(localStorage.getItem(QDR_LS) || 'null'); } catch (e) {}
-  const ids = ix && Array.isArray(ix.ids) ? ix.ids.filter((x) => typeof x === 'string' && /^q[a-z0-9]{6,30}$/.test(x)) : [];
-  quDrNames = ix && ix.qn && typeof ix.qn === 'object' ? ix.qn : {};
-  const keys = (await idbOp('qdr', 'keys')) || [];
-  for (const k of keys) if (!ids.includes(k)) idbOp('qdr', 'del', k);
-  for (const id of ids) {
-    if ([...quDr.values()].flat().some((x) => x.id === id)) continue;
-    const v = await idbOp('qdr', 'get', id);
-    if (!v || !v.f || !WL_RE.test(String(v.f.qu || ''))) continue;
-    quDrLinkFix(v);
-    const it = Object.assign({}, v, { f: v.f });
-    quDr.set(v.f.qu, quDrOf(v.f.qu).concat(it).sort((a, b) => a.at - b.at));
-  }
-  quDrIdx();
-  if (quDr.size && root) render('none');
-}
-/* 4/12/2026: טיוטה מקישור שנשמרה לפני התיקון של quSer — בלי f.link (נכשל על ה־Promise), ו"להתחיל" נכשל בשקט. משחזרים מה־spec
-   שנשמר כקישור "בלי בדיקה" (כמו linkBlind — העובד בוחר עד 1080p). קטע שנבחר (pick.sec) — לא משחזרים (היה מוריד את כל הסרטון). טהורה */
-export function quDrLinkFix(v) {
-  const f = v && v.f, sp = v && v.spec;
-  if (!f || f.link || f.fileObj || f.drive || f.ph || !sp || sp.src !== 'url' || sp.gr === 1 || (sp.pick && sp.pick.sec)) return false;
-  const u = String(sp.url || '');
-  if (!/^https?:\/\/\S{3,2040}$/i.test(u)) return false;
-  f.link = { u, ref: /^https?:\/\//i.test(String(sp.ref || '')) ? String(sp.ref).slice(0, 2048) : '', st: 'ok', e: '', v: '', sec: null, ch: 1, at: v.at || 0, to: 'cloud',
-    blind: 1, r: { t: String(sp.name || '').slice(0, 300), u, d: +sp.dur > 0 ? +sp.dur : 0, q: [], s: '', ch: [] } };
-  return true;
+function quDrGone() {
+  let had = false;
+  try { had = localStorage.getItem(QDR_LS) != null; localStorage.removeItem(QDR_LS); } catch (e) {}
+  if (had) idbOp('qdr', 'keys').then((ks) => { for (const k of ks || []) idbOp('qdr', 'del', k); }).catch(() => {});
 }
 const quTm = (sec) => { const m = Math.max(1, Math.round((sec || 0) / 60)); return m < 60 ? T('studioMinShort', { m }) : T('studioHMShort', { t: fmtHM(m) }); };
-const quPhOk = (f) => !!(f && f.ph && f.ph.nu && (f.ph.cap || 0) >= PH_CAP_Q);   // Studio ישן — דרך האפליקציה מתחיל מיד, כמו קודם
+const quPhOk = (f) => !!(f && f.ph && f.ph.nu && (f.ph.cap || 0) >= PH_CAP_DR);   // 12/12/2026: Studio ישן (לפני הטיוטות בשרת) — דרך האפליקציה מתחיל מיד
 function quHold(f, spec, quiet) {   // quiet — מתוך quBatchGo (כמה מקורות): בלי הודעה ובלי מעבר דף לכל אחד
   if (!f || !f.qd || !f.qu || f.qgo) return false;
   if (f.ph && !quPhOk(f)) return false;
-  if (!f.ph) return quPut(f, spec, quiet);   // 5/12/2026: עבודה אמיתית בשרת, מסומנת טיוטה (Promise — אמת בכל מקרה: המסלול נעצר כאן)
-  const { sec, usd } = quEst(spec), d = spec.dur || 0;
-  const old = quDrOf(f.qu).find((x) => x.f === f);   // עריכה של עבודה מהרשימה — במקומה
-  const it = { id: old ? old.id : 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), at: old ? old.at : Date.now(),
-    f, k: quKindOf(f), name: fileTitle(spec.name) || T('studioUntitled'), dur: d, sec, usd, spec: JSON.parse(JSON.stringify(spec)) };
-  quDr.set(f.qu, old ? quDrOf(f.qu).map((x) => (x === old ? it : x)) : quDrOf(f.qu).concat(it));
-  if (f.qn) quDrNames[f.qu] = String(f.qn).slice(0, 60);
-  delete f.qx;
-  quDrPut(it);
-  if (quiet) return true;
-  ui.starting = false; form = null;
-  const run = quLive(f.qu);
-  if (!run) flashSafe(T('studioQuHeldOk'));
-  jobOpen(f, null);
-  if (run) quGoAsk(f.qu);
-  return true;
+  return quPut(f, spec, quiet);   // 5/12/2026: עבודה אמיתית בשרת, מסומנת טיוטה (Promise — אמת בכל מקרה: המסלול נעצר כאן). 12/12: גם דרך האפליקציה
 }
 /* 4/12/2026 (בקשת המשתמש: "למה היא לא מחכה בתור כמו שצריך או מתחילה לעבוד אם יש משאבים פנויים"): תור שכבר התחיל (יש בו
    עבודה בשרת שלא הסתיימה) — מה שנוסף אליו לא נשאר "ממתינה להתחלה": מיד אותו חלון של "להתחיל" (עלות וזמן, אישור אחד),
@@ -3838,7 +3784,8 @@ const quLive = (qu) => quGroups(store.jobs).some((g) => g.qu === qu);
    "להוסיף לתור" = create עם dr: true (+ fu — הטופס). השרת לא מתחיל טיוטה לבד (startDue/start/phStart מסרבים); הסרטון
    מהמכשיר עולה מיד ברקע לאותו מסלול (quUp → startRun; tryStart לא שולח start לטיוטה), ל־sq/ בשרת. עמוד התור — מ־store.jobs
    (op:'jobs', כבר מגיע: srv.dr) — אותו עמוד בכל מכשיר. "להתחיל" → qgo (כל הטיוטות של התור). נשמרת יום מההוספה (dr.dre).
-   דרך Studio לאנדרואיד (f.ph) — עדיין במכשיר (quDr) עד שהאפליקציה תעלה בהוספה */
+   12/12/2026 (שלב ג, החלטת המשתמש: "הטיוטות לא באפליקציה אלא בשרת"): דרך Studio לאנדרואיד (f.ph) — אותה טיוטה בשרת, והאפליקציה
+   מעלה אליה מיד (phq — אותו מסלול, ל־sq/); phStart עונה 'draft' והיא מחכה ל"להתחיל" כמו כל טיוטה */
 const quEst = (spec) => {   // הזמן והעלות לעבודה — כמו בדף העבודה (planFor) ובאומדן
   const d = spec.dur || 0, mode = spec.mode;
   const usd = d ? quCost(spec, startEstimate(mode, d, curNorm(), ui.api, true).usd, spec.vi ? viUsd(mode, spec.from, d) : 0, BT_EST) : 0;
@@ -3955,16 +3902,34 @@ async function quPut(f, spec, quiet) {
   }
   const j = await net.api('create', { spec, dr: true, fu });
   if (!j.ok || !j.job) { quErr(j.error, j.dl, quiet); return fin(false); }
-  const rec = quRec(f, spec, j.job);
+  let k = '';
+  if (f.ph) {   // 12/12/2026: דרך האפליקציה — המפתח עכשיו (רשת), והנגיעה בחלון פותחת את האפליקציה (quPhFlush)
+    k = await phKeyFor(j.job.id);
+    if (!k) { net.api('remove', { job: j.job.id }).catch(() => {}); quErr('phkey', null, quiet); return fin(false); }
+  }
+  const rec = f.ph ? phRec(f, spec, j, '') : quRec(f, spec, j.job);
   if (!rec) return fin(false);
   quForms.set(rec.id, f);
   delete f.qx;
+  if (f.ph) quPhPend.push({ p: f.ph.pid, j: rec.id, k, u: f.ph.yd ? f.ph.u : '' });
   if (quiet) return true;
   ui.starting = false; form = null;
   const run = quLive(f.qu);
   if (!run) flashSafe(T('studioQuHeldOk'));
   jobOpen(f, null);
+  if (quPhFlush()) return true;   // הסרטון עולה מהאפליקציה — "להתחיל" אחר כך מעמוד התור
   if (run) quGoAsk(f.qu);
+  return true;
+}
+/* 12/12/2026 (שלב ג): העבודות דרך האפליקציה שנוצרו כטיוטות — חלון אחד, והנגיעה בו פותחת את Studio פעם אחת לכולן (phq/phq2:
+   ההעלאות אחת אחרי השנייה, ל־sq/ בשרת). Chrome פותח intent רק מתוך נגיעה — לכן החלון ולא מעבר אחרי await */
+const quPhPend = [];
+function quPhFlush() {
+  const l = quPhPend.splice(0), q = phQList(l);
+  if (!q || typeof askConfirm !== 'function') return false;
+  const yd = l.some((x) => x.u);
+  askConfirm(T('studioQuPhUp', { n: l.length }), () => { location.href = yd ? phIntent('phq2', { b: proxyBase(), q }, 'yqold') : phIntent('phq', { b: proxyBase(), q }); },
+    { ok: T('studioQuPhOpenOk') });
   return true;
 }
 /* הרשומה בטלפון ותחילת ההעלאה — כמו במסלולי ההתחלה (startSubs / startLinkCloud / הסרטון ו־Drive), בלי start */
@@ -3995,32 +3960,16 @@ function quRec(f, spec, job) {
   if (up) quUp(f, rec.id, () => startRun(rec.id, blob));   // ההעלאה — מיד, בשרשרת של התור (אחת אחרי השנייה)
   return rec;
 }
-/* מה שמחכה ל"להתחיל" בתור: טיוטות בשרת + טיוטות במכשיר (Studio לאנדרואיד, וישנות שעוד לא עברו). אותו מבנה לשורה ולחלון */
+/* מה שמחכה ל"להתחיל" בתור: הטיוטות בשרת (12/12/2026: כולן — גם דרך Studio לאנדרואיד). אותו מבנה לשורה ולחלון */
 const quKindRec = (r) => (r.spec.ka ? 'ka' : r.spec.vi ? 'vi' : 'tr');
 function quItems(qu) {
   const srv = store.jobs.filter((r) => isDr(r) && r.spec.qu === qu).map((r) => Object.assign({ id: r.id, at: r.created || 0, rec: r, f: quForms.get(r.id) || quFuOf(r),
     k: quKindRec(r), name: fileTitle(r.spec.name) || T('studioUntitled'), dur: r.spec.dur || 0 }, quEst(r.spec)));
-  return quDrOf(qu).concat(srv).sort((a, b) => a.at - b.at);
+  return srv.sort((a, b) => a.at - b.at);
 }
-/* 5/12/2026: מעבר חד־פעמי — טיוטות שנשמרו במכשיר לפני שלב ב (IndexedDB 'qdr', עם הקובץ) נוצרות בשרת ועולות; מה שלא עבר —
-   נשאר במכשיר ומוצג כמו קודם (עד "להתחיל" או הסרה). דרך Studio לאנדרואיד (ph) — נשארת במכשיר */
-let quMigDone = false;
-async function quMigrate() {
-  if (quMigDone || !quOk()) return;
-  const xs = [...quDr.values()].flat().filter((it) => it.f && !it.f.ph && it.spec);
-  if (!xs.length) return;
-  quMigDone = true;
-  for (const it of xs) {
-    quErrLast = null;
-    if (await quPut(it.f, it.spec, true)) quDrDel(it);
-    else if (quErrLast && quErrLast.e === 'draft_full') break;
-  }
-  if (root) render('none');
-}
-const quDrQus = () => [...new Set([...quDr.keys()].filter((qu) => quDrOf(qu).length).concat(store.jobs.filter(isDr).map((r) => r.spec.qu).filter(Boolean)))];
-async function quItDel(items) {   // הסרה: בשרת (remove — גם הקבצים) ובמכשיר
+const quDrQus = () => [...new Set(store.jobs.filter(isDr).map((r) => r.spec.qu).filter(Boolean))];
+async function quItDel(items) {   // הסרה: בשרת (remove — גם הקבצים)
   const ids = items.filter((x) => x.rec).map((x) => x.id);
-  for (const it of items) if (!it.rec) quDrDel(it);
   for (const id of ids) { quForms.delete(id); quFus.delete(id); }
   return ids.length ? jobsDel(ids) : { ok: 0, bad: 0 };
 }
@@ -4029,6 +3978,7 @@ function quUpTxt(rec) {
   const up = rec.up, run = runs.get(rec.id);
   if (up.link) return T('studioQuStLink');
   if (up.ext) return T('studioQuStDrive');
+  if (up.ph) return T('studioQuStPh');   // 12/12/2026: האפליקציה מעלה (ההתקדמות בהתראה שלה)
   if (quPend.has(rec.id)) return T('studioQuStWait');
   if (run && run.active) return T('studioQuStUp', { p: Math.min(99, Math.floor((run.p || 0) * 100)) });
   if (up.v.done || (up.noAudio === 'subs' && up.a.done)) return T('studioQuStOk');
@@ -4079,33 +4029,10 @@ const quDrRow = (it) => {
   const r = rowNav({ tile: tile(QU_TILE[it.k][0], QU_TILE[it.k][1]), label: it.name, sub: quDrSub(it), onClick: () => quDrMenu(r, it), k: 'qdr:' + it.id });
   const l = r.querySelector('.st-l');   // 5/12/2026: שורה שנייה — מצב הקובץ, ועד מתי נשמרת (שעון ישראל); במכשיר — "במכשיר הזה"
   const bad = it.rec && runs.get(it.id) && runs.get(it.id).err && !runs.get(it.id).active;
-  if (l) l.append(h('small', 'st-qk' + (bad ? ' st-warn' : ''), it.rec ? [quUpTxt(it.rec), quKeepTxt(it.rec)].filter(Boolean).join(' · ') : T('studioQuStLocal')));
+  if (l) l.append(h('small', 'st-qk' + (bad ? ' st-warn' : ''), [quUpTxt(it.rec), quKeepTxt(it.rec)].filter(Boolean).join(' · ')));
   return r;
 };
-const quNameOf = (qu) => (qf && qf.qu === qu && qf.qn ? String(qf.qn) : quDrNames[qu] || (quDrOf(qu).find((x) => x.f.qn) || { f: {} }).f.qn
-  || (store.jobs.find((r) => isDr(r) && r.spec.qu === qu && r.spec.qn) || { spec: {} }).spec.qn || '');
-/* דרך האפליקציה: העבודות נוצרות כבר כשהחלון נפתח (רשת — בלי נגיעה), כדי שהנגיעה באישור תפתח את האפליקציה מיד */
-function quPhPrep(items, qn) {
-  const pr = { done: false, res: [] };
-  pr.p = (async () => {
-    for (const it of items) {
-      const spec = Object.assign({}, it.spec); if (qn) spec.qn = qn;
-      const cj = await net.api('create', { spec });
-      if (!cj || !cj.ok || !cj.job) { pr.res.push({ it, err: (cj && cj.error) || 'net' }); continue; }
-      const k = await phKeyFor(cj.job.id);
-      if (!k) { net.api('remove', { job: cj.job.id }).catch(() => {}); pr.res.push({ it, err: 'phkey' }); continue; }
-      pr.res.push({ it, j: cj, k, spec });
-    }
-    pr.done = true;
-    return pr.res;
-  })();
-  return pr;
-}
-function phQOpen(pr) {
-  const ok = pr.res.filter((r) => r.j), yd = ok.some((r) => r.it.f.ph.yd);
-  const q = phQList(ok.map((r) => ({ p: r.it.f.ph.pid, j: r.j.job.id, k: r.k, u: r.it.f.ph.yd ? r.it.f.ph.u : '' })));
-  if (q) location.href = yd ? phIntent('phq2', { b: proxyBase(), q }, 'yqold') : phIntent('phq', { b: proxyBase(), q });   // phq2 — Studio ישן: ‎#phpick=!yqold
-}
+const quNameOf = (qu) => (qf && qf.qu === qu && qf.qn ? String(qf.qn) : (store.jobs.find((r) => isDr(r) && r.spec.qu === qu && r.spec.qn) || { spec: {} }).spec.qn || '');
 /* החלון של "להתחיל": כל עבודה — זמן ועלות; סך הכל — עלות, זמן עבודה, ומתי הכל מוכן (QU_PAR במקביל); כמה נשאר החודש */
 function quGoAsk(qu) {
   const l = quItems(qu);
@@ -4122,34 +4049,17 @@ function quGoAsk(qu) {
     h('span', null, T('studioQuGoSpan', { t: work ? quTm(quSpan(l.map((x) => x.sec), QU_PAR)) : '—', n: QU_PAR })));
   const api = ui.api, left = api && !api.nc ? Math.max(0, Math.round((api.cap - api.month) * 100) / 100) : null;
   if (left != null) tot.append(h('span', usd > left ? 'st-qgo-over' : null, T('studioQuGoLeft', { left: fmtUsd(left) }) + (usd > left ? ' ' + T('studioEstOver') : '')));
-  const phs = l.filter((x) => !x.rec && x.f.ph);
-  if (phs.length) tot.append(h('span', null, T('studioQuGoPh', { n: phs.length })));
   const upn = l.filter((x) => x.rec && !x.rec.up.link && !x.rec.up.ext && !x.rec.up.v.done && !(x.rec.up.noAudio === 'subs' && x.rec.up.a.done)).length;
   if (upn) tot.append(h('span', null, T('studioQuGoUp', { n: upn })));   // 5/12/2026: עוד עולות — מתחילות לבד כשההעלאה מסתיימת
   box.append(tot);
-  const pr = phs.length ? quPhPrep(phs, quNameOf(qu)) : null;
-  askConfirm(T('studioQuGoQ', { n: l.length }), () => quGoAll(qu, pr), { ok: T('studioQuGoOk'), body: box,
-    onNo: () => { if (pr) pr.p.then((res) => { for (const r of res) if (r.j) net.api('remove', { job: r.j.job.id }).catch(() => {}); }); } });
+  askConfirm(T('studioQuGoQ', { n: l.length }), () => quGoAll(qu), { ok: T('studioQuGoOk'), body: box });
 }
-/* מתחילות אחת אחרי השנייה (כל אחת — היצירה בשרת; ההעלאות מהדפדפן בשרשרת של quUp). מה שלא התחיל (שגיאה) — נשאר ברשימה */
-async function quGoAll(qu, pr) {
+/* "להתחיל": qgo אחד לכל הטיוטות של התור (12/12/2026: כולן בשרת — גם דרך האפליקציה). מה שלא התחיל (סירוב קבוע) — נשאר טיוטה */
+async function quGoAll(qu) {
   const l = quItems(qu);
   if (!l.length || ui.qgo) return;
-  if (pr && pr.done) phQOpen(pr);   // עוד בתוך הנגיעה — לפני כל await
   ui.qgo = qu; render('none');
-  const qn = quNameOf(qu);
   let bad = 0;
-  if (pr) {
-    const late = !pr.done;
-    await pr.p;
-    for (const r of pr.res) {
-      if (!r.j) { bad++; continue; }
-      const f = r.it.f; if (qn) f.qn = qn;
-      phRec(f, r.spec, r.j, '');
-      quDrDel(r.it);
-    }
-    if (late && pr.res.some((r) => r.j) && typeof askConfirm === 'function') askConfirm(T('studioQuPhOpen'), () => phQOpen(pr), { ok: T('studioQuPhOpenOk') });   // לא הספיק — נגיעה נוספת
-  }
   const sv = l.filter((x) => x.rec);
   if (sv.length) {   // 5/12/2026: הטיוטות בשרת — qgo אחד לכל התור (מכל מכשיר; השרת מתחיל, ומה שעוד עולה — כשיסתיים)
     const j = await net.api('qgo', { ids: sv.map((x) => x.id) });
@@ -4164,16 +4074,6 @@ async function quGoAll(qu, pr) {
     if (!j.ok) flashSafe(errText(j.error));
     save();
     pollNow();
-  }
-  for (const it of l.filter((x) => !x.rec && !x.f.ph)) {
-    const f = it.f;
-    Object.assign(f, { qgo: 1, estOk: true }); if (qn) f.qn = qn;
-    form = f;
-    try { await startFromForm(); } catch (e) {}
-    const okd = form !== f;
-    delete f.qgo;
-    if (okd) quDrDel(it);
-    else { bad++; ui.starting = false; form = null; }
   }
   ui.qgo = null;
   flashSafe(bad ? T('studioQuGoPart', { n: bad }) : T('studioQuGoDone', { n: l.length }));
@@ -4423,7 +4323,7 @@ function pageQu(p) {
   if (!all.length && !dr.some((x) => x.rec)) {   // השם — לפני העבודה הראשונה (הוא נשמר בכל עבודה; 5/12/2026: בטיוטה בשרת — ב־spec)
     const inp = h('input', 'st-in'); inp.type = 'text'; inp.dir = 'auto'; inp.maxLength = 60; inp.value = q.qn; inp.placeholder = T('studioQuNamePh');
     inp.setAttribute('aria-label', T('studioQuName'));
-    inp.addEventListener('input', () => { q.qn = inp.value; for (const x of quDrOf(q.qu)) x.f.qn = inp.value; if (quDrOf(q.qu).length) { quDrNames[q.qu] = inp.value.slice(0, 60); quDrIdx(); } });
+    inp.addEventListener('input', () => { q.qn = inp.value; });
     p.append(secT(T('studioQuName')), inp);
   }
   const ph = (r) => jobPhase(r, runs.get(r.id));
@@ -4807,9 +4707,10 @@ async function quBatchGo(f) {
   ui.starting = false;
   if (quErrLast && quErrLast.e === 'draft_full') quFullAsk(quErrLast.dl);
   else flashSafe(skip ? T('studioQbAddedSkip', { n, k: skip }) : T('studioQbAdded', { n }));
-  if (devMain) { startLink(f); return; }
+  if (devMain) { quPhFlush(); startLink(f); return; }
   form = null;
   jobOpen(f, null);
+  if (quPhFlush()) return;   // 12/12/2026: חלק עולים מהאפליקציה — החלון שפותח אותה; "להתחיל" אחר כך מעמוד התור
   if (n && quLive(f.qu)) quGoAsk(f.qu);   // 4/12/2026: תור שכבר רץ — החלון של "להתחיל" מיד
 }
 /* דף "רשימת קישורים": מדביקים (שורה לכל קישור, או טקסט עם קישורים) → "הוספה" */
@@ -13340,7 +13241,7 @@ export function openStudio(opt) {
   const restore = opt && opt.restore && opt.restore.studio ? opt.restore : null;   // רענון בזמן שהסטודיו היה פתוח
   store = load();
   if (store.st) { if (!ui.api) ui.api = store.st.api; ui.mf = store.st.mf; if (store.st.r2) ui.r2 = true; }
-  quDrLoad().catch(() => {});   // 20/11/2026: העבודות שמחכות ל"להתחיל" בתורים — מהפעם הקודמת   // 29/10/2026 (S1): עד שהסטטוס חוזר — המצב האחרון
+  quDrGone();   // 12/12/2026: הרשימה הישנה במכשיר (לפני שלב ג) — נמחקת; הטיוטות בשרת   // 29/10/2026 (S1): עד שהסטטוס חוזר — המצב האחרון
   rootFresh = !restore && stRoot() === 'home';   // 10/11/2026: פתיחה ראשונה (בלי מטמון) — הסטטוס הראשון יעביר לניתוח
   root = h('div', 'st-root no-swipe');
   // 11/11/2026 (המשתמש, Studio במחשב בלי קריוקי, ניתוח ו"אחרונה"): כשהחיבור לחשבון איטי (מעל 8 שנ׳ — SA.ready נפתר 'boot'),

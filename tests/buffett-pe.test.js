@@ -504,6 +504,13 @@ ok(!X.classify(EMR.replace('(dollars in millions, unaudited)', '')).ex, 'בלי 
   ok(b.yGaap && near(b.ded, sumAt((i) => (i === L ? Q.sbc[i] : 0), 0.21)), '§2ו.3 — 3 מתוך 4 = GAAP: ניכוי רק ברבעון שבו הרחוב מוציא (EBAY)');
   co = mk({ hist: last4.map((i) => ({ q: q[i], a: Q.eps[i], e: Q.eps[i] })), sbcX: last4.map((i) => relX(q[i], 1, 0.21, null)) });
   ok(A.bufCalc(co).ded === 0, '§2ו.3 — 4 מתוך 4 = GAAP: אין ניכוי (PLTR)');
+  // B-068 (בדיקת העומק r10; החלטת המשתמש 12/12 — "איך שבאפט היה מחליט"): הרחוב = הרווח המותאם של ההנהלה (ae, ‏r[16]), וההנהלה מוציאה —
+  // מנכים גם כשהוא שווה ל־GAAP (PLTR: ‏0.41 = 0.41, התגמול 0.06 הוצא). ae רחוק מהרחוב — כמו קודם, בלי ניכוי ברבעון ששווה ל־GAAP
+  const aeX = (i, v) => { const r = relX(q[i], 1, 0.21, null); r.length = 17; r[7] = q[i]; r[16] = v; return r; };
+  co = mk({ hist: last4.map((i) => ({ q: q[i], a: Q.eps[i], e: Q.eps[i] })), sbcX: last4.map((i) => aeX(i, Q.eps[i])) });
+  ok(near(A.bufCalc(co).ded, sumAt((i) => Q.sbc[i], 0.21)), 'B-068 — הרחוב = ae של ההנהלה שמוציאה, ושווה ל־GAAP: מנכים את כל התגמול');
+  co = mk({ hist: last4.map((i) => ({ q: q[i], a: Q.eps[i], e: Q.eps[i] })), sbcX: last4.map((i) => aeX(i, Q.eps[i] + 0.02)) });
+  ok(A.bufCalc(co).ded === 0, 'B-068 — ae שונה מהרחוב (מעל חצי סנט, מתחת ל־3%) והרחוב = GAAP: אין ניכוי');
   // §2ו.4 (B-064, ‏WELL): מענק חריג — 4 הרבעונים פי 20 מהרגיל → הניכוי = ממוצע 12 הרבעונים (סכום ÷ 3), עם הסכום המלא לגיליון
   const Qm = Q.sbc.map((v, i) => (i > L - 4 ? v * 20 : v)), s4m = last4.reduce((t, i) => t + Qm[i], 0);
   const km = Qm.slice(L - 11, L + 1).reduce((t, x) => t + x, 0) / 3 / s4m;

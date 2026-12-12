@@ -80,7 +80,7 @@ function run(host, server, uid, opts) {
   ok(r.calls.some((c) => c.body.op === 'logout') && r.signOuts === 1 && r.customs.length === 0 && r.ls.getItem('pwa_sess_v1') === null,
     'התנתקות → מוחקת את העוגייה (כל האפליקציות) ובלי כניסה שקטה אחריה');
 
-  /* שלב 2, גל 2 (7/11/2026): SnbAuth.signIn — כניסה עם Google דרך השרת שלנו (Academy/Studio/מרכז הניהול/Cashflow) */
+  /* שלב 2, גל 2 (7/11/2026): SnbAuth.signIn — כניסה עם Google דרך השרת שלנו (Academy/Studio/מרכז הניהול) */
   const wins = [], chans = [];
   const ext = { crypto: require('crypto').webcrypto, TextEncoder, btoa: (x) => Buffer.from(x, 'binary').toString('base64'), setInterval, clearInterval,
     BroadcastChannel: function () { this.close = () => {}; chans.push(this); }, addEventListener() {}, removeEventListener() {},

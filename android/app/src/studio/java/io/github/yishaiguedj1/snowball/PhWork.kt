@@ -215,13 +215,18 @@ object PhWork {
                 stage("start", R.string.phStart)
                 // ydur — האורך של מה שירד (PhYt): השרתון רושם אותו בעבודה (spec.yd) לפני הבדיקות של ההתחלה (התקציב והחוקים)
                 val sr = n.call("phStart", JSONObject().put("ov", r.optBoolean("ov")).apply { if (r.optDouble("ydur", 0.0) > 0) put("dur", r.optDouble("ydur")) })
-                if (!sr.optBoolean("ok")) throw Stop(sr.optString("error", "start"))
-                r = PhStore.update(ctx, pid) { it.put("started", true) } ?: r
+                // 12/12/2026 (שלב ג): טיוטה בתור בשרת — הקול עלה, וההתחלה רק ב"להתחיל" מהדף (qgo). זו לא תקלה
+                if (PhCore.isDraftWait(sr)) r = PhStore.update(ctx, pid) { it.put("dr", true) } ?: r
+                else {
+                    if (!sr.optBoolean("ok")) throw Stop(sr.optString("error", "start"))
+                    r = PhStore.update(ctx, pid) { it.put("started", true) } ?: r
+                }
             }
             PhStore.update(ctx, pid) { it.put("st", "wait") }
             PhStore.cpDone(ctx, pid)   // 6/12/2026: הסרטון כבר בענן (UIDT סיים קודם) — העותק הפרטי לא נחוץ
             nm(ctx).cancel(N_ID)
             if (r.optBoolean("started")) nm(ctx).notify(N_DONE, simple(ctx, s(ctx, R.string.phPuSent), s(ctx, R.string.phPuSentS), webIntent(ctx, r, "")))
+            else if (r.optBoolean("dr")) nm(ctx).notify(N_DONE, simple(ctx, s(ctx, R.string.phDrSaved), s(ctx, R.string.phDrSavedS), webIntent(ctx, r, "")))
         } catch (e: Throwable) {
             val code = codeOf(e)
             if (code == "stopped" || stopped()) return

@@ -136,8 +136,8 @@ const { fakeR2, ENV } = require('./_r2fake');
     'הבחירה ל־nu: הרשאה קבועה ל־URI');
   const pp = act.slice(act.indexOf('private fun pickPu'), act.indexOf('private fun share('));
   ok(pp.length > 100 && !/outputStream|copyTo/.test(pp) && /\.put\("uri", u\.toString\(\)\)\.put\("pu", true\)/.test(pp) && /\.put\("nu", 1\)/.test(pp), 'pickPu: בלי עותק — הרשומה שומרת את ה־URI, והאתר מקבל nu:1');
-  const cap = +(/const val CAP = (\d+)/.exec(core) || [])[1], capW = +(/export const PH_CAP_YD = (\d+)/.exec(src) || [])[1];
-  ok(cap === capW && cap === 8 && /export const PH_CAP_Q = 7;/.test(src) && /export const PH_CAP_NU = 5;/.test(src) && /export const PH_CAP_PV = 6;/.test(src), 'CAP של האפליקציה = PH_CAP_YD באתר (8: קישורים בתור ובחירה מרובה; 7 — phq), ו־nu מ־5');
+  const cap = +(/const val CAP = (\d+)/.exec(core) || [])[1], capW = +(/export const PH_CAP_DR = (\d+)/.exec(src) || [])[1];
+  ok(cap === capW && cap === 9 && /export const PH_CAP_YD = 8;/.test(src) && /export const PH_CAP_Q = 7;/.test(src) && /export const PH_CAP_NU = 5;/.test(src) && /export const PH_CAP_PV = 6;/.test(src), 'CAP של האפליקציה = PH_CAP_DR באתר (9: טיוטה בתור בשרת; 8: קישורים בתור ובחירה מרובה; 7 — phq), ו־nu מ־5');
   // 5/11/2026: phpv — הסרטון של nu עובר לדף לתצוגה בעורך, כמו "שיתוף ← Studio" (Web Share Target), עם snbpv:<pid>
   const pv = act.slice(act.indexOf('private fun preview'), act.indexOf('/* ---------------------------------------------------------------- בחירה */'));
   ok(/"phpv" -> preview\(d\)/.test(act) && /r\.optBoolean\("pu"\)/.test(pv) && /setAction\(Intent\.ACTION_SEND\)\.setType\("video\/\*"\)/.test(pv)

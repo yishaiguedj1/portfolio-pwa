@@ -558,7 +558,7 @@ def compute0(snap, pxk=None):
             # הבהרה (לא במפרט): רק כשלא הוחלף כבר (ae/ig), ורק כשהפער מ־GAAP מעל 0.005 — אחרת אין מה להחליף
             if own and rep is None and len(rel) > 19 and rel[19] == 0 and abs(st - g) > 0.005:
                 st, rep = g, 'g'
-        rows.append({'i': i, 'e': e, 'y': y, 's': st, 'rep': rep, 'aex': aex, 'g': g, 'sh': sh, 'D': D, 'amt': v, 'as': am['s'],
+        rows.append({'i': i, 'e': e, 'y': y, 's': st, 'rep': rep, 'aex': aex, 'g': g, 'ae': f_(rel, 16) if own else None, 'sh': sh, 'D': D, 'amt': v, 'as': am['s'],
                      't': t, 'ts': ts, 'sb': v * (1 - t) / D, 'pre': v / D, 'so': so * (1 - t) / D, 'ra': w2['avg'] * (1 - t) / D,
                      'rx': own and isinstance(f_(rel, 12), list), 'pol': (1 if rel[1] else 0) if rel is not None else None,
                      'amz': amz * (1 - 0.21) / sh})
@@ -579,7 +579,8 @@ def compute0(snap, pxk=None):
     mk = mg['k'] if mg else 1.0
     for r in rows:
         # §2ו.3: רבעון־רבעון — yGaap רק לסימון
-        adj = not eqg(r)
+        # B-068 (החלטת המשתמש 12/12): הרחוב = המספר של ההנהלה (ae, עד חצי סנט) והיא מוציאה את התגמול — מנכים גם כשהוא שווה ל־GAAP
+        adj = not eqg(r) or (r['pol'] == 1 and fin(r['ae']) and abs(r['s'] - r['ae']) <= 0.005)
         r['ded'] = r['sb'] * mk if r['pol'] == 1 and adj else 0.0
         r['raD'] = r['ra'] if ra_on and adj else 0.0
         ra_tot += r['raD']
