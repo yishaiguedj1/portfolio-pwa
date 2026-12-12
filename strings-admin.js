@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של admin (1744 מפתחות מתוך 7541) */
+/* המחרוזות של admin (1746 מפתחות מתוך 7543) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -461,6 +461,8 @@ he: {
   "admFlStApiS": "עבודות במצב שרת",
   "admFlStAuto": "\"המשך\" אוטומטי",
   "admFlStAutoS": "ממשיך לבד אחרי תקלה חולפת",
+  "admFlStFair": "תור הוגן בשרת",
+  "admFlStFairS": "סבב בין משתמשים, קצרות קודם · כבוי = לפי הסדר",
   "admFlStRt": "תרגום ב־Claude שבמנוי",
   "admFlStRtS": "עבודות במנוי שלך",
   "admFlStUrl": "הורדה מקישור",
@@ -2207,6 +2209,8 @@ en: {
   "admFlStApiS": "Server-mode jobs",
   "admFlStAuto": "Auto-resume",
   "admFlStAutoS": "Continues by itself after a passing failure",
+  "admFlStFair": "Fair server queue",
+  "admFlStFairS": "Round robin between users, short jobs first · off = in order",
   "admFlStRt": "Translation in your Claude plan",
   "admFlStRtS": "Jobs in your plan",
   "admFlStUrl": "Download from a link",
