@@ -4,17 +4,17 @@
  * הגרסה הקודמת נשארת, והדפדפן מנסה שוב בבדיקת העדכון הבאה. לכן תוכן ו־sw.js עולים יחד, ב־PR אחד.
  */
 /* <swgen> נוצר ב־node tools/swgen.js — לא לערוך ביד. הבדיקות ושומר הפריסה משווים לקבצים */
-const CACHE_NAME = 'portfolio-pwa-v929';
+const CACHE_NAME = 'portfolio-pwa-v930';
 const HASHES = {
   "./": "fb4582c0d4ab496a68c00cc75290db4a",
   "./index.html": "fb4582c0d4ab496a68c00cc75290db4a",
   "./styles.css": "365d6eb52c23a46e82d513af44af40f2",
   "./glass-btn.css": "e30bfb178a45e29deb1354db7864c415",
-  "./invest-glass.css": "bb596638bf74e7c75f836691e77d3822",
+  "./invest-glass.css": "6d70d5f1735e235ab5cde8aefe95de6a",
   "./academy-glass.css": "689d316e8872779cdf9808f3cf285272",
   "./studio-glass.css": "fe1f16b58384c8591cea880a3724ee72",
   "./desktop.css": "22dcb3bea6e645027d3146b31d66712a",
-  "./app.js": "1142edb159fc82327760d69c4e218a6f",
+  "./app.js": "cdda53e0b8c2e2a84ac6cafc5409d55e",
   "./returns.js": "afe0d262348852fd10982ef2d0239545",
   "./cloud.js": "5c54d11deac10fb388956f5e1e47f452",
   "./firebase-config.js": "d3b306c873affbff8b97e6b8d60195fc",
@@ -79,8 +79,8 @@ const HASHES = {
   "./vendor/foliate-js/vendor/fflate.js": "e63bcc21f83a43e5f71d5cbefd351ff4",
   "./academy.html": "9c6de2f5fd2634d07d9c0e0a6dc9ebe7",
   "./academy-app.js": "8f943cfa4b1bbb60bc8d83d4304d9978",
-  "./strings-academy.js": "38751b4e5f099326ef8fc133dcfffe5f",
-  "./core.js": "5fb874c6b9a2b7c2469b91ed50077c2d",
+  "./strings-academy.js": "1ea243b4edbf7bcceb25b64d56202646",
+  "./core.js": "79860fcedc281d7fc5bd7b8479d2d1fc",
   "./auth.js": "79a20d2f197b870f17eeaa23b3331620",
   "./shell.js": "767e3742dc336965f8809b930cbfbaef",
   "./logo-academy.webp": "1861cb325f7ac8b9a82f90ef41e2b940",
@@ -104,7 +104,7 @@ const HASHES = {
   "./studio.html": "53863190ddbad03a89972f31cf047782",
   "./studio-app.js": "dc8059efc671aac02890343ef0ea8582",
   "./nativeapps.js": "38bca90d2e90a35888f5772f96be033a",
-  "./strings-studio.js": "0ab53df4392f73899cb31625db33746c",
+  "./strings-studio.js": "25dd3fe60e9ee32cedb9b54b48f02ce3",
   "./logo-studio.webp": "0d7c2fa06f0d037782ba1371411e641a",
   "./logo-studio-lg.webp": "607346abe8a670fb1a60499d52575398",
   "./face-studio.webp": "b26a0f320bf8b5ca69526c8275a9e940",

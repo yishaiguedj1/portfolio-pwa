@@ -15,10 +15,11 @@
 הפרוטוקול — שורת JSON לכל הודעה, חיבור אחד לכל תהליך:
   ← {"op":"mem","mb":0,"k":"align","du":3600,"sl":2}  →  {"q":1,"h":2} (מקום בתור, כמה בשלב כבד) … ואז {"ok":1,"mb":5200}
   ← {"op":"pid","pid":123}                            (תהליך ה־vt של השריון — לבלם)
-  ← {"op":"free","rss":4100,"vp":9000}                →  {"ok":1,"pre":0}  (pre=1: השלב נעצר בבלם, לא חריגה שלו)
+  ← {"op":"free","rss":4100,"vp":9000,"as":15600}     →  {"ok":1,"pre":0}  (pre=1: השלב נעצר בבלם, לא חריגה שלו; as = התקרה הווירטואלית)
   ← {"op":"cpu"}  →  {"ok":1}      ← {"op":"cpuf"}
   ← {"op":"st"}   →  {"h":2,"w":1,"c":1}
 """
+import collections
 import json
 import os
 import re
@@ -46,6 +47,7 @@ MARGIN = 1.15                       # השיא הנמדד + 15% (ה־sentry של
 LEARN_N = 3                         # מכמה מדידות של פקודה המודל יכול לרדת לקראת מה שנמדד
 FLOOR = 0.8                         # ולא מתחת ל־80% מה־prior
 DB_N = 160
+STAT_N = 60                         # 12/12/2026: כמה שלבים אחרונים נכנסים לשורה במסך השרת (Ledger.stats)
 CMD_RE = re.compile(r'^[a-z][a-z0-9-]{0,15}$')
 # השיא הצפוי לפי פקודת vt: [קבוע MB, MB לדקה]. נמדד בגל 2 (5/12/2026, הקול לפי חלק — docs §7.2): התמלול (עם הדוברים
 # באותה פקודה) ‏3471 ב־60 וב־270 דק׳; היישור (עם ה־CTC באותה פקודה) 4017 ב־60, ‏4485 ב־270. צריבה — כמו ה־prior של rr.
@@ -155,6 +157,11 @@ class Ledger:
         self.cq = []                   # cid שמחכים לאסימון
         self.last_kill = 0.0
         self.kills = 0
+        # 12/12/2026 (ההדלקה בשרת): מה שצריך לראות כדי לדעת שהמנהל עובד — במסך השרת (agent.rm_view → hb.rm)
+        self.waits = collections.deque(maxlen=STAT_N)    # שניות שכל שריון חיכה בתור
+        self.runs = collections.deque(maxlen=STAT_N)     # (פקודה, שריון, שיא RSS, VmPeak, תקרה וירטואלית, חרג) — MB
+        self.hot_n = 0                                   # כמה פעמים הזיכרון עלה מעל BRAKE_HI (אין שריונות חדשים)
+        self._hot = False
 
     # --- זיכרון
     def held(self) -> int:
@@ -191,6 +198,7 @@ class Ledger:
                 continue
         for it in out:
             self.mq.remove(it)
+            self.waits.append(max(0.0, now - it['t']))
             self.mem[it['cid']] = {'mb': it['mb'], 'k': it['k'], 'sl': it['sl'], 't': now, 'pid': 0}
         if out:
             self.cv.notify_all()
@@ -262,6 +270,9 @@ class Ledger:
         מחזיר את ה־pid שנעצר (0 = כלום); השריון שלו חוזר מיד. כששלב אחד לבד — לא עוצרים: אין למי לפנות מקום, והוא היה חוזר לאותו מצב."""
         with self.cv:
             r = self.ratio_fn()
+            if r >= BRAKE_HI and not self._hot:
+                self.hot_n += 1
+            self._hot = r >= BRAKE_HI
             if r < BRAKE_KILL or len(self.mem) < 2 or self.now() - self.last_kill < KILL_GAP_S:
                 if r < BRAKE_HI:
                     self._grant()                        # ירד מתחת לסף — מי שחיכה לבלם נכנס
@@ -279,6 +290,30 @@ class Ledger:
     def view(self) -> dict:
         with self.cv:
             return {'h': len(self.mem), 'w': len(self.mq), 'c': len(self.cq), 'mb': self.held(), 'cap': int(self.cap_fn()), 'kl': self.kills}
+
+    def note_run(self, k: str, mb, rss, vp, asl, bad: bool = False):
+        num = lambda x: float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x < 1e7 else 0.0  # noqa: E731
+        with self.cv:
+            self.runs.append((k if isinstance(k, str) and CMD_RE.match(k) else '', num(mb), num(rss), num(vp), num(asl), bool(bad)))
+
+    def stats(self) -> dict:
+        """view ועוד: hn — כמה פעמים נדלק הבלם (מעל 85%), wn/wx/wa — כמה שריונות חיכו לפחות 5 שנ׳, המרבי והממוצע (שנ׳),
+        n — כמה שלבים נמדדו, pr/prk — השיא מול השריון (%) והפקודה, pv/pvk — VmPeak מול התקרה הווירטואלית (%) והפקודה,
+        bd — כמה שלבים חרגו. מספרים וקודי פקודה בלבד."""
+        with self.cv:
+            v = self.view()
+            v['hn'] = self.hot_n
+            ws = [w for w in self.waits if w >= 5]
+            v['wn'], v['wx'], v['wa'] = len(ws), round(max(ws)) if ws else 0, round(sum(ws) / len(ws)) if ws else 0
+            runs = list(self.runs)
+        v['n'] = len(runs)
+        v['bd'] = sum(1 for r in runs if r[5])
+        for key, a, b in (('pr', 2, 1), ('pv', 3, 4)):
+            ok = [r for r in runs if r[a] > 0 and r[b] > 0]
+            if ok:
+                w = max(ok, key=lambda r: r[a] / r[b])
+                v[key], v[key + 'k'] = round(100 * w[a] / w[b]), w[0]
+        return v
 
 
 class Lines:
@@ -391,7 +426,7 @@ class Server:
                     mb = m.get('mb') if isinstance(m.get('mb'), (int, float)) and not isinstance(m.get('mb'), bool) and m.get('mb') > 0 else 0
                     sl = m.get('sl') if isinstance(m.get('sl'), int) else 0
                     mb = int(max(mb, self.need(k, du)))      # mb מהעבודה = מינימום (ניסיון חוזר: כפול)
-                    cur = {'k': k, 'du': du}
+                    cur = {'k': k, 'du': du, 'mb': mb}
                     self.lg.mem_req(cid, mb, k, sl, front=bool(m.get('front')))
                     last = None
                     while True:
@@ -416,6 +451,8 @@ class Server:
                 elif op == 'free':
                     pre = self.lg.mem_free(cid)
                     rss = m.get('rss')
+                    if cur and not pre:
+                        self.lg.note_run(cur['k'], cur['mb'], rss, m.get('vp'), m.get('as'), bool(m.get('bad')))
                     if cur and not pre and isinstance(rss, (int, float)) and not isinstance(rss, bool) and rss > 0 and not m.get('bad'):
                         self.note(cur['k'], cur['du'], rss, m.get('vp') or 0)
                     cur = {}
@@ -521,9 +558,9 @@ class Client:
         if self.ok:
             self._send({'op': 'pid', 'pid': int(pid)})
 
-    def free(self, rss: float = 0, vp: float = 0, bad: bool = False) -> bool:
-        """משחרר. מחזיר True אם השלב נעצר בבלם (ולא נכשל בעצמו)."""
-        if not self.ok or not self._send({'op': 'free', 'rss': rss, 'vp': vp, 'bad': bad}):
+    def free(self, rss: float = 0, vp: float = 0, bad: bool = False, asl: int = 0) -> bool:
+        """משחרר. מחזיר True אם השלב נעצר בבלם (ולא נכשל בעצמו). asl = התקרה הווירטואלית שהוצבה (MB) — למסך השרת."""
+        if not self.ok or not self._send({'op': 'free', 'rss': rss, 'vp': vp, 'bad': bad, 'as': asl}):
             return False
         r = self._recv(10.0)
         return isinstance(r, dict) and r.get('pre') == 1

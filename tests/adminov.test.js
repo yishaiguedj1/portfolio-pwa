@@ -125,17 +125,17 @@ ok(sa.servers[0].id === 's1' && !/"by"|"th"|job":\{"id/.test(JSON.stringify(sa))
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'admin-app.js'), 'utf8');
   const i = src.indexOf("page('servers'"), j = src.slice(i + 1).search(/\n[a-z]/);
   const read = [...new Set((src.slice(i, i + 1 + j).match(/\bhb\.[a-z]+/g) || []).map((x) => x.slice(3)))];
-  const full = { mm: { tr: [4600, 3] }, mp: { p: 0, s: 0, a: 1, ca: 900 } };
+  const full = { mm: { tr: [4600, 3] }, mp: { p: 0, s: 0, a: 1, ca: 900 }, rm: { h: 1, cap: 20000, pv: 40 } };
   for (const k of read) if (!(k in full)) full[k] = 1;
   const got = A.serversAdmin([{ id: 's1', name: 'snb', online: true, paused: false, seen: now, hb: full }], {}, now).servers[0].hb;
   const miss = read.filter((k) => !(k in got));
-  ok(i > 0 && read.length >= 15 && read.includes('mm') && read.includes('mp') && !miss.length, 'שרתים: כל שדה שהמסך קורא עובר (' + read.length + ' שדות' + (miss.length ? '; חסרים: ' + miss.join() : '') + ')');
-  ok(got.mm.tr[0] === 4600 && got.mp.a === 1 && got.mp.ca === 900 && sa.servers[0].hb.mm === null && sa.servers[0].hb.mp === null, 'שרתים: mm ו־mp עוברים כמו שהם; בלי דופק כזה — null');
+  ok(i > 0 && read.length >= 15 && read.includes('mm') && read.includes('mp') && read.includes('rm') && !miss.length, 'שרתים: כל שדה שהמסך קורא עובר (' + read.length + ' שדות' + (miss.length ? '; חסרים: ' + miss.join() : '') + ')');
+  ok(got.mm.tr[0] === 4600 && got.mp.a === 1 && got.mp.ca === 900 && got.rm.pv === 40 && sa.servers[0].hb.mm === null && sa.servers[0].hb.mp === null && sa.servers[0].hb.rm === null, 'שרתים: mm, ‏mp ו־rm עוברים כמו שהם; בלי דופק כזה — null');
   // 4/12/2026 (צילום: "✓ PSI" כשאין PSI): כל "שם ✓/✗" בבידוד LTR, ושורות הזיכרון יורדות שורה (wrap) — הזנב והמטמון בסוף לא נחתכים
   const pg = src.slice(i, i + 1 + j), css = require('fs').readFileSync(require('path').join(__dirname, '..', 'admin.css'), 'utf8');
-  ok(/map\(\(x\) => '\\u2066' \+ x\[0\] \+ ' ' \+ \(x\[1\] \? '✓' : '✗'\) \+ '\\u2069'\)/.test(pg) && (pg.match(/wrap: 1/g) || []).length === 3
+  ok(/map\(\(x\) => '\\u2066' \+ x\[0\] \+ ' ' \+ \(x\[1\] \? '✓' : '✗'\) \+ '\\u2069'\)/.test(pg) && (pg.match(/wrap: 1/g) || []).length === 4
     && /h\('small', o\.wrap \? 'adm-swrap' : null\)/.test(src) && /\.adm-tx small\.adm-swrap \{ white-space: normal;/.test(css) && !/\.adm-swrap \{ display/.test(css),
-    'שרתים: סביבת הזיכרון — כל סימן בבידוד ליד השם שלו; שלוש שורות הזיכרון יורדות שורה (adm-swrap, לא adm-wrap של העמוד)');
+    'שרתים: סביבת הזיכרון — כל סימן בבידוד ליד השם שלו; ארבע שורות הזיכרון (גם מנהל המשאבים) יורדות שורה (adm-swrap, לא adm-wrap של העמוד)');
 }
 // שימוש ומשפכים (15/10/2026)
 const uvw = A.usageView({ now, counts: { users: 10, sessions: 6, ibkrVault: 2, academyUsers: 5, driveVault: 1, studioStats: 4, studioVault: 1, studioDrive: 3 },

@@ -2079,6 +2079,7 @@ function normHb(h) {
     dl: h.dl === 1 ? 1 : 0,   // 26/10/2026: פחות מ־8GB פנויים — העובד לא לוקח עבודה חדשה (translator/agent.py — disk_low)
     mm: normMm(h.mm),   // 18/11/2026: מודל הזיכרון של העובד — מסך השרת
     mp: normMp(h.mp),   // 4/12/2026 (גל 1 של מנהל העבודות): מה הסביבה נותנת למנהל הזיכרון — PSI, ‏memory.stat, ‏RLIMIT_AS, מטמון הקבצים
+    rm: normRm(h.rm),   // 12/12/2026 (הדלקת גל 3): מנהל המשאבים — translator/agent.py (rm_view)
     ev: normEv(h.ev) };   // ת7: יומן השרת — האירועים האחרונים (קודים מקטלוג קבוע + זמן)
 }
 /* 18/11/2026 (תרגום של 25 דק׳ "צריך 11GB"): מודל הזיכרון של העובד למסך השרת (translator/agent.py — mem_view): לכל מסלול
@@ -2108,6 +2109,24 @@ function normMp(m) {
   for (const k of ['p', 's', 'a']) if (b(m[k]) != null) o[k] = b(m[k]);
   if (typeof m.ca === 'number' && Number.isFinite(m.ca) && m.ca >= 0 && m.ca <= 4e6) o.ca = Math.round(m.ca);
   return Object.keys(o).length ? o : null;
+}
+/* 12/12/2026 (הדלקת גל 3 בשרת — docs/studio-scheduler-research.md §7.3): מנהל המשאבים למסך השרת (translator/agent.py — rm_view,
+   ‏rm.Ledger.stats). h/w/c — בשלב כבד, מחכים לשריון, מחכים לאסימון; mb/cap — שמור ותקרה (MB); kl — שלבים שנעצרו בבלם; hn — כמה
+   פעמים הזיכרון עלה מעל 85%; wn/wx/wa — שריונות שחיכו ≥5 שנ׳, המרבי והממוצע (שנ׳); n/bd — שלבים שנמדדו ושחרגו; pr/pv — השיא
+   מול השריון ו־VmPeak מול התקרה הווירטואלית (%), ו־prk/pvk — הפקודה; sm — תקרת העבודות; ps — asr.part.json שנשארו. מספרים
+   וקודי פקודה בלבד */
+const RM_CMD = /^[a-z][a-z0-9-]{0,15}$/;
+function normRm(m) {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+  const n = (x, hi) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= hi ? Math.round(x) : null);
+  const o = {};
+  for (const [k, hi] of [['h', 64], ['w', 64], ['c', 64], ['mb', 4e6], ['cap', 4e6], ['kl', 1e6], ['hn', 1e6], ['wn', 1e3], ['wx', 1e6],
+    ['wa', 1e6], ['n', 1e3], ['bd', 1e3], ['pr', 1e4], ['pv', 1e4], ['sm', 64], ['ps', 1e4]]) {
+    const v = n(m[k], hi);
+    if (v != null) o[k] = v;
+  }
+  for (const k of ['prk', 'pvk']) if (typeof m[k] === 'string' && RM_CMD.test(m[k])) o[k] = m[k];
+  return o.h != null && o.cap != null ? o : null;
 }
 /* 4/12/2026 (גל 1 של מנהל העבודות, docs/studio-scheduler-research.md): backfill בתור. עד היום — אם הראשונה בתור לא נכנסה
    (זיכרון / קבלה חזויה), אף עבודה לא נלקחה, גם קטנה שנכנסת. עכשיו: עבודה **קצרה** שמאחוריה ונכנסת — נלקחת (מסתיימת מהר
@@ -2293,7 +2312,7 @@ module.exports = { GR_ERRS, grOk, smView, smEdit, smClean, smName, smNorm, smGlH
   NORM_MIN, NORM_DEF, NORM_FIXED, NORM_DEF_API, NORM_FIXED_API, normDef, normFixed, engKey, normSample, addSample, learnedNorm, normsView,
   FB_MAX, FIX_MAX, normFixText, fbList, fbNumber, cheaperModes, COST_STOP, fbStop, fbFix, fbUsed, fbForWorker, fbView, FIX_MODES, normFixMode, fbDecide, fbRemove,
   CK_STAGES, STALE_MS, RESUME_MAX, RECOVER_WAIT, AUTO_RESUME_MAX, BLOCK_ERRS, BLOCK_WAIT, isBlock, blockWait, EARLY_FAIL_MS, EARLY_WAIT, recoverWait, TRANSIENT_ERRS, TRANSIENT_KINDS, STOP_ERRS, DET_ERRS, isTransient, recoverAt, normTower, normCk, addCk, lastCk, isStale, canResume, mergeUse, newJobId, newKey, keyHash, keyMatches, fireText, fireError, fireDetail, fireSession, recentFires,
-  effState, publicJob, workerJob, applyReport, resumeProg, stgSpent, excludeWait, toFields, fromFields, normFit, normMm, normMp, BF_SHORT_S, BF_AGE_MS, bfAge, bfOpen, bfShort, memClass, peakNeed, perfBlock, qwOf, qwView,
+  effState, publicJob, workerJob, applyReport, resumeProg, stgSpent, excludeWait, toFields, fromFields, normFit, normMm, normMp, normRm, BF_SHORT_S, BF_AGE_MS, bfAge, bfOpen, bfShort, memClass, peakNeed, perfBlock, qwOf, qwView,
   SRV_ID_RE, SRV_MAX, SRV_ONLINE_MS, SRV_DOWN_MS, serversDown, BAD_AUTH_GAP, badAuthDue, API_QUEUE_WAIT, CAP_DEF, CAP_MAX, CAP_MIN_JOB, normCap, newServerId, newServerToken, parseServerToken,
   serverMatches, normHb, normEv, SRV_EV, parkable, bwParkable, BW_MAX, BT_ERRS, normBq, bqView, BQ_SILENT_MS, bwLost, BQ_LOST_MS, BL_MAX, WL_RE, QU_PAR, normQn, quBusy, btBack, bwAcc, bwSec, QU_WAIT, quWaiting, quKey, quTop, quPatch, PARK_MAX, serverView, viClosed, monthKey, monthUsed, addMonth, jobCap,
 };

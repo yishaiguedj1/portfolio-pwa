@@ -153,7 +153,7 @@ class PhCoreTest {
         assertNull("לא base64", PhCore.qItem("$P.$J.$K.@@@", true))
         assertTrue(PhCore.ytOk(u)); assertFalse(PhCore.ytOk("https://a b.com/x")); assertFalse(PhCore.ytOk("ftp://example.com/v"))
         assertFalse(PhCore.ytOk("https://x.com/" + "a".repeat(2100)))
-        assertEquals(8, PhCore.CAP)
+        assertEquals(9, PhCore.CAP)
     }
     /** 1/12/2026: "עובר דרך הטלפון" — הבחירה מתוך ‎-J‎ של yt-dlp (פורמטים במבנה של אתר וידאו), השמות שהעובד מזהה והטווחים */
     private fun f(id: String, v: String, a: String, h: Int = 0, tbr: Double = 0.0, ext: String = "mp4", extra: (JSONObject) -> Unit = {}) =

@@ -19,12 +19,13 @@ s = R('gainScale([250, -45])');
 ok(s.ticks.length <= 5 && s.lo <= -45 && s.hi >= 250 && s.ticks.includes(0), 'טווח רחב — עד 4 קווים, 0 תמיד');
 ok(R('gainScale([0]).hi') > 0, 'הכל 0 — לא מתחלק באפס');
 ok(R('gainUsesMark(20)') && R('gainUsesMark(-20)') && R('gainUsesMark(45.3)') && !R('gainUsesMark(19.9)') && !R('gainUsesMark(-19.99)'), 'v258: חוק ה־20% — מ־20% (רווח או הפסד) פס עם לוגו, מתחת — לוגו רגיל');
+ok(R('gainUsesMark(15, 80, 4)') && !R('gainUsesMark(15, 30, 4)') && !R('gainUsesMark(15, 80, 0)') && !R('gainUsesMark(-19.7, 49, 4.72)') && R('gainUsesMark(-12, 60, 2.9)'), '12/12/2026: מתחת ל־20% — לוגו אופקי רק כשנכנס בגובה נקי בלי להאריך את הפס יותר מ־35%; בלי לוגו אופקי — החוק של 20%');
 const fit = app.slice(app.indexOf('function gainBarsFit('), app.indexOf('function row0('));
-// gainTile(bw, avail, r, fbw, tkw): לוגו אופקי תמיד מ־20%; אורך אמיתי כשהלוגו נכנס בגובה 10+, אחרת מתארך רק כמה שצריך
+// gainTile(bw, avail, r, fbw, tkw): אורך אמיתי כשהלוגו נכנס בגובה 12+ (12/12/2026 — היה 10, Microsoft יצא זעיר), אחרת מתארך רק כמה שצריך
 let t = R('gainTile(200, 300, 4, 0, 0)');
 ok(t.w === 200 && !t.fb && t.h === 18, 'v259: פס ארוך — באורך האמיתי בדיוק, לוגו בגובה 18 לכל היותר');
 t = R('gainTile(40, 300, 4, 0, 0)');
-ok(!t.fb && Math.abs(t.w - (10 * 4 + 14)) < 1e-9 && t.h === 10, 'v259: גוגל ב־20% בטלפון צר — לוגו אופקי בגובה 10 (הפס מתארך רק כמה שצריך)');
+ok(!t.fb && Math.abs(t.w - (12 * 4 + 14)) < 1e-9 && t.h === 12, 'גוגל ב־20% בטלפון צר — לוגו אופקי בגובה 12 (הפס מתארך רק כמה שצריך)');
 t = R('gainTile(40, 60, 13.2, 90, 50)');
 ok(t.fb && t.tk && t.w === 68, 'לוגו רחב מאוד (ברקשייר) בלי מקום — אייקון + סימבול שלם, לא שם חתוך');
 t = R('gainTile(100, 300, 0, 80, 50)');
@@ -87,8 +88,9 @@ R("_wm = { APP: { at: Date.now(), v: { url: 'https://upload.wikimedia.org/a.gif'
 ok(/class="gb-mark wb"/.test(R("gainMarkHTML('APP', 'AppLovin')")) && /class="gb-mark"/.test(R("gainMarkHTML('META', 'Meta')")) && /wb: v\.wb \? 1 : 0/.test(app), 'באפליקציה: ‎.wb רק ללוגו עם רקע אטום');
 const ig = fs.readFileSync(path.join(root, 'invest-glass.css'), 'utf8');
 ok(/main \.gb-mark\.wb img \{ mix-blend-mode: multiply; \}/.test(ig) && !/main \.gb-mark img \{ mix-blend-mode/.test(ig) && /main \.gb-row:not\(\.gb-out\) \.gb-bar \{ isolation: isolate; \}/.test(ig), 'מיזוג רק ל־.wb, בתוך פס מבודד');
-ok(/html\[data-theme="dark"\] main \.gb-row\.gb-up:not\(\.gb-out\) \.gb-bar \{ background: color-mix\(in srgb, var\(--gain\) 34%, #ECEEF0\)/.test(ig) && /html\[data-theme="dark"\] main \.gb-bar \.gb-fbn \{ color: #1C1C1E/.test(ig), 'כהה: אריח בהיר בגוון ברור, שם כהה עליו');
-ok(/main \.gb-up\.gb-out \.gb-bar \{ background: var\(--gain\) !important; \}/.test(ig), 'פס דק של רווח — אטום כמו של הפסד');
+ok(/main \.gb-row\.gb-up:not\(\.gb-out\) \.gb-bar \{ background: linear-gradient\(180deg[^}]*linear-gradient\(90deg, rgba\(var\(--gb-g\), var\(--gb-a0\)\), rgba\(var\(--gb-g\), var\(--gb-a1\)\)\), var\(--gb-glass\)/.test(ig) && /inset 0 0 0 1\.5px rgb\(var\(--gb-r\)\)/.test(ig), '12/12/2026: זכוכית בהירה, מעבר צבע מקו האפס אל הקצה ומסגרת בצבע');
+ok(/html\[data-theme="dark"\] main \.gb \{ --gb-g: 48, 209, 88; --gb-r: 255, 69, 58;/.test(ig) && /main \.gb \{ --gb-g: 52, 199, 89; --gb-r: 255, 59, 48;/.test(ig) && /main \.gb-bar \.gb-fbn \{ color: #1C1C1E/.test(ig), 'צבעי המערכת לכל מצב, שם כהה על הזכוכית הבהירה');
+ok(/main \.gb-up\.gb-out \.gb-bar \{ background: linear-gradient\(90deg, rgba\(var\(--gb-g\), \.3\), rgb\(var\(--gb-g\)\)\) !important; \}/.test(ig) && /main \.gb-bar::after \{ display: none !important; \}/.test(ig), 'פס דק — קפסולה במעבר צבע; בלי הפס הזוהר בקצה');
 const vj = JSON.parse(fs.readFileSync(path.join(root, 'ibkr-proxy/vercel.json'), 'utf8'));
 ok(vj.functions['api/wordmark.js'], 'vercel.json: נקודה חדשה רשומה');
 console.log('\n' + n + ' בדיקות עברו');
