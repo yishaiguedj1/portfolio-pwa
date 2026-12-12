@@ -2,6 +2,7 @@
 # (--no-deps, --target), כך שהשכבה הכבדה של /opt/vt לא נבנית מחדש. בלי diffq ו־onnx2torch: רק Demucs/MDX צריכים
 # אותם, ואנחנו משתמשים רק במודלי RoFormer. כל הגלגלים טהורים חוץ מ־ctranslate2 (hash לכל ארכיטקטורה) — אותו קובץ לשתיהן. נוצר ב־uv pip compile
 # עם requirements.lock כ־constraints (infra/README.md). audioread — spec_utils מייבא אותו ישירות (librosa 1.x כבר לא מביא אותו).
+# 12/12/2026: pydub — audio-separator מייבא אותו ישירות; עד עכשיו הגיע דרך הנעילה הראשית (נגרר מ־gradio, שהוסרה ממנה).
 # 31/10/2026: הסנכרון בעברית (translator/vt/align_he.py) — faster-whisper + ctranslate2 (MIT); שאר התלויות שלהם כבר ב־/opt/vt.
 absl-py==2.5.1 \
     --hash=sha256:286e71c82c1a38e75bbcf185f9b37d0305ad7786535107cb49bf4df9ff2e1f95 \
@@ -29,6 +30,9 @@ julius==0.2.8 \
 ml-collections==1.1.0 \
     --hash=sha256:0ac1ac6511b9f1566863e0bb0afad0c64e906ea278ad3f4d2144a55322671f6f \
     --hash=sha256:23b6fa4772aac1ae745a96044b925a5746145a70734f087eaca6626e92c05cbc
+pydub==0.25.1 \
+    --hash=sha256:65617e33033874b59d87db603aa1ed450633288aefead953b30bded59cb599a6 \
+    --hash=sha256:980a33ce9949cab2a569606b65674d748ecbca4f0796887fd6f46173a7b0d30f
 resampy==0.4.3 \
     --hash=sha256:a0d1c28398f0e55994b739650afef4e3974115edbe96cd4bb81968425e916e47 \
     --hash=sha256:ad2ed64516b140a122d96704e32bc0f92b23f45419e8b8f478e5a05f83edcebd
