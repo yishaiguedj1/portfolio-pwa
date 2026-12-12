@@ -26,7 +26,7 @@ ok(cn('MSFT') === 'Microsoft' && cn('META') === 'Meta Platforms' && cn('NOW') ==
 ok(cn('POLI.TA') === 'הפועלים' && (vm.runInContext('state.lang = "en"', sb), cn('POLI.TA') === 'Bank Hapoalim'), 'ת"א: שם בעברית / באנגלית לפי השפה');
 ok(/'longName', 'shortName'\]/.test(proxy) && /longName: meta\.longName \|\| meta\.shortName/.test(src), 'מניה שלא ברשימה: השם מ־Yahoo דרך השרתון');
 ok(/return cnt >= 5 && cnt <= w \* h \* 0\.8 && sum \/ cnt > 225;/.test(src) && /e\.light = logoIsLight\(e\.img\)/.test(src), 'לוגו לבן על שקוף (UNH/UBER/APP) מזוהה; לבן אטום (AAPL, v221) לא');
-ok(/ctx\.drawImage\(e\.inv \|\| e\.img,/.test(src) && /pie-leg-logo' \+ \(s\.cash \? ' cash' : e && e\.ready && e\.light \? ' inv'/.test(src) && /\.pie-leg-logo\.inv img \{ filter: invert\(1\); background: transparent; \}/.test(css), 'v173: לוגו לבן — מתהפך לשחור על אריח לבן, כמו בטאב המניות (עוגה ומקרא)');
+ok(/ctx\.drawImage\(e\.inv \|\| e\.img,/.test(src) && /pie-leg-logo' \+ \(s\.cash \? ' cash' : \(e && e\.ready && e\.light \? ' inv'/.test(src) && /\.pie-leg-logo\.inv img \{ filter: invert\(1\); background: transparent; \}/.test(css), 'v173: לוגו לבן — מתהפך לשחור על אריח לבן, כמו בטאב המניות (עוגה ומקרא)');
 ok(/for \(const sc of \[1, 0\.9, 0\.82, 0\.76, 0\.7\]\)/.test(src) && /R = Math\.max\(R0 \* 0\.6, Math\.min\(R0, rho \+ H \* SC \* 0\.22\)\);/.test(src), 'v173: כל התוויות באותו גודל על מעגל אחד — מעט מניות במרכז הפרוסות, יותר מניות: המעגל מתרחק באחידות');
 ok(/const clash = \(p, q\) =>/.test(src) && /placed\.some\(\(o\) => clash\(o, g\)\)/.test(src), 'v173/v187: אין שתי תוויות שנוגעות זו בזו (שרשרת ב־posAt)');
 ok(/pctTxt: pct\.toFixed\(1\) \+ '%'/.test(src), 'v172: אחוז עם ספרה עשרונית תמיד (18.1%)');
@@ -35,9 +35,12 @@ ok(/\.pie-leg-logo \{[^}]*width: 34px; height: 34px; border-radius: 10px;/.test(
 ok(!/class="lg-full"/.test(src) && /#pieLegend li \{\s*display: grid; grid-template-columns: 30px 68px 1fr auto;/.test(css) && /<span class="lg-num"><span class="lg-pct">/.test(src), 'v770: מקרא בשורה אחת — לוגו · סימבול · פס · אחוז מעל השווי, בלי שם החברה');
 ok(/data-err="hide-self"/.test(src) && /im\.dataset\.err === 'hide-self'/.test(src), 'לוגו שלא נטען — נשארת האות, לא ריבוע ריק');
 ok(/const cashLast = \(x, y\) => \(x\.cash \? 1 : 0\) - \(y\.cash \? 1 : 0\) \|\| y\.value - x\.value;/.test(src) && /const ordered = slicesUnique\.slice\(\)\.sort\(cashLast\);/.test(src), 'v170: הפרוסות לפי גודל, מהגדולה ב־12 בשעון עם כיוון השעון (המזומן תמיד אחרון)');
-ok(/\.pie-leg-logo\.inv \.pie-leg-fb \{ display: none; \}/.test(css), 'v174: לוגו לבן מהופך — בלי האות מאחוריו');
+ok(/\.pie-leg-logo\.inv \.pie-leg-fb, \.pie-leg-logo\.ld \.pie-leg-fb \{ display: none; \}/.test(css), 'v174: לוגו לבן מהופך — בלי האות מאחוריו');
 ok(/\.pie-wrap \{ display: flex; justify-content: center; margin-inline: -20px; \}/.test(css) && /#pieChart \{ width: 100%; max-width: 560px;/.test(css), 'v175/v770: העוגה ברוחב הכרטיס כולו');
-ok(A('PIE_RANK_PALETTE').slice(0, 4).join() === '#8DC63F,#8FC1E3,#F46A5C,#C95CF5' && /x\.color = x\.cash \? PIE_CASH_COLOR : PIE_RANK_PALETTE\[rk\+\+ % PIE_RANK_PALETTE\.length\]/.test(src), 'v178: צבעי הפרוסות לפי הדירוג בתיק (ירוק, תכלת, אלמוגי, סגול…)');
+ok(A('PIE_RANK_PALETTE').slice(0, 4).join() === '#0088FF,#34C759,#FF8D28,#CB30E0' && A('PIE_RANK_PALETTE_DARK').length === A('PIE_RANK_PALETTE').length &&
+  /const pal = dark \? PIE_RANK_PALETTE_DARK : PIE_RANK_PALETTE;[\s\S]{0,90}x\.color = x\.cash \? PIE_CASH_COLOR : pal\[rk\+\+ % pal\.length\]/.test(src), '12/12/2026: צבעי הפרוסות לפי הדירוג — צבעי המערכת (כחול, ירוק, כתום, סגול…), בהיר וכהה');
+ok(new Set(A('PIE_RANK_PALETTE').map((c) => c.toUpperCase())).size === 12, '12/12/2026: 12 גוונים שונים בפלטה');
+ok(/\.pie-leg-logo\.ld \.pie-leg-fb/.test(fs.readFileSync(path.join(root, 'styles.css'), 'utf8')) && /classList\.add\('ld'\)/.test(src), '12/12/2026: לוגו שנטען במקרא — בלי האות מאחוריו (.ld)');
 const geom = { cx: 100, cy: 100, r: 40, R: 90, segs: [{ sym: 'A', a: -Math.PI / 2, a2: 0 }, { sym: 'B', a: 0, a2: 3 * Math.PI / 2 }] };
 ok(A('pieHitSym')(geom, 160, 40) === 'A' && A('pieHitSym')(geom, 40, 160) === 'B' && A('pieHitSym')(geom, 100, 100) === null && A('pieHitSym')(geom, 100, -10) === null, 'v178: זיהוי הפרוסה שנגעו בה (לא במרכז ולא מחוץ לטבעת)');
 ok(A('pieShade')('#000000', 0.5) === '#808080' && A('pieShade')('#FFFFFF', -0.5) === '#808080', 'v178: הבהרה/הכהיה של צבע');

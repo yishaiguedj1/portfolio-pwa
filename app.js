@@ -8528,8 +8528,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.228.0';
-const APP_VERSION = 'v923';
+const APP_RELEASE = '2.229.1';
+const APP_VERSION = 'v925';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -8833,11 +8833,14 @@ const PIE_BRAND_COLORS = {
   META: '#0866FF', ADBE: '#FA0C00', MSFT: '#FFB900', NOW: '#62D84E',
   MBLY: '#1A1F71', UNH: '#263D96', UBER: '#3AA76D', INTU: '#236CFF',
 };
-/* v178: צבעי הפרוסות לפי הדירוג בתיק (בקשת המשתמש — בדיוק הצבעים מצילום העוגה של הדמו): הגדולה ירוקה, השנייה תכלת,
-   השלישית אלמוגית וכו'. אחרי 21 — מתחילים מחדש. */
+/* v178→12/12/2026: צבעי הפרוסות לפי הדירוג בתיק. בקשת המשתמש — "צבעי המערכת העדכניים" לפי ת־עיצוב, נקיים ונעימים במקום
+   הפסטלים: אותה סדרה של 12 גוונים (כחול, ירוק, כתום, סגול, ורוד, ציאן, צהוב, אינדיגו, מנטה, אדום, חום, טורקיז), בגרסה בהירה
+   ובגרסה כהה (בכהה מעט בהירים ורוויים יותר). הסדר — כך ששתי שכנות תמיד שונות בבירור. אחרי 12 — מתחילים מחדש. */
 const PIE_CASH_COLOR = '#C7C7CC'; // פרוסת המזומן — אפור ניטרלי, לא מצבעי הדירוג של המניות
-const PIE_RANK_PALETTE = ['#8DC63F', '#8FC1E3', '#F46A5C', '#C95CF5', '#8BC9A6', '#F2D250', '#BE5B8D', '#9A9AA6', '#7CC6C2',
-  '#97E38F', '#C6783F', '#F45CE6', '#D4F55C', '#8B9FC9', '#F25070', '#9DA69A', '#5BA6BE', '#9D7CC6', '#3FC656', '#E38FC1', '#5CF46A'];
+const PIE_RANK_PALETTE = ['#0088FF', '#34C759', '#FF8D28', '#CB30E0', '#FF2D55', '#00C0E8', '#FFCC00', '#6155F5', '#00C8B3',
+  '#FF383C', '#AC7F5E', '#00C3D0'];
+const PIE_RANK_PALETTE_DARK = ['#0091FF', '#30D158', '#FF9230', '#DB34F2', '#FF375F', '#3CD3FE', '#FFD600', '#6D7CFF', '#00DAC3',
+  '#FF4245', '#B78A66', '#00D2E0'];
 const PIE_FALLBACK_PALETTE = ['#8DC63F', '#8FC1E3', '#F46A5C', '#F5A35C', '#C98BBE', '#F2D250', '#9AA0A6', '#5B8DBE', '#B07CC6'];
 
 /* hex -> {h,s,l} (0..360 / 0..1 / 0..1) — עזר להשוואת צבעים. */
@@ -11274,12 +11277,16 @@ function ibkrReportTotal(data, cash, fx) {
     const im = e.target;
     if (im && im.tagName === 'IMG') { try { fn(im); } catch (err) {} }
   }, true);
-  on('load', (im) => { if (im.dataset && im.dataset.logo) logoImgFix(im); });
+  on('load', (im) => {
+    if (im.dataset && im.dataset.logo) logoImgFix(im);
+    // 12/12/2026 (בקשת המשתמש): אריח לוגו במקרא העוגה — כשהתמונה נטענה, האות שמתחתיה לא מציצה מבעד ללוגו שקוף
+    else if (im.dataset && im.dataset.err === 'hide-self' && im.parentElement && im.parentElement.classList && im.naturalWidth > 0) im.parentElement.classList.add('ld');
+  });
   on('error', (im) => {
     if (!im.dataset) return;
     if (im.dataset.logo) logoImgErr(im);
     else if (im.dataset.err === 'hide-parent' && im.parentElement) im.parentElement.style.display = 'none';
-    else if (im.dataset.err === 'hide-self') im.style.display = 'none'; // v169: נשארת האות מתחת
+    else if (im.dataset.err === 'hide-self') { im.style.display = 'none'; if (im.parentElement && im.parentElement.classList) im.parentElement.classList.remove('ld'); } // v169: נשארת האות מתחת
   });
 })();
 
@@ -13307,13 +13314,14 @@ function drawPie() {
   // המזומן תמיד אחרון — הפרוסה האחרונה עם כיוון השעון (משמאל, לפני 12), בלי קשר לגודל (בקשת המשתמש: "יותר מסודר בעין")
   const cashLast = (x, y) => (x.cash ? 1 : 0) - (y.cash ? 1 : 0) || y.value - x.value;
   const ordered = slicesUnique.slice().sort(cashLast);
-  let rk = 0;
-  ordered.forEach((x) => { x.color = x.cash ? PIE_CASH_COLOR : PIE_RANK_PALETTE[rk++ % PIE_RANK_PALETTE.length]; }); // v178: צבע לפי דירוג (גם במקרא); המזומן — צבע קבוע
   // v169→v171: עיצוב נקי לפי ת־עיצוב/גוגל — טבעת עבה עם רווח דק בצבע הכרטיס בין הפרוסות. לכל מניה אותה "תווית":
   // אריח לוגו בגודל אחיד + סימבול + בועה (אחוז מעל שווי). פרוסה קטנה מדי — התווית בולטת החוצה מעבר לשפה
   // (הטבעת מתכווצת בדיוק כמה שצריך), ותוויות לא עולות אחת על השנייה (מוזזות לאורך הטבעת).
   let cx = w / 2, cy = h / 2;
   const dark = document.documentElement && document.documentElement.getAttribute && document.documentElement.getAttribute('data-theme') === 'dark';
+  const pal = dark ? PIE_RANK_PALETTE_DARK : PIE_RANK_PALETTE;
+  let rk = 0;
+  ordered.forEach((x) => { x.color = x.cash ? PIE_CASH_COLOR : pal[rk++ % pal.length]; }); // v178: צבע לפי דירוג (גם במקרא); המזומן — צבע קבוע
   const surface = cssVar('--surface', dark ? '#1C1C1E' : '#FFFFFF');
   const cur = state.currency;
   const val = (v) => (cur === 'ILS' && state.fx ? v * state.fx : v);
@@ -13528,7 +13536,7 @@ function drawPie() {
   const sliceFill = (g, L, ox, oy) => {
     const gr = ctx.createRadialGradient ? ctx.createRadialGradient(cx + ox, cy + oy, r, cx + ox, cy + oy, R + L * 4) : null;
     if (gr && gr.addColorStop) {
-      gr.addColorStop(0, pieShade(g.s.color, 0.16 + L * 0.06));
+      gr.addColorStop(0, pieShade(g.s.color, 0.08 + L * 0.04)); // 12/12/2026: הצללה עדינה יותר — הצבע נקי
       gr.addColorStop(1, pieShade(g.s.color, L * 0.04));
       ctx.fillStyle = gr;
     } else ctx.fillStyle = g.s.color;
@@ -13548,19 +13556,19 @@ function drawPie() {
     // 1) עובי הזכוכית: השוליים (ליד החור וליד השפה) כהים מעט — האור נשבר בעובי, האמצע צלול
     const th = ctx.createRadialGradient(X, Y, r, X, Y, Ro);
     if (th && th.addColorStop) {
-      th.addColorStop(0, 'rgba(0,0,0,' + a(dark ? 0.22 : 0.12) + ')');
+      th.addColorStop(0, 'rgba(0,0,0,' + a(dark ? 0.1 : 0.06) + ')'); // 12/12/2026: שוליים כהים פחות — בלי "בוץ" על צבעי המערכת
       th.addColorStop(0.2, 'rgba(0,0,0,0)');
       th.addColorStop(0.78, 'rgba(0,0,0,0)');
-      th.addColorStop(1, 'rgba(0,0,0,' + a(dark ? 0.24 : 0.13) + ')');
+      th.addColorStop(1, 'rgba(0,0,0,' + a(dark ? 0.12 : 0.07) + ')');
       ctx.fillStyle = th; box();
     }
     // 2) ברק: אור אחד מלמעלה לכל העוגה — חזק בחלק העליון, נעלם באמצע, הצללה בתחתית
     const sh = ctx.createLinearGradient(X, Y - Ro, X, Y + Ro);
     if (sh && sh.addColorStop) {
-      sh.addColorStop(0, 'rgba(255,255,255,' + a((dark ? 0.62 : 0.48) * k + 0.1 * L) + ')');
-      sh.addColorStop(0.3, 'rgba(255,255,255,' + a((dark ? 0.26 : 0.18) * k) + ')');
+      sh.addColorStop(0, 'rgba(255,255,255,' + a((dark ? 0.5 : 0.36) * k + 0.1 * L) + ')'); // ברק רך יותר — הצבע לא נשטף
+      sh.addColorStop(0.3, 'rgba(255,255,255,' + a((dark ? 0.16 : 0.12) * k) + ')');
       sh.addColorStop(0.5, 'rgba(255,255,255,0)');
-      sh.addColorStop(1, 'rgba(0,0,0,' + a(dark ? 0.22 : 0.1) + ')');
+      sh.addColorStop(1, 'rgba(0,0,0,' + a(dark ? 0.1 : 0.05) + ')');
       ctx.fillStyle = sh; box();
     }
     // 3) עדשה: זוהר של אור שנשבר לאורך השפה הפנימית
@@ -13590,7 +13598,7 @@ function drawPie() {
     if (lift(g) > 0.001) continue;
     const [ox, oy] = slicePath(g, 0);
     ctx.save();
-    ctx.globalAlpha = dimA * (dark ? 0.84 : 0.88); // v770: גוף זכוכית שקוף למחצה — הכרטיס נראה דרכו
+    ctx.globalAlpha = dimA * (dark ? 0.88 : 0.92); // v770: גוף זכוכית שקוף למחצה — הכרטיס נראה דרכו (12/12: מעט אטום יותר, צבע נקי)
     ctx.fillStyle = g.s.color; // (גם לבדיקות: הצבע הבסיסי)
     sliceFill(g, 0, ox, oy);
     ctx.globalAlpha = dimA;
@@ -13785,7 +13793,7 @@ function drawPie() {
     const src = s.cash ? null : logoSrc(s.sym);
     const e = src ? pieLogoImg(s.sym) : null;
     const li = el('li', '',
-      '<span class="pie-leg-logo' + (s.cash ? ' cash' : e && e.ready && e.light ? ' inv' : '') + '">' +
+      '<span class="pie-leg-logo' + (s.cash ? ' cash' : (e && e.ready && e.light ? ' inv' : '') + (e && e.ready ? ' ld' : '')) + '">' + // 12/12: ld — הלוגו נטען, בלי האות מאחוריו
       '<span class="pie-leg-fb">' + esc(s.cash ? (cur === 'ILS' ? '₪' : '$') : (normalizeSym(s.sym) || '?').charAt(0)) + '</span>' +
       (src && !(e && e.failed) ? '<img src="' + src + '" alt="" loading="lazy" decoding="async" data-err="hide-self">' : '') + '</span>' +
       '<span class="lg-name">' + (s.cash ? '<span class="lg-sym">' + esc(t('pieCash')) + '</span>' : '<bdi dir="ltr" class="lg-sym' + (pxOvr(s.sym) !== null ? ' px-ovr' : '') + '">' + esc(s.sym) + '</bdi>') +
