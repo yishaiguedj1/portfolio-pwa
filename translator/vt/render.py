@@ -569,7 +569,7 @@ def preview_frames(src: Path, ass: Path, times: list[float], out_dir: Path, base
 
 def contact_sheet(frames: list[Path], out: Path, cols: int = 2) -> None:
     from PIL import Image
-    ims = [Image.open(f) for f in frames if f.exists()]
+    ims = [Image.open(f, formats=["PNG"]) for f in frames if f.exists()]  # הפריימים ש־ffmpeg כתב (preview_frames)
     if not ims:
         return
     w, h = ims[0].size
