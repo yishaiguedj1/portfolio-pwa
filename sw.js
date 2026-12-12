@@ -4,7 +4,7 @@
  * הגרסה הקודמת נשארת, והדפדפן מנסה שוב בבדיקת העדכון הבאה. לכן תוכן ו־sw.js עולים יחד, ב־PR אחד.
  */
 /* <swgen> נוצר ב־node tools/swgen.js — לא לערוך ביד. הבדיקות ושומר הפריסה משווים לקבצים */
-const CACHE_NAME = 'portfolio-pwa-v923';
+const CACHE_NAME = 'portfolio-pwa-v924';
 const HASHES = {
   "./": "fb4582c0d4ab496a68c00cc75290db4a",
   "./index.html": "fb4582c0d4ab496a68c00cc75290db4a",
@@ -14,7 +14,7 @@ const HASHES = {
   "./academy-glass.css": "689d316e8872779cdf9808f3cf285272",
   "./studio-glass.css": "fe1f16b58384c8591cea880a3724ee72",
   "./desktop.css": "22dcb3bea6e645027d3146b31d66712a",
-  "./app.js": "d3a0139dfc00bc4866c8fbe13acc554b",
+  "./app.js": "59c2739b301ada1b1aeeee56a77c1ad0",
   "./returns.js": "afe0d262348852fd10982ef2d0239545",
   "./cloud.js": "5c54d11deac10fb388956f5e1e47f452",
   "./firebase-config.js": "a4adfadcd5fe3b79a29e9fa0eeb94df0",
@@ -79,8 +79,8 @@ const HASHES = {
   "./vendor/foliate-js/vendor/fflate.js": "e63bcc21f83a43e5f71d5cbefd351ff4",
   "./academy.html": "9c6de2f5fd2634d07d9c0e0a6dc9ebe7",
   "./academy-app.js": "8f943cfa4b1bbb60bc8d83d4304d9978",
-  "./strings-academy.js": "f37d79cf5ac7d98bb440ae9674029bd8",
-  "./core.js": "83187fb488f59c21ca89e5bf26ab00f6",
+  "./strings-academy.js": "90d6a7b1feccb65c982b29e0e8fc4106",
+  "./core.js": "ed4294691061de09695e04d3a3d70ac3",
   "./auth.js": "79a20d2f197b870f17eeaa23b3331620",
   "./shell.js": "f8108e1ea0fe5c4b4213fa5fcf23f17f",
   "./logo-academy.webp": "1861cb325f7ac8b9a82f90ef41e2b940",
@@ -89,7 +89,7 @@ const HASHES = {
   "./icon-academy-192.png": "b82b5761fdea121b4c7517b5846c4933",
   "./apple-touch-academy.png": "75c0b94a544390ed9ae20cc3f86f0ead",
   "./favicon-academy-48.png": "f6cbfb6ef0edd6cb50bfd3ab8cb69ce2",
-  "./studio.js": "d4302afcd7fde5de31ae14e7e6e0c6ea",
+  "./studio.js": "0620652dc0c710a9a15e9dd449a40a9d",
   "./studio.css": "43edbc5f0316ded7dc5a5ffbba4aa734",
   "./studionet.js": "45ac39bcc1c0432636f7a1396cf8bb66",
   "./studioplay.js": "fa13dec4bee26a2430fdc6605a0a6fd3",
@@ -104,7 +104,7 @@ const HASHES = {
   "./studio.html": "53863190ddbad03a89972f31cf047782",
   "./studio-app.js": "dc8059efc671aac02890343ef0ea8582",
   "./nativeapps.js": "38bca90d2e90a35888f5772f96be033a",
-  "./strings-studio.js": "0e80f55bb1cf42686254d711b75dd547",
+  "./strings-studio.js": "3857ce7bd2aaef010d82ad3f3738f631",
   "./logo-studio.webp": "0d7c2fa06f0d037782ba1371411e641a",
   "./logo-studio-lg.webp": "607346abe8a670fb1a60499d52575398",
   "./face-studio.webp": "b26a0f320bf8b5ca69526c8275a9e940",
@@ -115,7 +115,7 @@ const HASHES = {
   "./cashflow-app.js": "f13b3182dc0da5df43922c5c79d13bdb",
   "./cashflow.js": "3f9ed14bc733ab8a72f08e954e32080b",
   "./cashflow.css": "6d697a67077c9631f7a849a55b9283cd",
-  "./strings-cashflow.js": "3594159b417b3d982bfa929ac6540c88",
+  "./strings-cashflow.js": "3f1aa09e90894e1352f83d1360939c76",
   "./logo-cashflow.webp": "fdd001e0dc9d0a80c30961d58864ad96",
   "./logo-cashflow-lg.webp": "4988d060c48fbdf3f6de792f1237c710",
   "./icon-cashflow-192.png": "cf3bed681a924e2fbecc04893a92f5bf",
