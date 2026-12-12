@@ -147,6 +147,9 @@ t('העובד: חבילות ההדגמה ומה שרק הן גוררות — ל�
   const wd = read('infra/worker/Dockerfile');
   assert.match(wd, /find_spec\(m\)\], 'excludes\.txt'/, 'בדיקת עשן בבנייה: החבילות לא הותקנו');
   assert.ok(!/pip==25/.test(wd), 'pip 25 בתמונה');
+  // הנעילה בלי החבילות המושמטות — pip שפותר מחדש את התלויות של qwen-asr ידרוש אותן ויפיל את הבנייה (12/12/2026)
+  const deps = wd.slice(wd.indexOf('AS deps'), wd.indexOf('AS aligner'));
+  assert.match(deps, /pip install [^\n]*--no-deps --require-hashes/, 'התקנת הנעילה הראשית עם --no-deps');
   // audio-separator מייבא pydub ישירות — אחרי ההסרה מהנעילה הראשית הוא בנעילת הקריוקי
   const main = read('infra/worker/requirements.lock'), kar = read('infra/worker/requirements-karaoke.lock');
   assert.ok(pin(main, 'pydub') || pin(kar, 'pydub'), 'pydub זמין ל־audio-separator');
