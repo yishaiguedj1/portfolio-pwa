@@ -23,7 +23,7 @@ ok(firstLayer && /^@layer\s+invglass,\s*acglass,\s*glassbtn,\s*stglass;$/.test(f
 const GB = /(?:^|[\s,(])\.(?:st-btn|st-plus|st-outb|st-pl-b|st-se-b|st-cpill|st-mini|st-jobs-more|tab-disc|tab-glow)(?![\w-])[^{,]*\{[^}]*(?:background|box-shadow|backdrop-filter)\s*:/m;
 const gi = studio.indexOf('href="glass-btn.css"'), si = studio.indexOf('<link rel="stylesheet" href="studio-glass.css">'), ci = studio.indexOf('href="studio.css"');
 ok(gi > 0 && si > gi && ci > si, 'studio.html: studio-glass.css אחרי glass-btn.css ולפני studio.css');
-for (const f of ['index.html', 'academy.html', 'admin.html', 'cashflow.html', 'move.html']) ok(!R(f).includes('studio-glass.css'), f + ' לא טוען את studio-glass.css (רק Studio)');
+for (const f of ['index.html', 'academy.html', 'admin.html', 'move.html']) ok(!R(f).includes('studio-glass.css'), f + ' לא טוען את studio-glass.css (רק Studio)');
 const sw = R('sw.js');
 const shell = (sw.match(/const APP_SHELL = \[[\s\S]*?\];/) || [''])[0];
 ok(shell.includes("'./studio-glass.css'"), 'sw.js: studio-glass.css ב־APP_SHELL');

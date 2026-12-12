@@ -192,12 +192,12 @@ const zAdm = +(css.match(/html\.dk \.adm-side \{[^}]*z-index: (\d+)/) || [])[1];
 ok(zAdm === 899, 'מרכז הניהול: אותו סרגל באותה שכבה');
 
 /* ---------- 5. חיבור: כל הדפים, המטמון, הליבה, כפתורי הזכוכית ---------- */
-for (const [page, after] of [['index.html', 'glass-btn.css'], ['academy.html', 'library.css'], ['studio.html', 'studio.css'], ['admin.html', 'admin.css'], ['cashflow.html', 'cashflow.css']]) {
+for (const [page, after] of [['index.html', 'glass-btn.css'], ['academy.html', 'library.css'], ['studio.html', 'studio.css'], ['admin.html', 'admin.css']]) {
   const h = R(page), a = h.indexOf('href="' + after + '"'), d = h.indexOf('<link rel="stylesheet" href="desktop.css" media="(min-width: 600px)">');
   ok(a > 0 && d > a, page + ': desktop.css אחרי ' + after + ', עם media (בטלפון לא חוסם ציור)');
 }
 const sw = R('sw.js');
-for (const list of ['APP_SHELL', 'LIB_SHELL', 'STUDIO_SHELL', 'FLOW_SHELL']) {
+for (const list of ['APP_SHELL', 'LIB_SHELL', 'STUDIO_SHELL']) {
   const m = sw.match(new RegExp('const ' + list + ' = \\[[\\s\\S]*?\\];'));
   ok(m && m[0].includes("'./desktop.css'"), 'sw.js: desktop.css ב־' + list);
 }
