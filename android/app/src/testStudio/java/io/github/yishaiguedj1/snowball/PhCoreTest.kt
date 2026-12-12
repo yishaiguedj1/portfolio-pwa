@@ -131,6 +131,13 @@ class PhCoreTest {
         assertEquals("", PhCore.packSubs(listOf(L[1] to big), 100))
     }
 
+    /** 12/12/2026 (שלב ג): phStart לטיוטה בתור — "נשמרה בשרת", לא תקלה; כל שגיאה אחרת — תקלה */
+    @Test fun draftWait() {
+        assertTrue(PhCore.isDraftWait(org.json.JSONObject("{\"ok\":false,\"error\":\"draft\"}")))
+        assertFalse(PhCore.isDraftWait(org.json.JSONObject("{\"ok\":false,\"error\":\"no_files\"}")))
+        assertFalse(PhCore.isDraftWait(org.json.JSONObject("{\"ok\":true,\"state\":\"queued\"}")))
+    }
+
     /** 20/11/2026: תור עבודות — פריט של phq / phq2 (קישור להורדה בטלפון, base64url כמו b64 בדף) */
     @Test fun queueItems() {
         val P = "p0123456789abcdef"; val J = "j" + "A".repeat(20); val K = "k".repeat(43)
