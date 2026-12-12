@@ -26,18 +26,19 @@ ok(cn('MSFT') === 'Microsoft' && cn('META') === 'Meta Platforms' && cn('NOW') ==
 ok(cn('POLI.TA') === 'הפועלים' && (vm.runInContext('state.lang = "en"', sb), cn('POLI.TA') === 'Bank Hapoalim'), 'ת"א: שם בעברית / באנגלית לפי השפה');
 ok(/'longName', 'shortName'\]/.test(proxy) && /longName: meta\.longName \|\| meta\.shortName/.test(src), 'מניה שלא ברשימה: השם מ־Yahoo דרך השרתון');
 ok(/return cnt >= 5 && cnt <= w \* h \* 0\.8 && sum \/ cnt > 225;/.test(src) && /e\.light = logoIsLight\(e\.img\)/.test(src), 'לוגו לבן על שקוף (UNH/UBER/APP) מזוהה; לבן אטום (AAPL, v221) לא');
-ok(/ctx\.drawImage\(e\.inv \|\| e\.img,/.test(src) && /pie-leg-logo' \+ \(s\.cash \? ' cash' : e && e\.ready && e\.light \? ' inv'/.test(src) && /\.pie-leg-logo\.inv img \{ filter: invert\(1\); background: transparent; \}/.test(css), 'v173: לוגו לבן — מתהפך לשחור על אריח לבן, כמו בטאב המניות (עוגה ומקרא)');
-ok(/for \(const sc of \[1, 0\.9, 0\.82, 0\.76, 0\.7\]\)/.test(src) && /R = Math\.max\(R0 \* 0\.6, Math\.min\(R0, rho \+ H \* SC \* 0\.22\)\);/.test(src), 'v173: כל התוויות באותו גודל על מעגל אחד — מעט מניות במרכז הפרוסות, יותר מניות: המעגל מתרחק באחידות');
-ok(/const clash = \(p, q\) =>/.test(src) && /placed\.some\(\(o\) => clash\(o, g\)\)/.test(src), 'v173/v187: אין שתי תוויות שנוגעות זו בזו (שרשרת ב־posAt)');
+ok(/ctx\.drawImage\(e\.inv \|\| e\.img,/.test(src) && /pie-leg-logo' \+ \(s\.cash \? ' cash' : \(e && e\.ready && e\.light \? ' inv'/.test(src) && /\.pie-leg-logo\.inv img \{ filter: invert\(1\); background: transparent; \}/.test(css), 'v173: לוגו לבן — מתהפך לשחור על אריח לבן, כמו בטאב המניות (עוגה ומקרא)');
 ok(/pctTxt: pct\.toFixed\(1\) \+ '%'/.test(src), 'v172: אחוז עם ספרה עשרונית תמיד (18.1%)');
 ok(/ctx\.strokeStyle = surface; ctx\.lineWidth = gap;/.test(src), 'רווח דק בצבע הכרטיס בין הפרוסות');
 ok(/\.pie-leg-logo \{[^}]*width: 34px; height: 34px; border-radius: 10px;/.test(css), 'מקרא: לוגו גדול יותר, אריח מעוגל');
 ok(!/class="lg-full"/.test(src) && /#pieLegend li \{\s*display: grid; grid-template-columns: 30px 68px 1fr auto;/.test(css) && /<span class="lg-num"><span class="lg-pct">/.test(src), 'v770: מקרא בשורה אחת — לוגו · סימבול · פס · אחוז מעל השווי, בלי שם החברה');
 ok(/data-err="hide-self"/.test(src) && /im\.dataset\.err === 'hide-self'/.test(src), 'לוגו שלא נטען — נשארת האות, לא ריבוע ריק');
 ok(/const cashLast = \(x, y\) => \(x\.cash \? 1 : 0\) - \(y\.cash \? 1 : 0\) \|\| y\.value - x\.value;/.test(src) && /const ordered = slicesUnique\.slice\(\)\.sort\(cashLast\);/.test(src), 'v170: הפרוסות לפי גודל, מהגדולה ב־12 בשעון עם כיוון השעון (המזומן תמיד אחרון)');
-ok(/\.pie-leg-logo\.inv \.pie-leg-fb \{ display: none; \}/.test(css), 'v174: לוגו לבן מהופך — בלי האות מאחוריו');
+ok(/\.pie-leg-logo\.inv \.pie-leg-fb, \.pie-leg-logo\.ld \.pie-leg-fb \{ display: none; \}/.test(css), 'v174: לוגו לבן מהופך — בלי האות מאחוריו');
 ok(/\.pie-wrap \{ display: flex; justify-content: center; margin-inline: -20px; \}/.test(css) && /#pieChart \{ width: 100%; max-width: 560px;/.test(css), 'v175/v770: העוגה ברוחב הכרטיס כולו');
-ok(A('PIE_RANK_PALETTE').slice(0, 4).join() === '#8DC63F,#8FC1E3,#F46A5C,#C95CF5' && /x\.color = x\.cash \? PIE_CASH_COLOR : PIE_RANK_PALETTE\[rk\+\+ % PIE_RANK_PALETTE\.length\]/.test(src), 'v178: צבעי הפרוסות לפי הדירוג בתיק (ירוק, תכלת, אלמוגי, סגול…)');
+ok(A('PIE_RANK_PALETTE').slice(0, 4).join() === '#0088FF,#34C759,#FF8D28,#CB30E0' && A('PIE_RANK_PALETTE_DARK').length === A('PIE_RANK_PALETTE').length &&
+  /const pal = dark \? PIE_RANK_PALETTE_DARK : PIE_RANK_PALETTE;[\s\S]{0,90}x\.color = x\.cash \? PIE_CASH_COLOR : pal\[rk\+\+ % pal\.length\]/.test(src), '12/12/2026: צבעי הפרוסות לפי הדירוג — צבעי המערכת (כחול, ירוק, כתום, סגול…), בהיר וכהה');
+ok(new Set(A('PIE_RANK_PALETTE').map((c) => c.toUpperCase())).size === 12, '12/12/2026: 12 גוונים שונים בפלטה');
+ok(/\.pie-leg-logo\.ld \.pie-leg-fb/.test(fs.readFileSync(path.join(root, 'styles.css'), 'utf8')) && /classList\.add\('ld'\)/.test(src), '12/12/2026: לוגו שנטען במקרא — בלי האות מאחוריו (.ld)');
 const geom = { cx: 100, cy: 100, r: 40, R: 90, segs: [{ sym: 'A', a: -Math.PI / 2, a2: 0 }, { sym: 'B', a: 0, a2: 3 * Math.PI / 2 }] };
 ok(A('pieHitSym')(geom, 160, 40) === 'A' && A('pieHitSym')(geom, 40, 160) === 'B' && A('pieHitSym')(geom, 100, 100) === null && A('pieHitSym')(geom, 100, -10) === null, 'v178: זיהוי הפרוסה שנגעו בה (לא במרכז ולא מחוץ לטבעת)');
 ok(A('pieShade')('#000000', 0.5) === '#808080' && A('pieShade')('#FFFFFF', -0.5) === '#808080', 'v178: הבהרה/הכהיה של צבע');
@@ -69,6 +70,36 @@ ok(/#pieLegend li\.active \.pie-leg-logo \{ transform: scale\(1\.18\)/.test(css)
   ok(/const OUTER = segs\.length > 12;/.test(src) && /pieCalloutLayout\(items, w, w \* 1\.5, CHIP_H \* sc, colW0 \* sc, 12\)/.test(src) && /canvas\.style\.height = h \+ 'px';/.test(src), 'v183/v186: מעל 12 מניות — שבבים סביב העוגה, הקנבס מתארך לפי הצורך');
   ok(/const CHIP_H = LS \+ 2 \+ BUB_H;/.test(src) && /g\.chipW = Math\.max\(LS, g\.bubW\)/.test(src) && /if \(!g\.chip\) \{ \/\/ סימבול/.test(src) && !/const drawChip = /.test(src), 'v186: שבב אנכי — לוגו מעל בועת אחוז/שווי, בלי סימבול, אותו מצייר כמו במעט מניות');
 }
-ok(/g\.out = OUTER \|\| rho > \(holeOf\(R\) \+ R\) \/ 2 \+ 6;/.test(src) && /const len = Math\.min\(18, dist - edge - 3\);/.test(src) && /if \(dist <= edge \+ 6\) continue;/.test(src) && /if \(onSlice\) continue;/.test(src), 'v184/v186: במעט מניות — סיכה קצרה (≤18px) מקצה התווית לתוך הפרוסה; בלי קו כשהתווית יושבת בבירור על הפרוסה שלה');
-ok(/let R = R0, rho = ringAt\(R0, 0\.9\), ok = false;/.test(src) && /g\.y = Math\.sin\(t\) \* rho \+ dyShift;/.test(src) && /const logoOn = \(\) =>/.test(src) && /for \(let t = g\.a - 0\.35; t <= g\.a2 \+ 0\.35; t \+= 0\.02\)/.test(src) && /if \(g === segs\[0\]\) \{ th = g\.mid;/.test(src) && /for \(const sc of \[1, 0\.9, 0\.82, 0\.76, 0\.7\]\)/.test(src) && /g\.skip = false;/.test(src) && !/g\.skip = shown\.some/.test(src), 'v185/v188: שרשרת בסדר השעון — הגדולה מול הפרוסה; כל השאר: הלוגו על הפרוסה, הכי נגד כיוון השעון שאפשר בלי נגיעה (הבועה מותר לה לגלוש); תוויות קטנות יותר לפני יציאה מהטבעת; אף תווית לא נשמטת');
+ok(/const len = Math\.min\(18, dist - edge - 3\);/.test(src) && /if \(dist <= edge \+ 6\) continue;/.test(src) && /if \(onSlice\) continue;/.test(src), 'v184/v186: במעט מניות — סיכה קצרה (≤18px) מקצה התווית לתוך הפרוסה; בלי קו כשהתווית יושבת בבירור על הפרוסה שלה');
+// 12/12/2026 (בקשת המשתמש): עד 12 מניות — pieRingLayout: כל התוויות באותו גודל, באותו מרווח מחוץ לשפה,
+// מול אמצע הפרוסה; כשצפוף — הימנית נצמדת לצד הימני של הפרוסה שלה; בלי חפיפה; לוגו מחוץ לפרוסה — קו לקצה הקרוב שלה
+{
+  const m = src.match(/function pieRingLayout\(items, w, LS, H\) \{[\s\S]*?\n\}\n/);
+  ok(!!m, 'pieRingLayout קיימת');
+  const pieRingLayout = vm.runInNewContext('(' + m[0] + ')');
+  const TAU = Math.PI * 2, LS = 30, H = 30 + 2 + 14 + 2 + 31;
+  const mk = (pcts) => { let a = -Math.PI / 2; const tot = pcts.reduce((x, y) => x + y, 0);
+    return pcts.map((v) => { const it = { a, a2: a + v / tot * TAU, W: 52 }; a = it.a2; return it; }); };
+  const boxes = (L, items) => L.lx.map((x, i) => [[x - 15 * L.sc, L.ly[i] - 15 * L.sc, x + 15 * L.sc, L.ly[i] + 15 * L.sc],
+    [x - 26 * L.sc, L.ly[i] + 15 * L.sc, x + 26 * L.sc, L.ly[i] - 15 * L.sc + H * L.sc]]);
+  const hit = (A, B) => A.some((x) => B.some((y) => x[0] < y[2] && y[0] < x[2] && x[1] < y[3] && y[1] < x[3]));
+  const inSlice = (q, it) => { let t = q; while (t < it.a) t += TAU; while (t > it.a + TAU) t -= TAU; return t <= it.a2 + 1e-9; };
+  // תיק בפיזור כמו של המשתמש: 10 מניות + מזומן זעיר
+  const items = mk([18.2, 17.4, 15.4, 11.2, 9.9, 7.7, 7.3, 7.2, 4.2, 1.2, 0.4]);
+  const L = pieRingLayout(items, 380, LS, H);
+  ok(L.ok && L.sc >= 0.76 && L.R > 380 * 0.3, 'פריסה: גודל אחד לכולם (sc=' + L.sc + '), עוגה גדולה (R=' + Math.round(L.R) + ')');
+  const B = boxes(L, items);
+  let overlap = false; for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) if (hit(B[i], B[j])) overlap = true;
+  ok(!overlap, 'פריסה: אין שתי תוויות שנוגעות');
+  ok(B.every((b) => b.every((r) => { const nx = Math.max(r[0], Math.min(0, r[2])), ny = Math.max(r[1], Math.min(0, r[3])); return Math.hypot(nx, ny) >= L.R + 6.9; })), 'פריסה: כל התוויות מחוץ לשפה — באותו מרווח');
+  const big = items.map((it, i) => i).filter((i) => items[i].a2 - items[i].a > 0.6);
+  ok(big.every((i) => Math.abs(L.p[i] - (items[i].a + items[i].a2) / 2) < 0.2), 'פריסה: פרוסה גדולה — התווית מול אמצעה');
+  ok(items.slice(0, 9).every((it, i) => inSlice(L.p[i], it)), 'פריסה: כל תווית של פרוסה שיש לה מקום — בתוך הזווית של הפרוסה שלה');
+  // צפוף: שתי פרוסות קטנות — הימנית (עם כיוון השעון) זזה לצד הימני של שלה ולא יוצאת ממנה
+  const it2 = mk([30, 30, 6, 6, 28]); const L2 = pieRingLayout(it2, 380, LS, H);
+  ok(L2.p[3] > (it2[3].a + it2[3].a2) / 2 && inSlice(L2.p[3], it2[3]) && inSlice(L2.p[2], it2[2]), 'פריסה: כשצפוף — התווית הימנית נצמדת לצד הימני של הפרוסה שלה');
+  ok(/if \(thG > g\.a2\) \{[^\n]*\n\s+const ins = Math\.min\(0\.04, \(g\.a2 - g\.a\) \/ 2\), tgt = /.test(src) && /for \(const g of segs\) g\.h = H;/.test(src) && !/g\.mini/.test(src) && !/posAt/.test(src),
+    'לוגו מחוץ לזווית של הפרוסה — קו לקצה הקרוב שלה; בועה לכל מניה');
+  ok(/g\.x = L\.lx\[i\]; g\.y = L\.ly\[i\] \+ dy;/.test(src) && /state\.pieLayoutCache = \{ key: layKey, L: L \}/.test(src), 'drawPie משתמש ב־pieRingLayout, עם מטמון');
+}
 console.log('\n' + n + ' בדיקות עברו');
