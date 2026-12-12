@@ -110,11 +110,12 @@ RUN set -eu; \
 FROM ${PY_IMAGE} AS deps
 ARG TARGETARCH
 # אותן גרסאות בשתי הארכיטקטורות; לכל אחת קובץ נעול משלה (ה־hash של הגלגלים שונה) — infra/README.md
+# --no-deps: הנעילה היא הרשימה הסגורה המלאה (uv), כולל ההשמטות של excludes.txt — pip לא פותר מחדש (12/12/2026)
 COPY infra/worker/requirements.lock infra/worker/requirements-arm64.lock /tmp/
 RUN set -eu; lock=/tmp/requirements.lock; [ "$TARGETARCH" = arm64 ] && lock=/tmp/requirements-arm64.lock; \
     python -m venv /opt/vt \
  && /opt/vt/bin/pip install --no-cache-dir -q --upgrade 'pip>=26.2,<27' \
- && /opt/vt/bin/pip install --no-cache-dir -q --require-hashes --only-binary=:all: --no-binary=sox \
+ && /opt/vt/bin/pip install --no-cache-dir -q --no-deps --require-hashes --only-binary=:all: --no-binary=sox \
         --extra-index-url https://download.pytorch.org/whl/cpu -r "$lock" \
  && /opt/vt/bin/python -c "import numpy, soundfile, onnx, onnx_asr, torch, torchaudio, qwen_asr, anthropic, PIL, fontTools, yt_dlp, yt_dlp_ejs, curl_cffi; print('ok')" \
  && /opt/vt/bin/python -c "import importlib.util as u; assert not [m for m in ('gradio', 'flask', 'brotli', 'orjson') if u.find_spec(m)], 'excludes.txt'"
