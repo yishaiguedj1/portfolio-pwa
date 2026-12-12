@@ -234,7 +234,7 @@ ok(/sid: job\.spec\.bt === 1 \? null : ''/.test(api) && /sid: null \}, 30\)/.tes
     && D.normDr({ fu: 'x'.repeat(D.FU_MAX + 1) }).fu === '' && D.isDr({ srv: { dr: { dre: 1 } } }) && !D.isDr({ srv: { dr: null } }) && !D.isDr(null), 'normDr / isDr');
   ok(/dr: normDr\(s\.dr\),/.test(st), 'normJob: srv.dr נשמר (מהשרתון — drView)');
   const Q = new Function('const FU_MAX = 16000;\n' + cut('export function quSer', 'const qdrClone').replace(/export /g, '') + '\n'
-    + cut('const FP_SAMPLE', 'async function fileFp').replace(/export /g, '') + cut('const FU_DROP', 'const quForms').replace(/export /g, '') + '\nreturn { quFu, drUntil, fpAt };')();
+    + cut('const FP_SAMPLE', 'async function fileFp').replace(/export /g, '') + cut('const FU_DROP', 'const quForms').replace(/export /g, '') + '\nreturn { quFu, drUntil, fpAt, quFuForm, quEdSpec };')();
   const fu = JSON.parse(Q.quFu({ to: ['he'], fileObj: { big: 1 }, handle: 1, qx: 1, qe: 'j', subs: { bytes: 'x' }, mode: 'q', p: () => 1 }, 'tr'));
   ok(fu.k === 'tr' && fu.mode === 'q' && fu.to[0] === 'he' && !('fileObj' in fu) && !('handle' in fu) && !('qe' in fu) && !('subs' in fu) && !('p' in fu), 'quFu: הטופס בלי הקובץ, בלי מה שלא נשמר');
   const big = JSON.parse(Q.quFu({ a: 'x'.repeat(20000), mode: 'q' }, 'vi'));
@@ -254,7 +254,24 @@ ok(/sid: job\.spec\.bt === 1 \? null : ''/.test(api) && /sid: null \}, 30\)/.tes
   const sto = fs.readFileSync(path.join(root, 'studiostore.js'), 'utf8'), sn = fs.readFileSync(path.join(root, 'studionet.js'), 'utf8');
   ok(/o\.fp \? \{ fp: o\.fp \} : \{\}/.test(sto) && /r2_full\|draft_full\)/.test(sto) && /fp: o\.fp \|\| '' \}/.test(sn), 'ההעלאה: fp ל־r2up, ו־draft_full סופי (לא ניסיון חוזר)');
   ok(/if \(quMigDone \|\| !quOk\(\)\) return;/.test(st) && /if \(await quPut\(it\.f, it\.spec, true\)\) quDrDel\(it\);/.test(st), 'מעבר חד־פעמי: טיוטות מהמכשיר עוברות לשרת, ומה שעבר — נמחק מהמכשיר');
-  for (const k of ['studioQuFull', 'studioQuStUp', 'studioQuStOk', 'studioQuKeepT', 'studioQuKeepM', 'studioQuGoUp', 'studioErrDraft'])
+  // 6/12/2026 — שלב ב2: עריכה מכל מכשיר (הטופס מ־fu; השמירה — drEdit, המקור מה־spec שבשרת)
+  const base = { to: ['en'], out: { burn: true }, mode: 'b', fileObj: 1 };
+  const ff = Q.quFuForm(Q.quFu({ to: ['he', 'ar'], mode: 'q', terms: 'x', edl: { k: [[1, 2]] }, fileObj: { b: 1 }, qe: 'j', file: { name: 'a.mp4' } }, 'tr'), base, 'abcdefgh1');
+  ok(ff && ff.to.join() === 'he,ar' && ff.mode === 'q' && ff.terms === 'x' && ff.out.burn && ff.edl.k.length === 1 && ff.file.name === 'a.mp4' && ff.qd === 1 && ff.qu === 'abcdefgh1' && ff.qr === 1
+    && ff.fileObj === null && !('qe' in ff) && !('k' in ff), 'quFuForm: הטופס מ־fu מעל טופס חדש — בלי הקובץ, מסומן qr');
+  const fk = Q.quFuForm('{"k":"ka","to":"he","out":[1],"__proto__":{"pw":1}}', base, 'abcdefgh1');
+  ok(fk.ka === 1 && fk.to[0] === 'en' && fk.out.burn && fk.pw === undefined && Object.getPrototypeOf(fk) === Object.prototype, 'quFuForm: סוג מ־k, שדות שבורים — ברירת המחדל, בלי __proto__');
+  ok(Q.quFuForm('x', base, 'q') === null && Q.quFuForm('[1]', base, 'q') === null && Q.quFuForm('', base, 'q') === null, 'quFuForm: fu לא תקין — null');
+  const old = { src: 'url', url: 'https://a.b/c', name: 'n', size: 9, dur: 50, pick: { h: 720 }, qu: 'abcdefgh1', eng: 'api', bt: 1, mode: 'b', out: ['burn'] };
+  const es = Q.quEdSpec(old, { name: 'zz', size: 1, dur: 99, mode: 'q', out: [], to: ['he'], qu: 'abcdefgh1', eng: 'api', edl: { k: 1 } });
+  ok(es.src === 'url' && es.url === old.url && es.name === 'n' && es.dur === 50 && es.pick.h === 720 && es.mode === 'q' && !es.bt && !('edl' in es) && es.out.length === 0, 'quEdSpec: המקור והקטע מהשרת, ההגדרות מהטופס (bt שכובה — יורד)');
+  const esb = Q.quEdSpec({ src: 'subs', out: [], sdh: 'keep', qu: 'q1' }, { out: ['burn'], sdh: 'rm', mode: 'q' });
+  ok(esb.out.length === 0 && esb.sdh === 'keep' && esb.mode === 'q', 'quEdSpec: קובץ כתוביות — התוצרים ו־SDH מהשרת');
+  ok(/rec: r, f: quForms\.get\(r\.id\) \|\| quFuOf\(r\),/.test(st) && /if \(qeOn\(f\)\) return ui\.starting \? null : quEdSave\(f\);/.test(st) && /function quDrPrep\(f\) \{\n  if \(f\.qr\) return;/.test(st),
+    'הטיוטה נפתחת מכל מכשיר (fu); השמירה — quEdSave, בלי בדיקות קובץ ובלי העלאה');
+  ok(/startBtn\.disabled = !\(qeOn\(f\) \|\|/.test(st) && /startKa\.disabled = !\(qeOn\(f\) \|\|/.test(st) && /go1\.disabled = !\(qeOn\(f\) \|\|/.test(st), 'שלושת הטפסים: שמירה פתוחה בעריכה מרחוק');
+  ok(!/quUp\(/.test(cut('function quEdSave', 'const qeOn')), 'quEdSave: בלי העלאה (הקובץ עולה רק במכשיר שהוסיף)');
+  for (const k of ['studioQuFull', 'studioQuStUp', 'studioQuStOk', 'studioQuKeepT', 'studioQuKeepM', 'studioQuGoUp', 'studioErrDraft', 'studioQuEdNote'])
     ok((app.match(new RegExp('\\b' + k + ': "', 'g')) || []).length === 2, 'מחרוזת בשתי השפות: ' + k);
 }
 console.log('# ' + n + ' בדיקות');
