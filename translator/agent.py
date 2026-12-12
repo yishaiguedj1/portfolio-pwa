@@ -127,6 +127,11 @@ def host_info(busy: str = '') -> dict:
     except Exception:     # noqa: BLE001 — תצוגה בלבד
         pass
     try:
+        if _rm is not None:
+            hb['rm'] = rm_view()          # 12/12/2026 (הדלקת גל 3): מנהל המשאבים — מסך השרת
+    except Exception:     # noqa: BLE001 — תצוגה בלבד
+        pass
+    try:
         du = shutil.disk_usage(str(J.VT_WORK if J.VT_WORK.exists() else '/'))
         hb['disk'] = round(100 * du.used / du.total, 1)
         hb['free'] = round(du.free / 1e9, 1)
@@ -1301,6 +1306,20 @@ def rm_fit(slots: dict, lim: float) -> dict:
     if dv is not None:
         out['dv'] = dv
     return out
+
+
+def rm_view() -> dict:
+    """12/12/2026 (הדלקת גל 3 בשרת — docs/studio-scheduler-research.md §7.3): מה שבודקים אחרי ההדלקה, במסך השרת. Ledger.stats
+    (בתור, המתנות, השיא מול השריון, VmPeak מול התקרה הווירטואלית, הבלם, חריגות), ‏sm — תקרת העבודות, ‏ps — כמה asr.part.json
+    נשארו בלי שינוי יותר משעה (נכתב לכל היותר כל 15 שנ׳ בזמן תמלול, ונמחק בסיום — קובץ ישן = לא נמחק). מספרים בלבד."""
+    v = _rm.stats()
+    v['sm'] = slots_max()
+    try:
+        now = time.time()
+        v['ps'] = sum(1 for p in J.VT_WORK.glob('*/asr.part.json') if now - p.stat().st_mtime > 3600)
+    except OSError:
+        pass
+    return v
 
 
 def rm_start():
