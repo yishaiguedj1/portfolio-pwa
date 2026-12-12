@@ -170,6 +170,77 @@ class StatsTest(unittest.TestCase):
         self.assertEqual((v['h'], v['sm'], v['ps']), (0, 8, 1), 'רק קובץ שלא השתנה שעה נספר')
 
 
+class FairTest(unittest.TestCase):
+    """12/12/2026 (גל 4, §4.6): SNB_RM_FAIR — סבב בין משתמשים בשריון, SRPT עם aging; כבוי = FIFO כמו בגל 3."""
+
+    def lg(self, fair=True, cap=10000):
+        self.now = [1000.0]
+        return RM.Ledger(lambda: cap, lambda: 0.0, 1, now=lambda: self.now[0], fair=fair)
+
+    def order(self, L):
+        return [x['cid'] for x in L.queue()]
+
+    def test_off_is_fifo(self):
+        L = self.lg(fair=False)
+        L.mem_req('hold', 10000, 'align', u='aaaaaaaaaa', du=3600)
+        for c, u, du in (('a1', 'aaaaaaaaaa', 600), ('a2', 'aaaaaaaaaa', 600), ('b1', 'bbbbbbbbbb', 60)):
+            L.mem_req(c, 5000, 'asr', u=u, du=du)
+        self.assertEqual(self.order(L), ['a1', 'a2', 'b1'])
+        self.assertEqual(L.view()['fr'], 0)
+
+    def test_round_robin_and_srpt(self):
+        L = self.lg()
+        L.mem_req('hold', 10000, 'align', u='aaaaaaaaaa', du=3600)      # A מחזיק שלב כבד
+        L.mem_req('a1', 5000, 'asr', u='aaaaaaaaaa', du=600)
+        L.mem_req('a2', 5000, 'render', u='aaaaaaaaaa', du=600)         # צריבה — הכי קרוב לסוף
+        L.mem_req('b1', 5000, 'asr', u='bbbbbbbbbb', du=16200)          # 270 דק׳ — אבל ל־B אין כלום רץ
+        self.assertEqual(self.order(L), ['b1', 'a2', 'a1'], 'B קודם (פחות שלבים כבדים); אצל A — הצריבה לפני התמלול')
+        self.assertEqual(L.mem_pos('b1'), 1, 'המקום בתור (לטלפון) — לפי הסדר ההוגן')
+        L.mem_free('hold')
+        self.assertIsNone(L.mem_pos('b1'), 'התפנה — B נכנס ראשון, לא a1 שנכנס לפניו')
+        self.assertEqual(L.view()['fr'], 1)
+
+    def test_front_and_aging(self):
+        L = self.lg()
+        L.mem_req('hold', 10000, 'align', u='cccccccccc', du=60)
+        L.mem_req('long', 5000, 'asr', u='aaaaaaaaaa', du=16200)
+        self.now[0] += 30 * 60
+        L.mem_req('short', 5000, 'asr', u='aaaaaaaaaa', du=60)
+        self.assertEqual(self.order(L), ['short', 'long'], 'קצרה חדשה לפני ארוכה שחיכתה 30 דק׳')
+        self.now[0] += 31 * 60                                           # הארוכה חיכתה יותר משעה — לפני כולם
+        self.assertEqual(self.order(L), ['long', 'short'])
+        L.mem_req('again', 5000, 'align', u='bbbbbbbbbb', du=16200, front=True)
+        self.assertEqual(self.order(L)[0], 'again', 'מי שנעצר בבלם / חרג — ראשון')
+
+    def test_server_passes_user(self):
+        d = tempfile.mkdtemp(prefix='rmf')
+        lg = RM.Ledger(lambda: 10000, lambda: 0.0, 1, fair=True)
+        srv = RM.Server(Path(d) / 'rm.sock', lg, need=lambda k, du: 100, note=lambda *a: None).start()
+        self.addCleanup(srv.close)
+        c = RM.Client(Path(d) / 'rm.sock')
+        c.mem('asr', 60, mb=100, u='abcdef0123')
+        with lg.cv:
+            self.assertEqual([v['u'] for v in lg.mem.values()], ['abcdef0123'])
+        c.free(rss=50)
+        c2 = RM.Client(Path(d) / 'rm.sock')
+        c2.mem('asr', 60, mb=100, u='../../etc')                       # לא hash — נשמר ריק
+        with lg.cv:
+            self.assertEqual([v['u'] for v in lg.mem.values()], [''])
+        c.close()
+        c2.close()
+
+    def test_flag_and_job_env(self):
+        with mock.patch.dict(os.environ, {'SNB_RM_FAIR': 'on'}):
+            self.assertTrue(RM.fair_on())
+        with mock.patch.dict(os.environ, {'SNB_RM_FAIR': ''}):
+            self.assertFalse(RM.fair_on())
+        src = (HERE / 'job.py').read_text(encoding='utf-8')
+        self.assertIn("u=os.environ.get('SNB_UH', '')", src)
+        ag = (HERE / 'agent.py').read_text(encoding='utf-8')
+        self.assertIn("env['SNB_UH'] = self.jb['uh']", ag)
+        self.assertIn("fair=RM.fair_on()", ag)
+
+
 class SockBase(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix='rm')

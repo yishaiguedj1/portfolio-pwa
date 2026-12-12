@@ -2168,8 +2168,14 @@ async function server(req, res, body, deps) {
       if (!quN.has(q)) quN.set(q, S.quBusy(await query(deps, 'studioJobs', { qu: q }, 100).catch(() => []), q, now));
       return quN.get(q) >= S.QU_PAR;
     };
+    // 12/12/2026 (גל 4 של מנהל העבודות — docs/studio-scheduler-research.md §7.4): הדגל st_fair — סבב בין משתמשים, תקרה למשתמש
+    // כשאחרים מחכים, וקצרות קודם עם aging (S.fairOrder). מה שרץ לכל משתמש — מ־fairRun במסמך השרת (נכתב בלקיחה, בלי קריאה
+    // נוספת). המחלקות של היום נשמרות: חצי מחיר שחזר, ואחר כך עבודת הבדיקה והניתוח בסוף. רק הסדר משתנה (4א, סוג א)
+    const fair = qd.length > 1 && await flagOn(deps, 'st_fair', now).catch(() => false);
+    const order = fair ? S.fairOrder(qd, S.fairRunning(srv.fairRun, hb.js), hb.rm && hb.rm.sm, now,
+      (j) => (S.btBack(j, br, lost) ? 0 : 4) + (j.sm === 1 ? 2 : 0) + ((j.spec || {}).vi === 1 ? 1 : 0)) : qd;
     let hol = null;   // 4/12/2026: הראשונה שלא נכנסה (ראש התור) — רק לה נכתב למה היא מחכה
-    for (const job of qd) {
+    for (const job of order) {
       if (!apiJob(job) || S.effState(job, now).state !== 'queued') continue;
       if (ptJob(job)) continue;   // 25/10/2026: הטלפון לוקח אותה בעצמו (phClaim)
       if (job.spec && job.spec.vi === 1 && hb.vi !== 1) continue;
@@ -2202,10 +2208,11 @@ async function server(req, res, body, deps) {
       const fx = Object.assign(hb.cpu > 0 ? { hc: Math.round(hb.cpu) } : {}, { cc: Math.max(0, Math.round(hb.nj || 0)) });
       const got = await patchIf(deps, 'studioJobs', job.id, Object.assign({ sid: p.sid, pk: now, vw: 0, bw: 0, qw: null, qt: null, capc: Math.round(cap * 100), kh: S.keyHash(key), kx: now + S.KEY_TTL, updated: now }, fx, S.bwAcc(job, now), lost.includes(job.id) ? { bl: (Number(job.bl) || 0) + 1 } : {}), job._ut);
       if (!got) continue;
-      await patchDoc(deps, 'studioServers', p.sid, Object.assign(seen, { job: job.id }));
+      // 12/12/2026: uh (בתשובה) — המשתמש כ־hash קצר, לסבב במנהל המשאבים בשרת (rm.Ledger.queue, ‏SNB_RM_FAIR)
+      await patchDoc(deps, 'studioServers', p.sid, Object.assign(seen, { job: job.id, fairRun: S.fairRunAdd(srv.fairRun, hb.js, job.id, job.uid) }));   // 12/12/2026: fairRun — גם כשהדגל כבוי, כדי שבהדלקה הספירה כבר נכונה
       const dur = job.spec && job.spec.dur > 0 ? Math.round(job.spec.dur) : 0;
       const mk = S.memClass(job);   // 18/11/2026: המסלול לזיכרון (קריוקי / ניתוח בעברית / אוטומטי) — agent.py ‏mem_kind
-      return res.status(200).json({ ok: true, job: Object.assign({ id: job.id, key, kind: job.kind }, dur ? { dur } : {}, mk ? { mk } : {}, job.spec && job.spec.vi === 1 ? Object.assign({ vi: 1 }, job.spec.vo === 1 || job.spec.vj === 1 || job.spec.vp === 1 ? { vo: 1 } : {}) : {}), now });   // vi — הסוכן: perf_kind / MEM_PRIOR['vi']; vo — "אמת שוב", השופט בזוגות וטיוטת הייחוס (PR 1.6): קל, בלי סרטון, לא מלמד את הזיכרון
+      return res.status(200).json({ ok: true, job: Object.assign({ id: job.id, key, kind: job.kind, uh: S.fairUh(job.uid) }, dur ? { dur } : {}, mk ? { mk } : {}, job.spec && job.spec.vi === 1 ? Object.assign({ vi: 1 }, job.spec.vo === 1 || job.spec.vj === 1 || job.spec.vp === 1 ? { vo: 1 } : {}) : {}), now });   // vi — הסוכן: perf_kind / MEM_PRIOR['vi']; vo — "אמת שוב", השופט בזוגות וטיוטת הייחוס (PR 1.6): קל, בלי סרטון, לא מלמד את הזיכרון
     }
     // שרת שעדיין מריץ עבודה (nj) ושאל אם יש עוד — העבודה שלו נשארת רשומה. 27/10/2026: בלי שינוי — לא כותבים (seenDue)
     const clr = !(hb.nj > 0) && !!srv.job;

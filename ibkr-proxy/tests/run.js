@@ -1467,6 +1467,59 @@ function stubFetch(text, status = 200) {
     if (oldM !== undefined) process.env.MISTRAL_API_KEY = oldM;
   }
 
+  /* ---------- 12/12/2026: גל 4 של מנהל העבודות — תור הוגן (S.fairOrder, הדגל st_fair) ---------- */
+  {
+    const S = require('../lib/studio');
+    const T = 1e13, M = 6e4;
+    const J = (id, uid, dur, ago, x) => Object.assign({ id, uid, kind: 'tr', spec: { dur: dur * 60 }, fired: T - ago * M }, x || {});
+    const ids = (l) => l.map((j) => j.id).join(',');
+    // סבב: A שלח שלוש לפני B — B לא מחכה לכולן
+    const q1 = [J('a1', 'A', 30, 30), J('a2', 'A', 30, 29), J('a3', 'A', 30, 28), J('b1', 'B', 30, 5)];
+    ok(ids(S.fairOrder(q1, {}, 8, T)) === 'a1,b1,a2,a3', 'תור הוגן: סבב בין משתמשים — B נכנס אחרי הראשונה של A');
+    // מה שכבר רץ נספר: ל־A שתיים רצות — B ראשון
+    ok(ids(S.fairOrder(q1, { [S.fairUh('A')]: 2 }, 8, T))[0] === 'b', 'תור הוגן: מי שיש לו פחות עבודות פעילות — ראשון');
+    // תקרה: N=4, שני משתמשים מחכים → 2 לכל אחד; A עם 2 רצות — כל העבודות של A אחרי B (לא נחסמות)
+    const q2 = [J('a1', 'A', 10, 30), J('b1', 'B', 60, 5), J('b2', 'B', 60, 4), J('b3', 'B', 60, 3)];
+    ok(ids(S.fairOrder(q2, { [S.fairUh('A')]: 2 }, 4, T)) === 'b1,b2,a1,b3', 'תור הוגן: תקרה למשתמש — A בתקרה, B עד שהוא מגיע אליה, ואז שוב לפי מי שפחות');
+    // משתמש אחד בלבד — בלי תקרה, קצרות קודם
+    const q3 = [J('l', 'A', 270, 10), J('s', 'A', 10, 5), J('m', 'A', 60, 8)];
+    ok(ids(S.fairOrder(q3, { [S.fairUh('A')]: 7 }, 4, T)) === 's,m,l', 'תור הוגן: משתמש אחד — קצרות קודם (SRPT), בלי תקרה');
+    // aging: ארוכה שחיכתה — 270 − 2×140 < 10
+    ok(ids(S.fairOrder([J('l', 'A', 270, 140), J('s', 'A', 10, 1)], {}, 4, T)) === 'l,s', 'תור הוגן: aging — הארוכה שחיכתה מספיק עוקפת קצרה חדשה');
+    ok(ids(S.fairOrder([J('s', 'A', 1, 0), J('o', 'A', 600, 125)], {}, 4, T)) === 'o,s' && S.fairSize(J('o', 'A', 600, 125), T) < S.fairSize(J('o2', 'A', 1, 119), T),
+      'תור הוגן: חיכתה שעתיים — לפני כולן');
+    // "לראש התור" של המשתמש — ראשון אצלו, גם כשארוכה
+    ok(ids(S.fairOrder([J('s', 'A', 5, 5), J('top', 'A', 200, 1, { qo: T - 99 * M })], {}, 4, T)) === 'top,s', 'תור הוגן: "לראש התור" (qo) נשמר בתוך המשתמש');
+    // המחלקות של היום: חצי מחיר שחזר (0) לפני הכל, ניתוח/בדיקה בסוף — גם כשהמשתמש "חייב" סבב
+    const cls = (j) => (j.bb ? 0 : 4) + (j.sm === 1 ? 2 : 0) + ((j.spec || {}).vi === 1 ? 1 : 0);
+    const q4 = [J('vi', 'B', 5, 50, { spec: { dur: 300, vi: 1 } }), J('sm', 'B', 1, 60, { sm: 1 }), J('a1', 'A', 30, 10), J('bw', 'A', 60, 3, { bb: 1 })];
+    ok(ids(S.fairOrder(q4, {}, 8, T, cls)) === 'bw,a1,vi,sm', 'תור הוגן: המחלקות נשמרות — חצי מחיר שחזר ראשון, ניתוח ובדיקה בסוף');
+    // אורך לא ידוע = שעה; גיליון/העתקה = דקה; לא משנה את המערך המקורי
+    const q5 = [J('u', 'A', 0, 1, { spec: {} }), J('ai', 'A', 0, 1, { kind: 'ai', spec: {} }), J('h', 'A', 50, 1)];
+    const before = ids(q5);
+    ok(ids(S.fairOrder(q5, {}, 4, T)) === 'ai,h,u' && ids(q5) === before && S.fairOrder(null, {}, 4, T).length === 0, 'תור הוגן: אורך לא ידוע = שעה, AI = דקה; טהורה');
+    // fairRun: [מזהה, uh] — רק מה שהסוכן מדווח שאצלו; בלקיחה — החדשה נוספת, הישנות שסיימו יוצאות, עד FAIR_RUN_MAX
+    const ua = S.fairUh('A'), ub = S.fairUh('B');
+    ok(/^[0-9a-f]{10}$/.test(ua) && ua !== ub && !ua.includes('A'), 'fairRun: hash קצר של המשתמש, לא ה־uid');
+    const fr = [['j1', ua], ['j2', ua], ['j3', ub], 'x', [1, 2]];
+    ok(JSON.stringify(S.fairRunning(fr, ['j1', 'j3'])) === JSON.stringify({ [ua]: 1, [ub]: 1 }) && S.fairRunning(fr, null)[ua] === 2 && JSON.stringify(S.fairRunning(null, [])) === '{}',
+      'fairRunning: סופר לפי משתמש רק את מה שרץ (hb.js); בלי js — הכל');
+    const added = S.fairRunAdd(fr, ['j1'], 'j9', 'B');
+    ok(JSON.stringify(added) === JSON.stringify([['j1', ua], ['j9', ub]]), 'fairRunAdd: מה שסיים יוצא, החדשה נוספת');
+    let big = []; for (let i = 0; i < 40; i++) big = S.fairRunAdd(big, null, 'j' + i, 'A');
+    ok(big.length === S.FAIR_RUN_MAX && big[big.length - 1][0] === 'j39' && S.JSON_FIELDS.includes('fairRun'), 'fairRunAdd: עד FAIR_RUN_MAX; fairRun נשמר כשדה JSON (מערך של מערכים לא נכנס ל־Firestore)');
+    // השרתון: הדגל כבוי = qd כמו היום; דלוק — fairOrder עם המחלקות של היום; fairRun נכתב בכל לקיחה
+    const api = require('fs').readFileSync(require('path').join(__dirname, '..', 'api', 'studio.js'), 'utf8');
+    ok(/const fair = qd\.length > 1 && await flagOn\(deps, 'st_fair', now\)/.test(api) && /const order = fair \? S\.fairOrder\(qd, S\.fairRunning\(srv\.fairRun, hb\.js\)/.test(api)
+      && /: qd;\n\s*let hol = null;[^\n]*\n\s*for \(const job of order\)/.test(api) && /fairRun: S\.fairRunAdd\(srv\.fairRun, hb\.js, job\.id, job\.uid\)/.test(api)
+      && /\(S\.btBack\(j, br, lost\) \? 0 : 4\) \+ \(j\.sm === 1 \? 2 : 0\) \+ \(\(j\.spec \|\| \{\}\)\.vi === 1 \? 1 : 0\)/.test(api),
+    'תור הוגן בשרתון: מאחורי st_fair, אותן מחלקות, ו־fairRun בלקיחה');
+    ok(/job: Object\.assign\(\{ id: job\.id, key, kind: job\.kind, uh: S\.fairUh\(job\.uid\) \}/.test(api) && S.normRm({ h: 0, cap: 9, fr: 1 }).fr === 1 && S.normRm({ h: 0, cap: 9, fr: 7 }).fr === undefined,
+      'תור הוגן בשרת: uh (hash) בתשובה לעובד — לסבב בשריון; fr בדופק');
+    const SF = require('../lib/sysflags');
+    ok(SF.flagOn({}, 'st_fair') === false && SF.flagOn({ flOn: 'st_fair' }, 'st_fair') === true, 'st_fair: כבוי כברירת מחדל, נדלק במרכז הניהול');
+  }
+
   /* ---------- v355: סטודיו התרגום — /api/studio (Firestore, Drive, Google ו־Anthropic מדומים) ---------- */
   {
     const crypto = require('crypto');

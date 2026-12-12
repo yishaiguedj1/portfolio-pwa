@@ -311,6 +311,67 @@ function quTop(jobs, now) {
   const ks = (Array.isArray(jobs) ? jobs : []).filter((j) => quWaiting(j, now)).map(quKey).filter((k) => k > 0);
   return (ks.length ? Math.min(...ks) : now) - 1;
 }
+/* 12/12/2026 (גל 4 של מנהל העבודות — docs/studio-scheduler-research.md §4.6, §7.4): הוגנות בתור. עד היום — לפי הסדר
+   (quKey) בלבד: משתמש ששלח עשרה פרקים לפני אחר, האחר חיכה לכולם. עכשיו (הדגל st_fair, כבוי כברירת מחדל):
+   - **סבב בין משתמשים:** בכל תור, המשתמש שיש לו הכי מעט עבודות פעילות בשרת (רצות + מה שכבר נבחר בסבב הזה) — ראשון.
+   - **תקרה למשתמש כשאחרים מחכים:** ⌈N ÷ מספר המשתמשים שמחכים⌉ עבודות פעילות; מי שהגיע אליה — אחרי כולם (לא נחסם:
+     אם אף אחד אחר לא נכנס, השרת לא עומד ריק).
+   - **קצרות קודם (SRPT) עם aging:** בתוך המשתמש, ובשוויון בין משתמשים — האורך בדקות פחות FAIR_AGE_K × דקות ההמתנה; עבודה
+     שחיכתה FAIR_OLD_MS — לפני כולן, לפי הסדר. "לראש התור" (qo) של המשתמש — תמיד ראשון אצלו, בסדר שלו.
+   משנה רק את הסדר — לא מה שמחושב (סעיף 4א, סוג א). המחלקות של היום נשמרות (cls: חצי מחיר שחזר, בדיקה, ניתוח). טהורה */
+const FAIR_AGE_K = 2;                 // כל דקת המתנה = 2 דקות פחות באורך
+const FAIR_OLD_MS = 2 * 3600e3;       // חיכתה שעתיים — לפני כולן (לפי הסדר)
+const FAIR_DUR_DEF = 60;              // אורך לא ידוע — שעה
+const FAIR_N_DEF = 4;                 // כמה עבודות במקביל כשהעובד לא מדווח (hb.rm.sm)
+const FAIR_RUN_MAX = 16;
+const fairUh = (uid) => crypto.createHash('sha256').update('fair|' + String(uid || '')).digest('hex').slice(0, 10);
+function fairSize(j, now) {
+  const w = Math.max(0, now - (Number(j.fired) || Number(j.created) || now));
+  if (w >= FAIR_OLD_MS) return -1e9 + w / -6e4;     // הוותיקה מכולן ראשונה
+  const d = Number((j.spec || {}).dur) > 0 ? Number(j.spec.dur) / 60 : j.kind === 'ai' || j.kind === 'dx' ? 1 : FAIR_DUR_DEF;
+  return d - FAIR_AGE_K * (w / 6e4);
+}
+/* עבודות שרצות בשרת לכל משתמש — מהרשימה במסמך השרת (fairRun: [מזהה, uh], נכתבת בלקיחה), רק מה שהסוכן מדווח שאצלו (hb.js) */
+function fairRunning(list, js) {
+  const out = {};
+  for (const x of Array.isArray(list) ? list : []) {
+    if (!Array.isArray(x) || typeof x[0] !== 'string' || typeof x[1] !== 'string') continue;
+    if (Array.isArray(js) && !js.includes(x[0])) continue;
+    out[x[1]] = (out[x[1]] || 0) + 1;
+  }
+  return out;
+}
+/* הרשימה אחרי לקיחה: מה שעוד רץ (hb.js) + החדשה, לכל היותר FAIR_RUN_MAX */
+function fairRunAdd(list, js, id, uid) {
+  const keep = (Array.isArray(list) ? list : []).filter((x) => Array.isArray(x) && typeof x[0] === 'string' && x[0] !== id
+    && (!Array.isArray(js) || js.includes(x[0])));
+  return keep.concat([[id, fairUh(uid)]]).slice(-FAIR_RUN_MAX);
+}
+function fairOrder(qd, run, n, now, cls) {
+  const jobs = Array.isArray(qd) ? qd : [];
+  const c = typeof cls === 'function' ? cls : () => 0;
+  const users = new Set(jobs.map((j) => fairUh(j.uid)));
+  const cap = users.size >= 2 ? Math.ceil(Math.max(1, Number(n) || FAIR_N_DEF) / users.size) : Infinity;
+  const busy = Object.assign({}, run || {});
+  const sz = new Map(jobs.map((j) => [j, fairSize(j, now)]));
+  const inUser = (a, b) => ((Number(a.qo) > 0 ? 0 : 1) - (Number(b.qo) > 0 ? 0 : 1))
+    || (Number(a.qo) > 0 && Number(b.qo) > 0 ? quKey(a) - quKey(b) : sz.get(a) - sz.get(b) || quKey(a) - quKey(b));
+  const out = [];
+  for (const k of [...new Set(jobs.map(c))].sort((a, b) => a - b)) {
+    const by = new Map();
+    for (const j of jobs) if (c(j) === k) { const u = fairUh(j.uid); if (!by.has(u)) by.set(u, []); by.get(u).push(j); }
+    for (const l of by.values()) l.sort(inUser);
+    while (by.size) {
+      const all = [...by.keys()], ok = all.filter((u) => (busy[u] || 0) < cap), pool = ok.length ? ok : all;
+      pool.sort((a, b) => (busy[a] || 0) - (busy[b] || 0) || sz.get(by.get(a)[0]) - sz.get(by.get(b)[0]) || quKey(by.get(a)[0]) - quKey(by.get(b)[0]));
+      const u = pool[0], l = by.get(u);
+      out.push(l.shift());
+      busy[u] = (busy[u] || 0) + 1;
+      if (!l.length) by.delete(u);
+    }
+  }
+  return out;
+}
 /* השינוי לפעולה: hold — מושהית; run — חוזרת (sid '' רק כשהיא כבר בתור לשרת; בהעלאה — queueApi קובע); top — qo */
 function quPatch(j, a, now, top) {
   if (a === 'hold') return j.qh ? null : { qh: now, sid: null };
@@ -2113,7 +2174,7 @@ function normMp(m) {
 /* 12/12/2026 (הדלקת גל 3 בשרת — docs/studio-scheduler-research.md §7.3): מנהל המשאבים למסך השרת (translator/agent.py — rm_view,
    ‏rm.Ledger.stats). h/w/c — בשלב כבד, מחכים לשריון, מחכים לאסימון; mb/cap — שמור ותקרה (MB); kl — שלבים שנעצרו בבלם; hn — כמה
    פעמים הזיכרון עלה מעל 85%; wn/wx/wa — שריונות שחיכו ≥5 שנ׳, המרבי והממוצע (שנ׳); n/bd — שלבים שנמדדו ושחרגו; pr/pv — השיא
-   מול השריון ו־VmPeak מול התקרה הווירטואלית (%), ו־prk/pvk — הפקודה; sm — תקרת העבודות; ps — asr.part.json שנשארו. מספרים
+   מול השריון ו־VmPeak מול התקרה הווירטואלית (%), ו־prk/pvk — הפקודה; sm — תקרת העבודות; ps — asr.part.json שנשארו; fr — תור הוגן בשריון (SNB_RM_FAIR, גל 4). מספרים
    וקודי פקודה בלבד */
 const RM_CMD = /^[a-z][a-z0-9-]{0,15}$/;
 function normRm(m) {
@@ -2121,7 +2182,7 @@ function normRm(m) {
   const n = (x, hi) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= hi ? Math.round(x) : null);
   const o = {};
   for (const [k, hi] of [['h', 64], ['w', 64], ['c', 64], ['mb', 4e6], ['cap', 4e6], ['kl', 1e6], ['hn', 1e6], ['wn', 1e3], ['wx', 1e6],
-    ['wa', 1e6], ['n', 1e3], ['bd', 1e3], ['pr', 1e4], ['pv', 1e4], ['sm', 64], ['ps', 1e4]]) {
+    ['wa', 1e6], ['n', 1e3], ['bd', 1e3], ['pr', 1e4], ['pv', 1e4], ['sm', 64], ['ps', 1e4], ['fr', 1]]) {
     const v = n(m[k], hi);
     if (v != null) o[k] = v;
   }
@@ -2273,7 +2334,7 @@ function normUtl(o) {
   for (const k of UTL_KEYS) { const v = Number(o[k]); if (Number.isFinite(v) && v >= 0 && v <= 1e11) out[k] = Math.round(v); }
   return Object.keys(out).length ? out : null;
 }
-const JSON_FIELDS = ['mon', 'qw', 'bq', 'btx', 'uh', 'sto', 'upv', 'spec','fa', 'fv', 'fsu', 'fo', 'sess', 'prog', 'fh', 'use', 'qa', 'ck', 'use0', 'tw', 'ns', 'fb', 'ls', 'al', 'hb', 'rl', 'mu', 'fr', 'inc', 'mi', 'tr', 'pv', 'q', 'ij', 'jd', 'tg', 'sc', 'et', 'ep', 'wp', 'gl', 'nt', 'nh', 'thr', 'sh', 'rh', 'gd', 'gq', 'fc', 'vh', 'fq', 'hl', 'hla', 'rvf', 'fil', 'cp', 'lx', 'eh', 'lr', 'ux', 'utl', 'pbr', 'fph', 'pbn', 'fpw', 'ppr', 'urt', 'wpo', 'fsr', 'vst', 'vcp', 'vsm', 'fvi', 'vrf', 'vq', 'fvj', 'vjd', 'vref', 'vpd', 'hs', 'vlib', 'dsq', 'sqo', 'mcp'];   // 4/12/2026: טיוטות התור — dsq/sqo (מפתחות ב־sq/), mcp (העתקה בחלקים; mc תפוס — studioStats.mc)   // 17/11/2026: vlib = נשמר בספרייה ב־Drive (התיקייה, המניפסט, R2 → Drive)   // 16/11/2026: hs = כתוביות צרובות במקור   // PR 1.6: fvj = הזוגות של עבודת השופט, vjd = מה שהשופט מצא, vref = עותק הייחוס לשופט, vpd = טיוטת הייחוס (ה5); vrf = חבילת הייחוס של ניתוח בסט הזהב, vq = הציון מולה   // PR 1.2ג: fvi = ה־vi.json של ההורה לעבודת "אמת שוב"   // 9/11/2026: vsm = סיכום הניתוח (מספרים)   // 29/10/2026: vst = כמה מהסרטון ב־R2 בפעם האחרונה שזז (העלאה תקועה — upStallStep)   // 26/10/2026: fsr = רצועת הכתוביות שבקובץ, עזר להגהה   // 25/10/2026: ppr = ההתקדמות בטלפון לפני ההתחלה (שלב 2)   // 25/10/2026: fpw = המילים עם הזמנים מהטלפון (שלב 2)   // 24/10/2026: fph = קובץ המדידות מהטלפון, pbn = הצריבה בטלפון   // 22/10/2026: pbr = סיכום בדיקת קישור (studioProbe)   // 15/10/2026: מ׳3 — מה קרה אחרי העבודה (ux)   // 14/10/2026: מאגר הלמידה — עובדות מהעובד, היסטוריית הכשלים, הרשומה   // סבב 4: סימונים מהביקורת, מילות מילוי   // איכויות הצפייה   // v387: סט הזהב   // v384: מצב צל וזיהוי "המשך" חוזר   // v382: הערה לעובד   // v380: זיכרון המונחים   // שלב 4: מנויי התראות (Web Push)   // 10/10/2026: צפי הזמנים (דגימות + התוכנית של העבודה)   // v378: בדיקת המוכנות   // v377: יעדי השירות   // v375: שופט האיכות   // v374: מדד האיכות ושומר ההזרקות   // v373: עקיבה וגרסאות ההנחיות   // v371: תקלות ותקלה רחבה
+const JSON_FIELDS = ['mon', 'qw', 'fairRun', 'bq', 'btx', 'uh', 'sto', 'upv', 'spec','fa', 'fv', 'fsu', 'fo', 'sess', 'prog', 'fh', 'use', 'qa', 'ck', 'use0', 'tw', 'ns', 'fb', 'ls', 'al', 'hb', 'rl', 'mu', 'fr', 'inc', 'mi', 'tr', 'pv', 'q', 'ij', 'jd', 'tg', 'sc', 'et', 'ep', 'wp', 'gl', 'nt', 'nh', 'thr', 'sh', 'rh', 'gd', 'gq', 'fc', 'vh', 'fq', 'hl', 'hla', 'rvf', 'fil', 'cp', 'lx', 'eh', 'lr', 'ux', 'utl', 'pbr', 'fph', 'pbn', 'fpw', 'ppr', 'urt', 'wpo', 'fsr', 'vst', 'vcp', 'vsm', 'fvi', 'vrf', 'vq', 'fvj', 'vjd', 'vref', 'vpd', 'hs', 'vlib', 'dsq', 'sqo', 'mcp'];   // 4/12/2026: טיוטות התור — dsq/sqo (מפתחות ב־sq/), mcp (העתקה בחלקים; mc תפוס — studioStats.mc)   // 17/11/2026: vlib = נשמר בספרייה ב־Drive (התיקייה, המניפסט, R2 → Drive)   // 16/11/2026: hs = כתוביות צרובות במקור   // PR 1.6: fvj = הזוגות של עבודת השופט, vjd = מה שהשופט מצא, vref = עותק הייחוס לשופט, vpd = טיוטת הייחוס (ה5); vrf = חבילת הייחוס של ניתוח בסט הזהב, vq = הציון מולה   // PR 1.2ג: fvi = ה־vi.json של ההורה לעבודת "אמת שוב"   // 9/11/2026: vsm = סיכום הניתוח (מספרים)   // 29/10/2026: vst = כמה מהסרטון ב־R2 בפעם האחרונה שזז (העלאה תקועה — upStallStep)   // 26/10/2026: fsr = רצועת הכתוביות שבקובץ, עזר להגהה   // 25/10/2026: ppr = ההתקדמות בטלפון לפני ההתחלה (שלב 2)   // 25/10/2026: fpw = המילים עם הזמנים מהטלפון (שלב 2)   // 24/10/2026: fph = קובץ המדידות מהטלפון, pbn = הצריבה בטלפון   // 22/10/2026: pbr = סיכום בדיקת קישור (studioProbe)   // 15/10/2026: מ׳3 — מה קרה אחרי העבודה (ux)   // 14/10/2026: מאגר הלמידה — עובדות מהעובד, היסטוריית הכשלים, הרשומה   // סבב 4: סימונים מהביקורת, מילות מילוי   // איכויות הצפייה   // v387: סט הזהב   // v384: מצב צל וזיהוי "המשך" חוזר   // v382: הערה לעובד   // v380: זיכרון המונחים   // שלב 4: מנויי התראות (Web Push)   // 10/10/2026: צפי הזמנים (דגימות + התוכנית של העבודה)   // v378: בדיקת המוכנות   // v377: יעדי השירות   // v375: שופט האיכות   // v374: מדד האיכות ושומר ההזרקות   // v373: עקיבה וגרסאות ההנחיות   // v371: תקלות ותקלה רחבה
 function toFields(o) {
   const out = {};
   for (const [k, v] of Object.entries(o)) {
@@ -2314,5 +2375,5 @@ module.exports = { GR_ERRS, grOk, smView, smEdit, smClean, smName, smNorm, smGlH
   CK_STAGES, STALE_MS, RESUME_MAX, RECOVER_WAIT, AUTO_RESUME_MAX, BLOCK_ERRS, BLOCK_WAIT, isBlock, blockWait, EARLY_FAIL_MS, EARLY_WAIT, recoverWait, TRANSIENT_ERRS, TRANSIENT_KINDS, STOP_ERRS, DET_ERRS, isTransient, recoverAt, normTower, normCk, addCk, lastCk, isStale, canResume, mergeUse, newJobId, newKey, keyHash, keyMatches, fireText, fireError, fireDetail, fireSession, recentFires,
   effState, publicJob, workerJob, applyReport, resumeProg, stgSpent, excludeWait, toFields, fromFields, normFit, normMm, normMp, normRm, BF_SHORT_S, BF_AGE_MS, bfAge, bfOpen, bfShort, memClass, peakNeed, perfBlock, qwOf, qwView,
   SRV_ID_RE, SRV_MAX, SRV_ONLINE_MS, SRV_DOWN_MS, serversDown, BAD_AUTH_GAP, badAuthDue, API_QUEUE_WAIT, CAP_DEF, CAP_MAX, CAP_MIN_JOB, normCap, newServerId, newServerToken, parseServerToken,
-  serverMatches, normHb, normEv, SRV_EV, parkable, bwParkable, BW_MAX, BT_ERRS, normBq, bqView, BQ_SILENT_MS, bwLost, BQ_LOST_MS, BL_MAX, WL_RE, QU_PAR, normQn, quBusy, btBack, bwAcc, bwSec, QU_WAIT, quWaiting, quKey, quTop, quPatch, PARK_MAX, serverView, viClosed, monthKey, monthUsed, addMonth, jobCap,
+  serverMatches, normHb, normEv, SRV_EV, parkable, bwParkable, BW_MAX, BT_ERRS, normBq, bqView, BQ_SILENT_MS, bwLost, BQ_LOST_MS, BL_MAX, WL_RE, QU_PAR, normQn, quBusy, btBack, bwAcc, bwSec, QU_WAIT, quWaiting, quKey, quTop, quPatch, FAIR_AGE_K, FAIR_OLD_MS, FAIR_RUN_MAX, fairUh, fairSize, fairRunning, fairRunAdd, fairOrder, PARK_MAX, serverView, viClosed, monthKey, monthUsed, addMonth, jobCap,
 };

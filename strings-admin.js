@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של admin (1743 מפתחות מתוך 7412) */
+/* המחרוזות של admin (1746 מפתחות מתוך 7415) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -461,6 +461,8 @@ he: {
   "admFlStApiS": "עבודות במצב שרת",
   "admFlStAuto": "\"המשך\" אוטומטי",
   "admFlStAutoS": "ממשיך לבד אחרי תקלה חולפת",
+  "admFlStFair": "תור הוגן בשרת",
+  "admFlStFairS": "סבב בין משתמשים, קצרות קודם · כבוי = לפי הסדר",
   "admFlStRt": "תרגום ב־Claude שבמנוי",
   "admFlStRtS": "עבודות במנוי שלך",
   "admFlStUrl": "הורדה מקישור",
@@ -1238,6 +1240,7 @@ he: {
   "admSvResume": "המשך",
   "admSvRm": "מנהל המשאבים",
   "admSvRmBr": "בלם: {n} פעמים, {k} שלבים נעצרו",
+  "admSvRmFr": "תור הוגן",
   "admSvRmM": "{n} דק׳",
   "admSvRmN": "{n} שלבים נמדדו, {b} חרגו",
   "admSvRmNow": "{h} בשלב כבד · {w} בתור · שמור {g} מתוך {c}GB · עד {n} עבודות",
@@ -2206,6 +2209,8 @@ en: {
   "admFlStApiS": "Server-mode jobs",
   "admFlStAuto": "Auto-resume",
   "admFlStAutoS": "Continues by itself after a passing failure",
+  "admFlStFair": "Fair server queue",
+  "admFlStFairS": "Round robin between users, short jobs first · off = in order",
   "admFlStRt": "Translation in your Claude plan",
   "admFlStRtS": "Jobs in your plan",
   "admFlStUrl": "Download from a link",
@@ -2983,6 +2988,7 @@ en: {
   "admSvResume": "Resume",
   "admSvRm": "Resource manager",
   "admSvRmBr": "Brake: {n} times, {k} stages stopped",
+  "admSvRmFr": "fair queue",
   "admSvRmM": "{n} min",
   "admSvRmN": "{n} stages measured, {b} over limit",
   "admSvRmNow": "{h} in a heavy stage · {w} queued · {g} of {c}GB reserved · up to {n} jobs",
