@@ -409,8 +409,8 @@ function askConfirmP(msg, opts) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.228.1';
-const APP_VERSION = 'v924';
+const APP_RELEASE = '2.229.2';
+const APP_VERSION = 'v927';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -790,12 +790,11 @@ const DESK_IC = {
   side: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>',
   go: '<path d="M9 6l6 6-6 6"/>',
 };
-/* האפליקציות בסרגל — אותן שלוש של התפריט (Cashflow עוד לא מודלקת: מופיעה רק כשנמצאים בה) */
+/* האפליקציות בסרגל — אותן שלוש של התפריט */
 const DESK_APPS = [
   { k: 'invest', name: 'Invest', icon: 'icon-192.png', sub: () => t('appInvestSub') },
   { k: 'academy', name: 'Academy', icon: 'icon-academy-192.png', sub: () => t('menuLibrarySub') },
   { k: 'studio', name: 'Studio', icon: 'icon-studio-192.png', sub: () => t('menuStudioSub') },
-  { k: 'cashflow', name: 'Cashflow', icon: 'icon-cashflow-192.png', sub: null, only: true },
 ];
 const _desk = { on: false, side: null, nav: null, sig: '', cur: '', set: null, inSet: null, cmds: [], pal: null, help: null, wired: false, raf: 0, tip: null, tipEl: null, tipT: 0, drops: [], drop: null, dropWired: false, top: 0, show: null };
 
@@ -906,13 +905,13 @@ function deskMode() {
   else if (_desk.side) { _desk.side.remove(); _desk.side = null; _desk.nav = null; _desk.sig = ''; if (_desk.show) { _desk.show.remove(); _desk.show = null; } }
   try { if (typeof dialSync === 'function') dialSync(true); } catch (e) {}
 }
-/* ההגדרות של האפליקציה: open — פתיחה, isOn — האם פתוחות (להדגשה בסרגל). shell.js (Academy/Studio/Cashflow) ו־Invest רושמים */
+/* ההגדרות של האפליקציה: open — פתיחה, isOn — האם פתוחות (להדגשה בסרגל). shell.js (Academy/Studio) ו־Invest רושמים */
 function deskOnSettings(open, isOn) { _desk.set = open || null; _desk.inSet = isOn || null; deskSync(true); }
 /* פקודות נוספות של האפליקציה ללוח הפקודות (Invest: המניות והמעקב) — fn(q) → [{label, sub, ico, kw, run}] */
 function deskAddCmds(fn) { if (typeof fn === 'function' && !_desk.cmds.includes(fn)) _desk.cmds.push(fn); }
 function deskAppUrl(k) {
   const env = (typeof window !== 'undefined' && window.SNB_ENV && window.SNB_ENV.apps) || {};
-  return env[k] || { invest: './', academy: 'academy.html', studio: 'studio.html', cashflow: 'cashflow.html' }[k];
+  return env[k] || { invest: './', academy: 'academy.html', studio: 'studio.html' }[k];
 }
 function deskEl(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 function deskRow(cls, ico, label, extra) {
@@ -966,7 +965,7 @@ function deskBuild() {
   const nav = deskEl('nav', 'dk-nav'); nav.setAttribute('aria-label', t('dkPagesAria'));
   const apps = deskEl('div', 'dk-sec'); const at = deskEl('h2', 'dk-sec-t'); at.textContent = t('dkApps'); apps.append(at);
   for (const a of DESK_APPS) {
-    if (a.k === app || (a.only && a.k !== app)) continue;
+    if (a.k === app) continue;
     const ic = deskEl('img', 'dk-appic'); ic.src = a.icon; ic.alt = ''; ic.width = 22; ic.height = 22; ic.decoding = 'async'; ic.loading = 'lazy';
     const r = deskRow('dk-app', ic, a.name);
     r.dataset.app = a.k;
@@ -1099,7 +1098,7 @@ function deskCmdList() {
   deskPages().forEach((p, i) => out.push({ label: p.label, sub: t('dkCmdPage'), ico: p.ico ? p.ico.cloneNode(true) : null, kbd: i < 9 ? deskKbd(pm + '+' + (i + 1), mac) : '', run: () => deskGo(p) }));
   if (_desk.set) out.push({ label: t('menuSettings'), sub: t('dkCmdPage'), ico: deskSvg(DESK_IC.gear), kbd: deskKbd('mod+,', mac), kw: 'settings preferences הגדרות', run: deskSettings });
   for (const a of DESK_APPS) {
-    if (a.k === app || (a.only && a.k !== app)) continue;
+    if (a.k === app) continue;
     const ic = deskEl('img', 'dk-appic'); ic.src = a.icon; ic.alt = '';
     out.push({ label: a.name, sub: t('dkCmdApp'), ico: ic, kw: a.sub ? a.sub() : '', run: () => appGo(deskAppUrl(a.k)) });
   }

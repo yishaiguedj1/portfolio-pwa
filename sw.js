@@ -4,20 +4,20 @@
  * הגרסה הקודמת נשארת, והדפדפן מנסה שוב בבדיקת העדכון הבאה. לכן תוכן ו־sw.js עולים יחד, ב־PR אחד.
  */
 /* <swgen> נוצר ב־node tools/swgen.js — לא לערוך ביד. הבדיקות ושומר הפריסה משווים לקבצים */
-const CACHE_NAME = 'portfolio-pwa-v924';
+const CACHE_NAME = 'portfolio-pwa-v927';
 const HASHES = {
   "./": "fb4582c0d4ab496a68c00cc75290db4a",
   "./index.html": "fb4582c0d4ab496a68c00cc75290db4a",
-  "./styles.css": "e80dd5f31b989570675ca12cf371def1",
-  "./glass-btn.css": "edbc5ea6a5a23ff7ff75c5b2585ab7ef",
+  "./styles.css": "365d6eb52c23a46e82d513af44af40f2",
+  "./glass-btn.css": "e30bfb178a45e29deb1354db7864c415",
   "./invest-glass.css": "bb596638bf74e7c75f836691e77d3822",
   "./academy-glass.css": "689d316e8872779cdf9808f3cf285272",
   "./studio-glass.css": "fe1f16b58384c8591cea880a3724ee72",
   "./desktop.css": "22dcb3bea6e645027d3146b31d66712a",
-  "./app.js": "91b2d4ce380a6daca244fe2a09484976",
+  "./app.js": "172a2be77f31efa2fb9289610799ec02",
   "./returns.js": "afe0d262348852fd10982ef2d0239545",
   "./cloud.js": "5c54d11deac10fb388956f5e1e47f452",
-  "./firebase-config.js": "a4adfadcd5fe3b79a29e9fa0eeb94df0",
+  "./firebase-config.js": "d3b306c873affbff8b97e6b8d60195fc",
   "./move.js": "23337bb8f2fa6d50dab38f8820ec100d",
   "./manifest.webmanifest": "2919262cf7aaf46f97de6b3762508919",
   "./icon-192.png": "cf3bed681a924e2fbecc04893a92f5bf",
@@ -79,17 +79,17 @@ const HASHES = {
   "./vendor/foliate-js/vendor/fflate.js": "e63bcc21f83a43e5f71d5cbefd351ff4",
   "./academy.html": "9c6de2f5fd2634d07d9c0e0a6dc9ebe7",
   "./academy-app.js": "8f943cfa4b1bbb60bc8d83d4304d9978",
-  "./strings-academy.js": "2b8832ac427de5909c4a2e3a9d4216ff",
-  "./core.js": "31fa9d1a2d09a52b0c8748c48aadf7fa",
+  "./strings-academy.js": "38751b4e5f099326ef8fc133dcfffe5f",
+  "./core.js": "37a86e175e4200c865d9b4535cb7a131",
   "./auth.js": "79a20d2f197b870f17eeaa23b3331620",
-  "./shell.js": "f8108e1ea0fe5c4b4213fa5fcf23f17f",
+  "./shell.js": "767e3742dc336965f8809b930cbfbaef",
   "./logo-academy.webp": "1861cb325f7ac8b9a82f90ef41e2b940",
   "./logo-academy-lg.webp": "a116879278b6fa9d301f98fc24137cab",
   "./face-academy.webp": "9aea37be25db82a7a48a5343a8b351b2",
   "./icon-academy-192.png": "b82b5761fdea121b4c7517b5846c4933",
   "./apple-touch-academy.png": "75c0b94a544390ed9ae20cc3f86f0ead",
   "./favicon-academy-48.png": "f6cbfb6ef0edd6cb50bfd3ab8cb69ce2",
-  "./studio.js": "0620652dc0c710a9a15e9dd449a40a9d",
+  "./studio.js": "bf19a8b04ff88f46780cfc228587ba07",
   "./studio.css": "43edbc5f0316ded7dc5a5ffbba4aa734",
   "./studionet.js": "45ac39bcc1c0432636f7a1396cf8bb66",
   "./studioplay.js": "fa13dec4bee26a2430fdc6605a0a6fd3",
@@ -104,23 +104,13 @@ const HASHES = {
   "./studio.html": "53863190ddbad03a89972f31cf047782",
   "./studio-app.js": "dc8059efc671aac02890343ef0ea8582",
   "./nativeapps.js": "38bca90d2e90a35888f5772f96be033a",
-  "./strings-studio.js": "82e94e67cd014eb7574761676f6a6b6b",
+  "./strings-studio.js": "0ab53df4392f73899cb31625db33746c",
   "./logo-studio.webp": "0d7c2fa06f0d037782ba1371411e641a",
   "./logo-studio-lg.webp": "607346abe8a670fb1a60499d52575398",
   "./face-studio.webp": "b26a0f320bf8b5ca69526c8275a9e940",
   "./icon-studio-192.png": "9b37d795c2aceac291c56b3ce425aaa3",
   "./apple-touch-studio.png": "2845bce92943f4c0a3a3d1309063f850",
-  "./favicon-studio-48.png": "3ee4d1aaaf6e22684603032cf358c704",
-  "./cashflow.html": "3e4b7358ec69b74771acab03d9aa21b4",
-  "./cashflow-app.js": "f13b3182dc0da5df43922c5c79d13bdb",
-  "./cashflow.js": "3f9ed14bc733ab8a72f08e954e32080b",
-  "./cashflow.css": "6d697a67077c9631f7a849a55b9283cd",
-  "./strings-cashflow.js": "2f4c2af27d96366c2b75fe504ccd8997",
-  "./logo-cashflow.webp": "fdd001e0dc9d0a80c30961d58864ad96",
-  "./logo-cashflow-lg.webp": "4988d060c48fbdf3f6de792f1237c710",
-  "./icon-cashflow-192.png": "cf3bed681a924e2fbecc04893a92f5bf",
-  "./apple-touch-cashflow.png": "113a5dd87df18077a64196f3d533e3e9",
-  "./favicon-cashflow-48.png": "b06144704421831d745fd553558517a7"
+  "./favicon-studio-48.png": "3ee4d1aaaf6e22684603032cf358c704"
 };
 /* </swgen> */
 
@@ -177,7 +167,7 @@ const STUDIO_SHELL = ['./studio.js', './studio.css', './studionet.js', './libbac
    (functions/index.js ב־Cloudflare Pages), ובשל studio — studio.html. לכן './' במטמון = הדף של הכתובת הזו,
    והטביעה שלו נבדקת מול הדף הזה (אחרת ההתקנה נכשלת: '/' שם הוא לא index.html). */
 const ROOT_PAGE = (() => {
-  const m = /^(academy|studio|cashflow)(-staging)?\.thesnowball\.app$/.exec((self.location && self.location.hostname) || '');
+  const m = /^(academy|studio)(-staging)?\.thesnowball\.app$/.exec((self.location && self.location.hostname) || '');
   return m ? './' + m[1] + '.html' : './index.html';
 })();
 /* 21/10/2026 (דיווח המשתמש: admin.thesnowball.app פתח את Invest): למרכז הניהול אין Service Worker — אבל בטלפון
@@ -223,12 +213,6 @@ function shellKey(url, request) {
   return k !== './' && k !== './index.html' && HASHES[k] ? k : null;
 }
 
-/* 6/11/2026 (Cashflow, גל 2): הדף העצמאי של Cashflow — רק הקוד והעיצוב. התשובות של /api/cashflow (נתונים פיננסיים)
-   לא נשמרות כאן לעולם: הן לשרתון (מקור אחר, no-store), וה־SW לא נוגע בבקשות POST */
-const FLOW_SHELL = ['./cashflow.html', './cashflow-app.js', './cashflow.js', './cashflow.css', './desktop.css', './strings-cashflow.js', './core.js', './auth.js', './acclink.js', './shell.js',
-  './logo-cashflow.webp', './logo-cashflow-lg.webp', './snow-far-light.png', './snow-mid-light.png', './snow-near-light.png', './snow-far-dark.png', './snow-mid-dark.png', './snow-near-dark.png',
-  './icon-cashflow-192.png', './apple-touch-cashflow.png', './favicon-cashflow-48.png'];
-
 self.addEventListener('install', (event) => {
   if (NO_SW) { self.skipWaiting(); return; }
   event.waitUntil((async () => {
@@ -237,9 +221,9 @@ self.addEventListener('install', (event) => {
     const cache = await caches.open(CACHE_NAME);
     for (const [p, r] of got) await cache.put(p, r);
     // הספרייה והסטודיו — רק אצל מי שכבר נכנס אליהם; קובץ שלא אומת לא נשמר (יורד מהרשת בשימוש)
-    for (const [set, mark] of [[LIB_SHELL, './library.js'], [STUDIO_SHELL, './studio.js'], [FLOW_SHELL, './cashflow.js']]) {
-      const page = { './library.js': './academy.html', './studio.js': './studio.html', './cashflow.js': './cashflow.html' }[mark];
-      // 13/10/2026: בכתובת של האפליקציה עצמה (academy / studio / cashflow) — תמיד, גם אחרי ניקוי מטמון (עד היום רק אצל מי שכבר נכנס)
+    for (const [set, mark] of [[LIB_SHELL, './library.js'], [STUDIO_SHELL, './studio.js']]) {
+      const page = { './library.js': './academy.html', './studio.js': './studio.html' }[mark];
+      // 13/10/2026: בכתובת של האפליקציה עצמה (academy / studio) — תמיד, גם אחרי ניקוי מטמון (עד היום רק אצל מי שכבר נכנס)
       if (!(await caches.match(mark)) && ROOT_PAGE !== page) continue;
       await Promise.all(set.map((p) => fetchVerified(p, true).then((r) => cache.put(p, r), () => {})));
     }

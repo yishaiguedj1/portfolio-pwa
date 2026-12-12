@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /* QA תצוגת מחשב (11/11/2026, פרויקט "תצוגה למחשב" — docs/desktop-plan.md):
    מצלם את כל האפליקציות ברוחבי מחשב — Invest (כל לשונית + כרטיס מניה + המנתח), Academy (מדפים, דף ספר, קורא),
-   Studio (בית, מגדל, עבודה, הגדרות), Cashflow ומרכז הניהול — ובודק בכל צילום כללי פריסה של מחשב:
+   Studio (בית, מגדל, עבודה, הגדרות) ומרכז הניהול — ובודק בכל צילום כללי פריסה של מחשב:
      - אין גלילה אופקית · התוכן ממורכז ולא נמתח מקצה לקצה · אין כפתור קטן מ־24px (WCAG 2.5.8) במצב עכבר / 40px במצב מגע
      - מצב הקלט (html[data-input]) תואם להתקן (עכבר/מגע) · הסרגל הצדדי קיים ברוחב מחשב
-   הרצה: node tools/qa-desktop.js --out <dir> [--width 1440] [--height 900] [--theme light|dark] [--touch] [--only inv|ac|st|cf|adm] [--lang en] [--scale 1] [--mobile] [--quick] [--htag] [--scrollbars]
+   הרצה: node tools/qa-desktop.js --out <dir> [--width 1440] [--height 900] [--theme light|dark] [--touch] [--only inv|ac|st|adm] [--lang en] [--scale 1] [--mobile] [--quick] [--htag] [--scrollbars]
    דורש שרת מקומי על 8792 (python3 -m http.server 8792 בשורש הריפו). כל הרשת מדומה (qa-motion.js) — שום בקשה לא יוצאת. */
 const fs = require('fs');
 const path = require('path');
@@ -181,19 +181,6 @@ async function shot(page, name, opt = {}) {
     await page.keyboard.press('Escape'); await page.waitForTimeout(900);
     await press(page.locator('.dk-side .dk-set').first(), { timeout: 4000 }).catch(() => {});
     await shot(page, 'st-settings', { wait: 1500 });
-    await ctx.close();
-  }
-
-  /* ---------- Cashflow (בלי נתונים: כרטיס החיבור / המצב הריק) ---------- */
-  if (!ONLY || ONLY === 'cf') {
-    const ctx = await newCtx(browser);
-    await ctx.route(/\/auth\.js(\?|$)/, (r) => r.fulfill({ contentType: 'application/javascript', body: `(function(){var cbs=[],u={uid:'qa',email:'qa@example.com',displayName:'QA',getIdToken:async()=>'tok'};
-      window.SnbAuth={start(){setTimeout(()=>cbs.forEach(f=>f('in')),50)},onChange(f){cbs.push(f);return()=>{}},user(){return u},state(){return 'in'},sub(){return null},signIn(){},signOut(){},hasEmail(){return true}};})();` }));
-    await ctx.route(/\/api\/cashflow/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'not_connected' }), headers: { 'access-control-allow-origin': '*' } }));
-    await ctx.addInitScript(() => { try { localStorage.setItem('pwa_owner_v1', 'qa'); } catch (e) {} });
-    const page = await ctx.newPage(); watch(page);
-    await page.goto(BASE + '/cashflow.html', { waitUntil: 'load' }); await page.waitForTimeout(2500);
-    await shot(page, 'cf-home');
     await ctx.close();
   }
 
