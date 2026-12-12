@@ -21,7 +21,7 @@ const firstLayer = styles.match(/@layer\s+[^;{]+[;{]/);
 ok(firstLayer && /^@layer\s+invglass,\s*(acglass,\s*)?glassbtn(,\s*stglass)?;$/.test(firstLayer[0]), 'styles.css: השכבה invglass מוצהרת ראשונה, לפני glassbtn (ה־!important שלה גובר)');
 const gi = index.indexOf('href="glass-btn.css"'), ii = index.indexOf('<link rel="stylesheet" href="invest-glass.css">'), di = index.indexOf('href="desktop.css"');
 ok(gi > 0 && ii > gi && di > ii, 'index.html: invest-glass.css אחרי glass-btn.css ולפני desktop.css');
-for (const f of ['academy.html', 'studio.html', 'admin.html', 'cashflow.html', 'move.html']) ok(!R(f).includes('invest-glass.css'), f + ' לא טוען את invest-glass.css (רק Invest)');
+for (const f of ['academy.html', 'studio.html', 'admin.html', 'move.html']) ok(!R(f).includes('invest-glass.css'), f + ' לא טוען את invest-glass.css (רק Invest)');
 const sw = R('sw.js');
 const shell = (sw.match(/const APP_SHELL = \[[\s\S]*?\];/) || [''])[0];
 ok(shell.includes("'./invest-glass.css'"), 'sw.js: invest-glass.css ב־APP_SHELL');

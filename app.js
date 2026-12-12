@@ -1904,135 +1904,6 @@ he: {
   errSymExists: 'המניה כבר קיימת בתיק',
   errSharesPos: 'כמות המניות חייבת להיות חיובית',
   errAvgPos: 'מחיר הקנייה חייב להיות חיובי',
-  /* Cashflow, גל 2 (6/11/2026): cashflow.js · cashflow-app.js · shell.js */
-  loginSubCashflow: "התזרים שלך מרייזאפ — קריאה בלבד, הטוקן נשמר מוצפן בשרת",
-  cfRefresh: "רענון הנתונים",
-  cfDialAria: "מסכי Cashflow",
-  cfTabHome: "בית",
-  cfTabMonth: "חודש",
-  cfTabReview: "לבדוק",
-  cfSettings: "הגדרות",
-  cfMinus: "מינוס",
-  cfUpdated: "עודכן",
-  cfStale: "⚠️ ישן",
-  cfTodayAt: "היום {t}",
-  cfLeftMonth: "נשאר החודש",
-  cfSpentOf: "יצאו {a} מתוך {b}",
-  cfOut: "יצא",
-  cfAccount: "חשבון",
-  cfTotal: "סה\"כ",
-  cfToday: "היום",
-  cfDaysAgo: "לפני {n} ימים",
-  cfOld: "⚠️ לפני {n} ימים",
-  cfIncome: "הכנסות",
-  cfFixed: "הוצאות קבועות",
-  cfGotIn: "נכנס",
-  cfExpIn: "צפוי להיכנס",
-  cfWentOut: "יצא",
-  cfExpOut: "צפוי לצאת",
-  cfLowPoint: "הנקודה הנמוכה הקרובה",
-  cfLowAt: "{a} ב-{d}",
-  cfForecastTag: "תחזית",
-  cfBelowZero: "צפוי מינוס מ-{d}. התחזית לא כוללת הוצאות משתנות שעוד לא קרו.",
-  cfDeviations: "חריגות מהתכנון",
-  cfNotArrived: "עוד לא הגיעה",
-  cfShort: "חסר",
-  cfOver: "מעל ב-",
-  cfToReview: "ממצאים לבדיקה ב-{m}",
-  cfAllReviewed: "הכל נבדק ב-{m}",
-  cfSource: "מקור: riseup · {m} · עודכן {t}",
-  cfSourceMonth: "מקור: riseup · {m}",
-  cfSourceReview: "מקור: riseup · {m} מול {p}",
-  cfPrevMonth: "החודש הקודם",
-  cfNextMonth: "החודש הבא",
-  cfPartial: "חלקי",
-  cfFAll: "הכל",
-  cfFPrivate: "פרטי",
-  cfFBusiness: "עסק",
-  cfSpending: "הוצאות",
-  cfNet: "נטו",
-  cfAvg: "ממוצע {a}",
-  cfBizSpend: "הוצאות עסק",
-  cfBizCount: "חיובים",
-  cfBizNotSet: "הוצאות העסק עוד לא סומנו, ולכן הכל נספר כפרטי.",
-  cfBizNone: "אין הוצאות עסק בחודש הזה.",
-  cfPrivNote: "הקטגוריות כוללות גם {a} של עסק.",
-  cfSavings: "הועברו לחיסכון",
-  cfVsMonths: "נטו מול החודשים הקודמים",
-  cfCats: "קטגוריות",
-  cfVsAvg: "מול ממוצע {n} חודשים",
-  cfMore: "עוד {n}",
-  cfLess: "פחות",
-  cfThisMonth: "החודש",
-  cfAverage: "ממוצע",
-  cfLarge: "חיובים גדולים",
-  cfLargeFrom: "מ-{a}",
-  cfInst: "תשלום {n}",
-  cfGoals: "יעדים",
-  cfLeftToSpend: "נשאר {a}",
-  cfOverBy: "מעל ב-{a}",
-  cfOutOf: "יצא {a} מתוך {b}",
-  cfWhatIf: "מה אם",
-  cfWhatIfSub: "שכירות וסופר",
-  cfNewMonthly: "הוצאה חודשית חדשה",
-  cfSurplusNow: "עודף חודשי היום",
-  cfAfter: "אחרי",
-  cfWhatIfNote: "לפי ממוצע 3 החודשים שלפני {m}. בלי חיובים גדולים: {a}. הערכה בלבד.",
-  cfFindings: "{n} ממצאים",
-  cfInMonth: "ב-{m}",
-  cfChecked: "{n} נבדקו",
-  cfNoFindings: "אין מה לבדוק",
-  cfNoFindingsSub: "לא נמצא חיוב חדש, עליית מחיר או כפילות לעומת {m}.",
-  cfDone: "נבדקו",
-  cfUndo: "ביטול",
-  cfCheckedBtn: "בדקתי",
-  cfUnknown: "לא ידוע:",
-  cfNext: "צעד הבא:",
-  cfTwice: "פעמיים {a}",
-  cfFromTo: "{a} ← {b}",
-  cfInstDet: "{n} תשלומים של {a}",
-  cfSameDay: "אותו יום",
-  cfDaysApart: "בהפרש {n} ימים",
-  cfTyNewRec: "חיוב חוזר חדש",
-  cfTyInst: "עסקת תשלומים חדשה",
-  cfTySub: "נראה כמו מנוי חדש",
-  cfTyLarge: "חיוב גדול חדש",
-  cfTyAbroad: "חיובים בחו\"ל",
-  cfTyPrice: "עליית מחיר",
-  cfTyDup: "חשד לכפילות",
-  cfTyDouble: "חיוב קבוע כפול",
-  cfTyCancel: "חיוב אחרי ביטול",
-  cfTyOther: "ממצא",
-  cfUNewRec: "האם זה מנוי או התחייבות שהתחלת ביודעין",
-  cfNNewRec: "לבדוק במייל או בחשבון אצל הספק. אם לא מוכר, לברר מול חברת האשראי",
-  cfUInst: "מה נקנה, והאם מספר התשלומים והסכום נכונים",
-  cfNInst: "להשוות לקבלה או להזמנה",
-  cfUSub: "האם זו תקופת ניסיון שהפכה לתשלום",
-  cfNSub: "לבדוק בהגדרות המנוי אצל הספק",
-  cfULarge: "האם החיוב מוכר לך",
-  cfNLarge: "אם לא מוכר, לברר מול חברת האשראי או הבנק",
-  cfUAbroad: "האם אלה חיובים מנסיעה או מקנייה שלך",
-  cfNAbroad: "אם לא מוכרים, לפנות מיד לחברת האשראי ולחסום את הכרטיס",
-  cfUPrice: "האם העלייה קבועה, הודעה מראש, או שינוי שער מטבע",
-  cfNPrice: "לבדוק את תנאי המנוי או החשבונית האחרונה",
-  cfUDup: "ייתכן ששתי רכישות אמיתיות",
-  cfNDup: "להשוות לקבלות. אם כפול, לבקש זיכוי מבית העסק או מחברת האשראי",
-  cfUDouble: "ייתכן חיוב רטרואקטיבי או שינוי מועד חיוב",
-  cfNDouble: "לבדוק בחשבון אצל הספק כמה חיובים היו צפויים החודש",
-  cfUCancel: "מתי נכנס הביטול לתוקף, והאם זה חיוב אחרון לגיטימי",
-  cfNCancel: "לבקש מהספק אישור ביטול וזיכוי. אם אין מענה, לפנות לחברת האשראי",
-  cfUOther: "מה עומד מאחורי החיוב",
-  cfNOther: "לבדוק את התנועה באפליקציה של רייזאפ",
-  cfErrTitle: "אין נתונים כרגע",
-  cfErrOff: "Cashflow עוד לא הודלק בשרת.",
-  cfErrNotAllowed: "החשבון הזה לא מורשה ל-Cashflow.",
-  cfErrNotConnected: "החשבון של רייזאפ עוד לא מחובר. החיבור מהטלפון יגיע בגרסה הבאה.",
-  cfErrToken: "הטוקן של רייזאפ פג או בוטל. צריך ליצור טוקן חדש ולחבר מחדש.",
-  cfErrNetwork: "אין חיבור לשרת. בודקים את הרשת ומנסים שוב.",
-  cfErrSignedOut: "צריך להתחבר כדי לראות את הנתונים.",
-  cfErrRate: "יותר מדי בקשות. מנסים שוב בעוד דקה.",
-  cfErrGeneric: "משהו השתבש בטעינת הדוח. מנסים שוב בעוד רגע.",
-  cfRetry: "לנסות שוב",
   dkSideAria: "ניווט ראשי",
   dkFind: "חיפוש ופעולות",
   dkPagesAria: "עמודים",
@@ -3939,135 +3810,6 @@ en: {
   errSymExists: 'This stock is already in the portfolio',
   errSharesPos: 'Share count must be positive',
   errAvgPos: 'Buy price must be positive',
-  /* Cashflow, גל 2 (6/11/2026): cashflow.js · cashflow-app.js · shell.js */
-  loginSubCashflow: "Your cash flow from RiseUp — read only, the token is stored encrypted on the server",
-  cfRefresh: "Refresh data",
-  cfDialAria: "Cashflow screens",
-  cfTabHome: "Home",
-  cfTabMonth: "Month",
-  cfTabReview: "Review",
-  cfSettings: "Settings",
-  cfMinus: "minus",
-  cfUpdated: "Updated",
-  cfStale: "⚠️ Stale",
-  cfTodayAt: "today {t}",
-  cfLeftMonth: "Left this month",
-  cfSpentOf: "{a} spent of {b}",
-  cfOut: "spent",
-  cfAccount: "Account",
-  cfTotal: "Total",
-  cfToday: "today",
-  cfDaysAgo: "{n} days ago",
-  cfOld: "⚠️ {n} days ago",
-  cfIncome: "Income",
-  cfFixed: "Fixed expenses",
-  cfGotIn: "Received",
-  cfExpIn: "Expected",
-  cfWentOut: "Paid",
-  cfExpOut: "Expected",
-  cfLowPoint: "Next low point",
-  cfLowAt: "{a} on {d}",
-  cfForecastTag: "Forecast",
-  cfBelowZero: "Overdraft expected from {d}. The forecast does not include variable spending that has not happened yet.",
-  cfDeviations: "Off plan",
-  cfNotArrived: "not in yet",
-  cfShort: "short",
-  cfOver: "over by",
-  cfToReview: "items to review in {m}",
-  cfAllReviewed: "All reviewed in {m}",
-  cfSource: "Source: riseup · {m} · updated {t}",
-  cfSourceMonth: "Source: riseup · {m}",
-  cfSourceReview: "Source: riseup · {m} vs {p}",
-  cfPrevMonth: "Previous month",
-  cfNextMonth: "Next month",
-  cfPartial: "partial",
-  cfFAll: "All",
-  cfFPrivate: "Personal",
-  cfFBusiness: "Business",
-  cfSpending: "Spending",
-  cfNet: "Net",
-  cfAvg: "avg {a}",
-  cfBizSpend: "Business spending",
-  cfBizCount: "Charges",
-  cfBizNotSet: "Business expenses are not marked yet, so everything counts as personal.",
-  cfBizNone: "No business expenses this month.",
-  cfPrivNote: "Categories also include {a} of business.",
-  cfSavings: "Moved to savings",
-  cfVsMonths: "Net vs previous months",
-  cfCats: "Categories",
-  cfVsAvg: "vs {n}-month average",
-  cfMore: "{n} more",
-  cfLess: "Less",
-  cfThisMonth: "This month",
-  cfAverage: "Average",
-  cfLarge: "Large charges",
-  cfLargeFrom: "from {a}",
-  cfInst: "payment {n}",
-  cfGoals: "Targets",
-  cfLeftToSpend: "{a} left",
-  cfOverBy: "over by {a}",
-  cfOutOf: "{a} of {b} spent",
-  cfWhatIf: "What if",
-  cfWhatIfSub: "rent and groceries",
-  cfNewMonthly: "New monthly expense",
-  cfSurplusNow: "Monthly surplus today",
-  cfAfter: "After",
-  cfWhatIfNote: "Based on the 3 months before {m}. Without large charges: {a}. Estimate only.",
-  cfFindings: "{n} items",
-  cfInMonth: "in {m}",
-  cfChecked: "{n} reviewed",
-  cfNoFindings: "Nothing to review",
-  cfNoFindingsSub: "No new charge, price rise or duplicate compared with {m}.",
-  cfDone: "Reviewed",
-  cfUndo: "Undo",
-  cfCheckedBtn: "Reviewed",
-  cfUnknown: "Unknown:",
-  cfNext: "Next step:",
-  cfTwice: "twice {a}",
-  cfFromTo: "{a} → {b}",
-  cfInstDet: "{n} payments of {a}",
-  cfSameDay: "same day",
-  cfDaysApart: "{n} days apart",
-  cfTyNewRec: "New recurring charge",
-  cfTyInst: "New installment purchase",
-  cfTySub: "Looks like a new subscription",
-  cfTyLarge: "New large charge",
-  cfTyAbroad: "Charges abroad",
-  cfTyPrice: "Price increase",
-  cfTyDup: "Possible duplicate",
-  cfTyDouble: "Recurring charge twice",
-  cfTyCancel: "Charge after cancelling",
-  cfTyOther: "Item",
-  cfUNewRec: "Whether this is a subscription or commitment you started knowingly",
-  cfNNewRec: "Check your email or your account with the provider. If unfamiliar, ask the card company",
-  cfUInst: "What was bought, and whether the number of payments and the amount are right",
-  cfNInst: "Compare with the receipt or order",
-  cfUSub: "Whether a free trial turned into a paid plan",
-  cfNSub: "Check the subscription settings with the provider",
-  cfULarge: "Whether you recognize the charge",
-  cfNLarge: "If not, ask the card company or the bank",
-  cfUAbroad: "Whether these are from a trip or a purchase of yours",
-  cfNAbroad: "If not, contact the card company right away and block the card",
-  cfUPrice: "Whether the rise is permanent, was announced, or is a currency change",
-  cfNPrice: "Check the plan terms or the latest invoice",
-  cfUDup: "These may be two real purchases",
-  cfNDup: "Compare with the receipts. If doubled, ask the merchant or card company for a refund",
-  cfUDouble: "Possibly a retroactive charge or a changed billing date",
-  cfNDouble: "Check with the provider how many charges were due this month",
-  cfUCancel: "When the cancellation took effect, and whether this is a legitimate final charge",
-  cfNCancel: "Ask the provider for a cancellation confirmation and refund. If no answer, contact the card company",
-  cfUOther: "What is behind the charge",
-  cfNOther: "Check the transaction in the RiseUp app",
-  cfErrTitle: "No data right now",
-  cfErrOff: "Cashflow is not switched on on the server yet.",
-  cfErrNotAllowed: "This account is not allowed to use Cashflow.",
-  cfErrNotConnected: "Your RiseUp account is not connected yet. Connecting from the phone comes in the next version.",
-  cfErrToken: "The RiseUp token expired or was revoked. Create a new token and connect again.",
-  cfErrNetwork: "Cannot reach the server. Check the network and try again.",
-  cfErrSignedOut: "Sign in to see your data.",
-  cfErrRate: "Too many requests. Try again in a minute.",
-  cfErrGeneric: "Something went wrong loading the report. Try again shortly.",
-  cfRetry: "Try again",
   dkSideAria: "Main navigation",
   dkFind: "Search and actions",
   dkPagesAria: "Pages",
@@ -8529,7 +8271,7 @@ function stripLegacyDemo(db) {
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
 const APP_RELEASE = '2.230.0';
-const APP_VERSION = 'v926';
+const APP_VERSION = 'v928';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -8833,11 +8575,14 @@ const PIE_BRAND_COLORS = {
   META: '#0866FF', ADBE: '#FA0C00', MSFT: '#FFB900', NOW: '#62D84E',
   MBLY: '#1A1F71', UNH: '#263D96', UBER: '#3AA76D', INTU: '#236CFF',
 };
-/* v178: צבעי הפרוסות לפי הדירוג בתיק (בקשת המשתמש — בדיוק הצבעים מצילום העוגה של הדמו): הגדולה ירוקה, השנייה תכלת,
-   השלישית אלמוגית וכו'. אחרי 21 — מתחילים מחדש. */
+/* v178→12/12/2026: צבעי הפרוסות לפי הדירוג בתיק. בקשת המשתמש — "צבעי המערכת העדכניים" לפי ת־עיצוב, נקיים ונעימים במקום
+   הפסטלים: אותה סדרה של 12 גוונים (כחול, ירוק, כתום, סגול, ורוד, ציאן, צהוב, אינדיגו, מנטה, אדום, חום, טורקיז), בגרסה בהירה
+   ובגרסה כהה (בכהה מעט בהירים ורוויים יותר). הסדר — כך ששתי שכנות תמיד שונות בבירור. אחרי 12 — מתחילים מחדש. */
 const PIE_CASH_COLOR = '#C7C7CC'; // פרוסת המזומן — אפור ניטרלי, לא מצבעי הדירוג של המניות
-const PIE_RANK_PALETTE = ['#8DC63F', '#8FC1E3', '#F46A5C', '#C95CF5', '#8BC9A6', '#F2D250', '#BE5B8D', '#9A9AA6', '#7CC6C2',
-  '#97E38F', '#C6783F', '#F45CE6', '#D4F55C', '#8B9FC9', '#F25070', '#9DA69A', '#5BA6BE', '#9D7CC6', '#3FC656', '#E38FC1', '#5CF46A'];
+const PIE_RANK_PALETTE = ['#0088FF', '#34C759', '#FF8D28', '#CB30E0', '#FF2D55', '#00C0E8', '#FFCC00', '#6155F5', '#00C8B3',
+  '#FF383C', '#AC7F5E', '#00C3D0'];
+const PIE_RANK_PALETTE_DARK = ['#0091FF', '#30D158', '#FF9230', '#DB34F2', '#FF375F', '#3CD3FE', '#FFD600', '#6D7CFF', '#00DAC3',
+  '#FF4245', '#B78A66', '#00D2E0'];
 const PIE_FALLBACK_PALETTE = ['#8DC63F', '#8FC1E3', '#F46A5C', '#F5A35C', '#C98BBE', '#F2D250', '#9AA0A6', '#5B8DBE', '#B07CC6'];
 
 /* hex -> {h,s,l} (0..360 / 0..1 / 0..1) — עזר להשוואת צבעים. */
@@ -9013,6 +8758,71 @@ function companyName(sym, fallback) {
   if (!n) { const p = POSITIONS.find((x) => x.sym === sym); n = (p && (p.full || (p.name !== p.sym ? p.name : ''))) || fallback || ''; }
   return String(n).replace(/,?\s+(Inc|Corp|Corporation|Co|Ltd|Limited|Holdings|Hldgs|N\.V|plc|S\.A|AG|SE|Company)\.?(?=\s|$)/gi, '').replace(/\s{2,}/g, ' ').trim();
 }
+/* 12/12/2026 (בקשת המשתמש, הכללים שלו אחד לאחד): פריסת התוויות של העוגה (עד 12 מניות) מסביב לעוגה, מחוץ לשפה.
+   - כל התוויות באותו גודל (sc אחד לכולם) ובאותו מרווח מהשפה (GAP — הקצה הקרוב של התווית) — אחידות.
+   - ברירת מחדל: מול אמצע הפרוסה. כשתוויות שכנות נוגעות — הימנית (עם כיוון השעון) זזה קודם לצד הימני של הפרוסה שלה,
+     ומפנה מקום לשכנה משמאל; אם לא מספיק — השמאלית זזה לצד השמאלי של שלה; ורק אז יוצאות מהפרוסה, לפי גודל (הגדולה זזה יותר).
+   - הגודל: הגדול ביותר (מ־1 עד 0.7) שבו אין שתי תוויות שנוגעות (בדיקה מדויקת לפי לוגו + גוף).
+   items: [{a, a2, W}] (זוויות הפרוסה, רוחב התווית בלי קנה מידה). מחזירה {ok, sc, R, p, lx, ly, h, cy}: p — זווית כל תווית, lx/ly — מרכז הלוגו,
+   h — גובה הקנבס (התוויות התחתונות תלויות מתחת לעוגה), cy — מרכז העוגה. פונקציה טהורה, נבדקת. */
+function pieRingLayout(items, w, LS, H) {
+  const n = items.length, TAU = Math.PI * 2, GAP = 7;
+  const run = (sc) => {
+    const ls = LS * sc, hh = H * sc, b = hh / 2;
+    const a = (it) => Math.max(LS, it.W) * sc / 2;
+    // מרחק מרכז התווית מהמרכז: הקצה הקרוב של התווית בדיוק GAP מחוץ לשפה — אותו מרווח מהעוגה לכל התוויות
+    const dist = (it, q, R) => R + GAP + a(it) * Math.abs(Math.cos(q)) + b * Math.abs(Math.sin(q));
+    const fitR = (p) => Math.min(...items.map((it, i) => w / 2 - 3 - GAP - a(it) * (1 + Math.abs(Math.cos(p[i])))));
+    const box = (it, q, R) => {
+      const d = dist(it, q, R), cx = Math.cos(q) * d, cyb = Math.sin(q) * d, top = cyb - b;
+      return [[cx - ls / 2, top, cx + ls / 2, top + ls], [cx - a(it), top + ls, cx + a(it), top + hh]];
+    };
+    const hit = (A, B) => A.some((x) => B.some((y) => x[0] < y[2] + 3 && y[0] < x[2] + 3 && x[1] < y[3] + 3 && y[1] < x[3] + 3));
+    const p = items.map((it) => (it.a + it.a2) / 2);
+    let R = fitR(p);
+    const f = (it, q) => (Math.abs(Math.sin(q)) * a(it) + Math.abs(Math.cos(q)) * b) / dist(it, q, R); // חצי התווית לאורך המעגל
+    const extra = items.map(() => 0);
+    let ok = n < 2;
+    for (let round = 0; round < 14 && !ok; round++) {
+      for (let sweep = 0; sweep < 500; sweep++) {
+        let moved = false;
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n, wrap = j === 0 ? TAU : 0, A = items[i], B = items[j];
+          let d = f(A, p[i]) + f(B, p[j]) + 0.015 + extra[i] - (p[j] + wrap - p[i]);
+          if (d <= 1e-6) continue;
+          moved = true;
+          const mB = Math.min(ls / 2 / dist(B, p[j], R), (B.a2 - B.a) / 2), mA = Math.min(ls / 2 / dist(A, p[i], R), (A.a2 - A.a) / 2);
+          let mj = Math.min(d, Math.max(0, B.a2 - mB - p[j])); d -= mj; // הימנית (עם כיוון השעון) — לצד הימני של הפרוסה שלה
+          let mi = Math.min(d, Math.max(0, p[i] - (A.a + mA))); d -= mi; // השמאלית — לצד השמאלי של שלה
+          if (d > 0) { const sa = A.a2 - A.a, sb = B.a2 - B.a, t = sb / ((sa + sb) || 1); mj += d * t; mi += d * (1 - t); } // ואז מחוץ לפרוסה — הגדולה זזה יותר
+          p[j] += mj; p[i] -= mi;
+        }
+        if (!moved) break;
+      }
+      R = Math.min(R, fitR(p)); // תווית שזזה לצד צריכה אולי עוד רוחב
+      ok = true;
+      for (let i = 0; i < n; i++) for (let k = 1; k <= Math.min(2, n - 1); k++) {
+        const j = (i + k) % n;
+        if (hit(box(items[i], p[i], R), box(items[j], p[j], R))) { ok = false; extra[k === 1 ? i : (i + 1) % n] += 0.02; }
+      }
+    }
+    return { ok, sc, R, p, box, ls };
+  };
+  let L = null;
+  for (const sc of [1, 0.9, 0.82, 0.76, 0.7]) { L = run(sc); if (L.ok && L.R >= w * 0.26) break; }
+  // הקנבס: מראש התווית העליונה (או העוגה) עד תחתית התחתונה; 8px לפרוסה ש"מורמת"
+  let top = -L.R - 8, bot = L.R + 8;
+  L.lx = []; L.ly = [];
+  L.p.forEach((q, i) => {
+    const bx = L.box(items[i], q, L.R);
+    top = Math.min(top, bx[0][1]); bot = Math.max(bot, bx[1][3]);
+    L.lx.push((bx[0][0] + bx[0][2]) / 2); L.ly.push((bx[0][1] + bx[0][3]) / 2);
+  });
+  L.h = Math.ceil(bot - top + 4); L.cy = -top + 2;
+  delete L.box; delete L.ls;
+  return L;
+}
+
 /* v183: פריסת "הסברים" (callouts) לתיק עם הרבה מניות — ארבעה אזורים סביב העוגה: שורה מעל (פרוסות ליד 12),
    טור מימין, שורה מתחת (ליד 6), טור משמאל — השורות רק עם rows=true; ברירת המחדל: שני טורים מאוזנים. כל התוויות על לולאה אחת עם כיוון השעון (שמאל למעלה → מעל → ימין
    למטה → מתחת → שמאל למעלה), כך שהקווים המובילים לעולם לא מצטלבים; שורה מלאה שופכת לטורים הסמוכים, והטורים
@@ -11274,12 +11084,16 @@ function ibkrReportTotal(data, cash, fx) {
     const im = e.target;
     if (im && im.tagName === 'IMG') { try { fn(im); } catch (err) {} }
   }, true);
-  on('load', (im) => { if (im.dataset && im.dataset.logo) logoImgFix(im); });
+  on('load', (im) => {
+    if (im.dataset && im.dataset.logo) logoImgFix(im);
+    // 12/12/2026 (בקשת המשתמש): אריח לוגו במקרא העוגה — כשהתמונה נטענה, האות שמתחתיה לא מציצה מבעד ללוגו שקוף
+    else if (im.dataset && im.dataset.err === 'hide-self' && im.parentElement && im.parentElement.classList && im.naturalWidth > 0) im.parentElement.classList.add('ld');
+  });
   on('error', (im) => {
     if (!im.dataset) return;
     if (im.dataset.logo) logoImgErr(im);
     else if (im.dataset.err === 'hide-parent' && im.parentElement) im.parentElement.style.display = 'none';
-    else if (im.dataset.err === 'hide-self') im.style.display = 'none'; // v169: נשארת האות מתחת
+    else if (im.dataset.err === 'hide-self') { im.style.display = 'none'; if (im.parentElement && im.parentElement.classList) im.parentElement.classList.remove('ld'); } // v169: נשארת האות מתחת
   });
 })();
 
@@ -11690,12 +11504,11 @@ const DESK_IC = {
   side: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>',
   go: '<path d="M9 6l6 6-6 6"/>',
 };
-/* האפליקציות בסרגל — אותן שלוש של התפריט (Cashflow עוד לא מודלקת: מופיעה רק כשנמצאים בה) */
+/* האפליקציות בסרגל — אותן שלוש של התפריט */
 const DESK_APPS = [
   { k: 'invest', name: 'Invest', icon: 'icon-192.png', sub: () => t('appInvestSub') },
   { k: 'academy', name: 'Academy', icon: 'icon-academy-192.png', sub: () => t('menuLibrarySub') },
   { k: 'studio', name: 'Studio', icon: 'icon-studio-192.png', sub: () => t('menuStudioSub') },
-  { k: 'cashflow', name: 'Cashflow', icon: 'icon-cashflow-192.png', sub: null, only: true },
 ];
 const _desk = { on: false, side: null, nav: null, sig: '', cur: '', set: null, inSet: null, cmds: [], pal: null, help: null, wired: false, raf: 0, tip: null, tipEl: null, tipT: 0, drops: [], drop: null, dropWired: false, top: 0, show: null };
 
@@ -11806,13 +11619,13 @@ function deskMode() {
   else if (_desk.side) { _desk.side.remove(); _desk.side = null; _desk.nav = null; _desk.sig = ''; if (_desk.show) { _desk.show.remove(); _desk.show = null; } }
   try { if (typeof dialSync === 'function') dialSync(true); } catch (e) {}
 }
-/* ההגדרות של האפליקציה: open — פתיחה, isOn — האם פתוחות (להדגשה בסרגל). shell.js (Academy/Studio/Cashflow) ו־Invest רושמים */
+/* ההגדרות של האפליקציה: open — פתיחה, isOn — האם פתוחות (להדגשה בסרגל). shell.js (Academy/Studio) ו־Invest רושמים */
 function deskOnSettings(open, isOn) { _desk.set = open || null; _desk.inSet = isOn || null; deskSync(true); }
 /* פקודות נוספות של האפליקציה ללוח הפקודות (Invest: המניות והמעקב) — fn(q) → [{label, sub, ico, kw, run}] */
 function deskAddCmds(fn) { if (typeof fn === 'function' && !_desk.cmds.includes(fn)) _desk.cmds.push(fn); }
 function deskAppUrl(k) {
   const env = (typeof window !== 'undefined' && window.SNB_ENV && window.SNB_ENV.apps) || {};
-  return env[k] || { invest: './', academy: 'academy.html', studio: 'studio.html', cashflow: 'cashflow.html' }[k];
+  return env[k] || { invest: './', academy: 'academy.html', studio: 'studio.html' }[k];
 }
 function deskEl(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 function deskRow(cls, ico, label, extra) {
@@ -11866,7 +11679,7 @@ function deskBuild() {
   const nav = deskEl('nav', 'dk-nav'); nav.setAttribute('aria-label', t('dkPagesAria'));
   const apps = deskEl('div', 'dk-sec'); const at = deskEl('h2', 'dk-sec-t'); at.textContent = t('dkApps'); apps.append(at);
   for (const a of DESK_APPS) {
-    if (a.k === app || (a.only && a.k !== app)) continue;
+    if (a.k === app) continue;
     const ic = deskEl('img', 'dk-appic'); ic.src = a.icon; ic.alt = ''; ic.width = 22; ic.height = 22; ic.decoding = 'async'; ic.loading = 'lazy';
     const r = deskRow('dk-app', ic, a.name);
     r.dataset.app = a.k;
@@ -11999,7 +11812,7 @@ function deskCmdList() {
   deskPages().forEach((p, i) => out.push({ label: p.label, sub: t('dkCmdPage'), ico: p.ico ? p.ico.cloneNode(true) : null, kbd: i < 9 ? deskKbd(pm + '+' + (i + 1), mac) : '', run: () => deskGo(p) }));
   if (_desk.set) out.push({ label: t('menuSettings'), sub: t('dkCmdPage'), ico: deskSvg(DESK_IC.gear), kbd: deskKbd('mod+,', mac), kw: 'settings preferences הגדרות', run: deskSettings });
   for (const a of DESK_APPS) {
-    if (a.k === app || (a.only && a.k !== app)) continue;
+    if (a.k === app) continue;
     const ic = deskEl('img', 'dk-appic'); ic.src = a.icon; ic.alt = '';
     out.push({ label: a.name, sub: t('dkCmdApp'), ico: ic, kw: a.sub ? a.sub() : '', run: () => appGo(deskAppUrl(a.k)) });
   }
@@ -13307,13 +13120,14 @@ function drawPie() {
   // המזומן תמיד אחרון — הפרוסה האחרונה עם כיוון השעון (משמאל, לפני 12), בלי קשר לגודל (בקשת המשתמש: "יותר מסודר בעין")
   const cashLast = (x, y) => (x.cash ? 1 : 0) - (y.cash ? 1 : 0) || y.value - x.value;
   const ordered = slicesUnique.slice().sort(cashLast);
-  let rk = 0;
-  ordered.forEach((x) => { x.color = x.cash ? PIE_CASH_COLOR : PIE_RANK_PALETTE[rk++ % PIE_RANK_PALETTE.length]; }); // v178: צבע לפי דירוג (גם במקרא); המזומן — צבע קבוע
   // v169→v171: עיצוב נקי לפי ת־עיצוב/גוגל — טבעת עבה עם רווח דק בצבע הכרטיס בין הפרוסות. לכל מניה אותה "תווית":
   // אריח לוגו בגודל אחיד + סימבול + בועה (אחוז מעל שווי). פרוסה קטנה מדי — התווית בולטת החוצה מעבר לשפה
   // (הטבעת מתכווצת בדיוק כמה שצריך), ותוויות לא עולות אחת על השנייה (מוזזות לאורך הטבעת).
   let cx = w / 2, cy = h / 2;
   const dark = document.documentElement && document.documentElement.getAttribute && document.documentElement.getAttribute('data-theme') === 'dark';
+  const pal = dark ? PIE_RANK_PALETTE_DARK : PIE_RANK_PALETTE;
+  let rk = 0;
+  ordered.forEach((x) => { x.color = x.cash ? PIE_CASH_COLOR : pal[rk++ % pal.length]; }); // v178: צבע לפי דירוג (גם במקרא); המזומן — צבע קבוע
   const surface = cssVar('--surface', dark ? '#1C1C1E' : '#FFFFFF');
   const cur = state.currency;
   const val = (v) => (cur === 'ILS' && state.fx ? v * state.fx : v);
@@ -13326,7 +13140,7 @@ function drawPie() {
   const segs = ordered.map((s) => {
     const a2 = a0 + (s.value / total) * Math.PI * 2;
     const pct = s.value / total * 100;
-    // v187: זווית התווית (`lab`) נקבעת בשרשרת ב־posAt — צמודה לצד שנגד כיוון השעון של הפרוסה
+    // 12/12/2026: זווית התווית (`lab`) נקבעת ב־pieRingLayout — אמצע הפרוסה, או צמודה לצד הימני שלה כשצפוף
     const g = { s: s, a: a0, a2: a2, mid: (a0 + a2) / 2, lab: (a0 + a2) / 2, pctTxt: pct.toFixed(1) + '%',
       valTxt: fmtShortMoney(val(s.value), cur), symTxt: s.cash ? t('pieCash') : (normalizeSym(s.sym) || '?') };
     ctx.font = '700 12px ' + FONT;
@@ -13340,98 +13154,27 @@ function drawPie() {
   // v173: כל התוויות באותו גודל, על מעגל אחד. מעט מניות — במרכז הפרוסות; ככל שיש יותר מניות, המעגל של
   // התוויות מתרחק מהמרכז (והטבעת מתכווצת בהתאם) — עד שאין שתי תוויות שנוגעות זו בזו. מה שגם אז לא נכנס
   // (עשרות מניות זעירות) — רק ברשימה, לפי סדר גודל.
-  const R0 = Math.min(w, h) / 2 - 11; // v178: מקום לפרוסה ש"מורמת" בנגיעה
+  const R0 = Math.min(w, h) / 2 - 7; // v178: מקום לפרוסה ש"מורמת" בנגיעה (12/12: 11→7 — עוגה גדולה יותר)
   const holeOf = (R) => Math.max(R * HOLE, Math.min(R * 0.62, 58)); // החור נשאר רחב מספיק לסכום במרכז
-  let SC = 1;
-  const clash = (p, q) => Math.abs(p.x - q.x) < (p.W + q.W) / 2 * SC + 3 && Math.abs(p.y - q.y) < H * SC + 3;
-  // v187: "שרשרת" — התוויות מונחות בסדר השעון (מ־12), כל אחת צמודה ככל האפשר לצד שנגד כיוון השעון של הפרוסה שלה
-  // (הקצה שהיא חולקת עם הפרוסה הגדולה ממנה), ורק נדחקת עם כיוון השעון אם היא נוגעת בתווית שכבר הונחה.
-  // כך UNH יורדת, מפנה מקום ל־UBER, שמפנה ל־GOOG… ואף תווית לא נשמטת. מחזיר true כשהכול נכנס בלי נגיעות ובלי לגלוש מהפרוסה.
-  const posAt = (rho) => {
-    // v190: ρ = רדיוס המעגל של ה*לוגואים* (לא של מרכזי התוויות) — כך כל הלוגואים באותו מרחק מהמרכז, קרוב לשפה החיצונית,
-    // בין אם הפרוסה למעלה (הבועה מתחת ללוגו, לתוך הטבעת) ובין אם למטה (הבועה מתחת ללוגו, החוצה). מראה אחיד לכולן.
-    // v188: הקריטריון = הלוגו (החלק העליון של התווית) יושב על הפרוסה של המניה, כמה שיותר קרוב לקצה שנגד כיוון השעון;
-    // הבועה עם המספרים מותר לה לגלוש לפרוסה השכנה (בקשת המשתמש) — מה שחשוב שהלוגו משויך בוודאות לפרוסה.
-    const placed = [];
-    const dyLogo = (H / 2 - LS / 2) * SC; // הלוגו מעל מרכז התווית (מסך), לא רדיאלי
-    const dyShift = dyLogo * 0.6; // v190: התווית תלויה מתחת למעגל הלוגואים (חלקית — שלא לאבד רדיוס בתחתית הקנבס)
-    let fine = true;
-    for (const g of segs) {
-      const put = (t) => { g.x = Math.cos(t) * rho; g.y = Math.sin(t) * rho + dyShift; }; // v190: הלוגואים על מעגל אחד, התווית תלויה מתחת
-      const hit = () => placed.some((o) => clash(o, g));
-      const logoOn = () => { // מרכז הלוגו בתוך הפרוסה (עם שוליים של חצי לוגו); פרוסה צרה מהלוגו — הלוגו מול אמצע הפרוסה
-        const lx = g.x, ly = g.y - dyLogo, rl = Math.hypot(lx, ly), m = (LS / 2) * SC / Math.max(rl, 1);
-        let phi = Math.atan2(ly, lx);
-        while (phi < g.a - Math.PI) phi += Math.PI * 2;
-        while (phi > g.a + Math.PI) phi -= Math.PI * 2;
-        const narrow = g.a2 - g.a < 2 * m + 0.02;
-        return narrow ? Math.abs(phi - g.mid) < m + 0.04 : (phi >= g.a + m && phi <= g.a2 - m); // צרה: הלוגו עד חצי מחוץ לפרוסה
-      };
-      let th = null;
-      if (g === segs[0]) { th = g.mid; put(th); } // הגדולה — מול הפרוסה שלה (v185), משאירה מקום ליד 12 לקטנות שבסוף
-      else {
-        let best = null;
-        for (let t = g.a - 0.35; t <= g.a2 + 0.35; t += 0.02) { // סריקה עם כיוון השעון — הראשון שמתאים = הכי נגד כיוון השעון
-          put(t);
-          if (hit()) continue;
-          if (logoOn()) { th = t; break; }
-          if (best === null || Math.abs(t - g.mid) < Math.abs(best - g.mid)) best = t;
-        }
-        if (th === null) { // אין מקום על הפרוסה — הקרוב ביותר בלי נגיעה (עם סיכה), גם רחוק יותר
-          fine = false;
-          if (best === null) for (let t = g.mid - 1.6; t <= g.mid + 1.6; t += 0.03) { put(t); if (!hit() && (best === null || Math.abs(t - g.mid) < Math.abs(best - g.mid))) best = t; }
-          th = best === null ? g.mid : best; put(th);
-        }
-      }
-      if (hit()) fine = false;
-      g.lab = th;
-      placed.push(g);
+  let SC = 1, R = R0;
+  const OUTER = segs.length > 12; // v193: מעל 12 — הפריסה של השבבים (למטה)
+  for (const g of segs) g.h = H; // גובה התווית — לוגו, סימבול ובועה לכל מניה, גם בפרוסה זעירה (12/12/2026, בקשת המשתמש)
+  // 12/12/2026: עד 12 מניות — pieRingLayout (כל הלוגואים על מעגל אחד מחוץ לשפה, באותו גודל; הכללים שם). מטמון לפי הפרוסות והרוחב.
+  if (!OUTER) {
+    const layKey = w + '|' + segs.map((g) => g.s.sym + ':' + g.a.toFixed(4) + ':' + g.a2.toFixed(4) + ':' + g.W).join('|');
+    let L = state.pieLayoutCache && state.pieLayoutCache.key === layKey ? state.pieLayoutCache.L : null;
+    if (!L) { L = pieRingLayout(segs.map((g) => ({ a: g.a, a2: g.a2, W: g.W })), w, LS, H); state.pieLayoutCache = { key: layKey, L: L }; }
+    SC = L.sc; R = L.R;
+    if (Math.abs(L.h - h) > 0.5) { // הקנבס מתארך — התוויות התחתונות תלויות מתחת לעוגה
+      h = L.h;
+      if (canvas.style) canvas.style.height = h + 'px';
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    // v189: מעבר חוזר, מהאחרונה אחורה — כל תווית חוזרת לכיוון אמצע הפרוסה שלה עד שהיא נוגעת בשכנה שאחריה (עם כיוון השעון).
-    // כך תווית נצמדת לקצה שנגד כיוון השעון רק כשבאמת צריך לפנות מקום לשכנות הצפופות; כשיש מקום — היא ממורכזת (META/ADBE/MBLY/MSFT).
-    for (let i = segs.length - 1; i >= 1; i--) {
-      const g = segs[i], others = segs.filter((o) => o !== g);
-      const put = (t) => { g.x = Math.cos(t) * rho; g.y = Math.sin(t) * rho + dyShift; }; // v190: הלוגואים על מעגל אחד, התווית תלויה מתחת
-      let best = g.lab;
-      for (let t = g.lab + 0.02; t <= g.mid; t += 0.02) { put(t); if (others.some((o) => clash(o, g))) break; best = t; }
-      g.lab = best; put(best);
-    }
-    return fine;
-  };
-  // v185: התוויות שואפות לחלק החיצוני של הפרוסה (62% מרוחב הטבעת) — נוגעות בפרוסה, לא עמוק בפנים
-  const ringAt = (RR, f) => holeOf(RR) + (RR - holeOf(RR)) * f;
-  let R = R0, rho = ringAt(R0, 0.9), ok = false; // v191: הלוגואים ב־90% מרוחב הטבעת — ממש על השפה החיצונית
-  const OUTER = segs.length > 12; // v193: מעל 12 — הפריסה של השבבים (למטה); שלבי התוויות של מעט מניות מיותרים
-  // v193: מטמון פריסה — אותן פרוסות (זוויות, רוחבי תוויות) באותו רוחב = אותה פריסה; החיפוש (סריקות + נגיעות) לא רץ שוב
-  const layKey = w + '|' + h + '|' + segs.map((g) => g.s.sym + ':' + g.a.toFixed(4) + ':' + g.a2.toFixed(4) + ':' + g.W).join('|');
-  const LC = state.pieLayoutCache;
-  const layHit = !OUTER && LC && LC.key === layKey && LC.pos.length === segs.length;
-  if (layHit) { rho = LC.rho; R = LC.R; SC = LC.SC; ok = true; segs.forEach((g, i) => { g.x = LC.pos[i][0]; g.y = LC.pos[i][1]; g.lab = LC.pos[i][2]; }); }
-  // 1) מעט מניות: במרכז הפרוסות — אם צריך, כל התוויות קטנות יחד (עד 82%) כדי שלא ייגעו
-  if (!OUTER && !layHit) for (const sc of [1, 0.9, 0.82, 0.76, 0.7]) { // v188: עדיף תוויות קטנות יותר מאשר תוויות מחוץ לטבעת — הלוגו על הפרוסה
-    SC = sc;
-    const cap = Math.min(w, h) / 2 - 2 - Math.max(...segs.map((g) => Math.max(g.W / 2, H / 2 + (H / 2 - LS / 2) * 0.6) * SC)); // v190: הבועה שתלויה מתחת ללוגו נשארת בתוך הקנבס
-    for (const d of [0, 6, 12, 18]) { const r1 = Math.min(rho + d, cap); if (posAt(r1)) { ok = true; rho = r1; break; } }
-    if (ok) break;
+    cy = L.cy;
+    const dy = (H / 2 - LS / 2) * SC; // מרכז התווית — מתחת למרכז הלוגו
+    segs.forEach((g, i) => { g.lab = L.p[i]; g.x = L.lx[i]; g.y = L.ly[i] + dy; });
   }
-  if (ok && !layHit && !OUTER) { // v192: אם הקנבס לא מאפשר להגיע ל־90% מרוחב הטבעת — הטבעת מתכווצת כך שהלוגואים באמת יושבים על השפה
-    let RR = R0;
-    for (let i = 0; i < 4; i++) RR = (rho - 0.1 * holeOf(RR)) / 0.9;
-    R = Math.max(R0 * 0.8, Math.min(R0, RR));
-  }
-  // 2) יותר מניות: כל התוויות מתרחקות מהמרכז באותה מידה (הטבעת מתכווצת ונשארת מתחתן), עד שאין נגיעות
-  if (!ok && !OUTER) {
-    let rhoMax = 0;
-    for (const sc of [0.85, 0.78, 0.72]) { // v190: אם גם בשפה לא נכנס — תוויות קטנות עוד יותר לפני שמקבלים נגיעות
-      SC = sc;
-      rhoMax = Math.min(w, h) / 2 - 2 - Math.max(...segs.map((g) => Math.max(g.W / 2, H / 2 + (H / 2 - LS / 2) * 0.6) * SC));
-      for (rho = ringAt(R0, 0.9); rho <= rhoMax; rho += 3) { if (posAt(rho)) { ok = true; break; } }
-      if (ok) break;
-    }
-    if (!ok) { rho = rhoMax; posAt(rho); }
-    R = Math.max(R0 * 0.6, Math.min(R0, rho + H * SC * 0.22)); // v175: התוויות יושבות על השפה — הטבעת נשארת גדולה
-  }
-  if (!OUTER && !layHit) state.pieLayoutCache = { key: layKey, rho: rho, R: R, SC: SC, pos: segs.map((g) => [g.x, g.y, g.lab]) };
   // 3) v183: הרבה מניות (מעל 12) — "הסברים": לכל מניה שבב (פס בצבע הפרוסה + לוגו + אחוז מעל שווי) בטור לצד העוגה,
   // ממוין לפי הזווית, עם קו מוביל בצבע הפרוסה מהפרוסה אל השבב — הקווים לא מצטלבים, ואף מניה לא מוסתרת.
   // הקנבס מתארך לפי הצורך (עד פי 1.5 מהרוחב); גודל השבב — הגדול ביותר שמשאיר עוגה של לפחות 29% מהרוחב.
@@ -13466,32 +13209,11 @@ function drawPie() {
       segs.forEach((g, i) => { g.chip = true; g.chipW = L.chipW[i]; g.x = L.pos[i].x - cx; g.y = L.pos[i].y - cy; g.side = L.pos[i].side; g.zone = L.pos[i].zone; g.W = g.chipW; });
     }
   }
-  if (!OUTER && canvas.style && canvas.style.height) { canvas.style.height = ''; } // חזרה לקנבס מרובע
-  // v187: כל תווית מוצגת תמיד (המיקום נקבע בשרשרת ב־posAt) — אף מניה לא נשמטת מהגרף
+  // v187: כל תווית מוצגת תמיד (המיקום נקבע ב־pieRingLayout) — אף מניה לא נשמטת מהגרף
   for (const g of segs) {
-    g.sc = SC; g.out = OUTER || rho > (holeOf(R) + R) / 2 + 6; // תווית על השפה (לא במרכז הפרוסה) → קו מוביל
+    // הסימבול (מתחת ללוגו) מחוץ לעוגה → בצבע הטקסט של הכרטיס; על הטבעת → על צבע הפרוסה
+    g.sc = SC; g.out = OUTER || Math.hypot(g.x, g.y - (H / 2 - LS / 2) * SC + (LS + SYM_H / 2) * SC) > R;
     g.skip = false;
-  }
-  // v770: הפריסה מקטינה את כל התוויות יחד (עד 72%) בגלל הפרוסות הצפופות; כאן כל תווית שיש סביבה מקום — בעיקר בפרוסות הגדולות —
-  // חוזרת לגודל מלא (או קרוב), בלי לגעת בשכנות, בלי לגלוש מהקנבס ובלי להיכנס לחור שבמרכז (הסכום). מהפרוסה הגדולה לקטנה.
-  if (!OUTER && segs.length > 1) {
-    const hole0 = holeOf(R);
-    const hw = (g, s) => g.W * s / 2 + 1.5, hh = (g, s) => H * s / 2 + 1.5;
-    const inSlice = (g, x, y) => { let t = Math.atan2(y, x); while (t < g.a) t += Math.PI * 2; return t <= g.a2; };
-    const fits = (g, s) => { // מחזיר מיקום (אולי מוזז פנימה מקצה הקנבס) או null
-      const x = Math.max(-w / 2 + 2 + hw(g, s), Math.min(w / 2 - 2 - hw(g, s), g.x));
-      const y = Math.max(-h / 2 + 2 + hh(g, s), Math.min(h / 2 - 2 - hh(g, s), g.y));
-      if (!inSlice(g, x, y - (H / 2 - LS / 2) * s)) return null; // הלוגו נשאר על הפרוסה שלו
-      const x0 = x - hw(g, s), x1 = x + hw(g, s), y0 = y - hh(g, s), y1 = y + hh(g, s);
-      const nx = Math.max(x0, Math.min(0, x1)), ny = Math.max(y0, Math.min(0, y1));
-      if (Math.hypot(nx, ny) < hole0 - 2) return null;
-      return segs.every((o) => o === g || Math.abs(o.x - x) >= hw(o, o.sc) + hw(g, s) || Math.abs(o.y - y) >= hh(o, o.sc) + hh(g, s)) ? [x, y] : null;
-    };
-    let cap = 1; // גודל יורד עם גודל הפרוסה — פרוסה קטנה לא מקבלת תווית גדולה מפרוסה גדולה ממנה
-    for (const g of segs.slice().sort((x, y) => (y.a2 - y.a) - (x.a2 - x.a))) {
-      for (const s of [1, 0.93, 0.86, 0.8]) { if (s > cap) continue; if (s <= g.sc) break; const at = fits(g, s); if (at) { g.sc = s; g.x = at[0]; g.y = at[1]; break; } }
-      cap = Math.min(cap, g.sc);
-    }
   }
   const r = holeOf(R);
   const gap = ordered.length > 1 ? 2.5 : 0;
@@ -13528,7 +13250,7 @@ function drawPie() {
   const sliceFill = (g, L, ox, oy) => {
     const gr = ctx.createRadialGradient ? ctx.createRadialGradient(cx + ox, cy + oy, r, cx + ox, cy + oy, R + L * 4) : null;
     if (gr && gr.addColorStop) {
-      gr.addColorStop(0, pieShade(g.s.color, 0.16 + L * 0.06));
+      gr.addColorStop(0, pieShade(g.s.color, 0.08 + L * 0.04)); // 12/12/2026: הצללה עדינה יותר — הצבע נקי
       gr.addColorStop(1, pieShade(g.s.color, L * 0.04));
       ctx.fillStyle = gr;
     } else ctx.fillStyle = g.s.color;
@@ -13539,7 +13261,7 @@ function drawPie() {
   const glassOn = !!(ctx.createLinearGradient && ctx.createRadialGradient && ctx.clip);
   const sliceGlass = (g, L, ox, oy) => {
     if (!glassOn) return;
-    const X = cx + ox, Y = cy + oy, Ro = R + L * 4, k = dark ? 0.7 : 1;
+    const X = cx + ox, Y = cy + oy, Ro = R + L * 4, k = 1; // 12/12/2026 (בקשת המשתמש): אותה זכוכית בכהה ובבהיר — קצה מבריק וברק מלאים
     const a = (v) => Math.max(0, Math.min(1, v)).toFixed(3);
     const box = () => ctx.fillRect(X - Ro - 2, Y - Ro - 2, Ro * 2 + 4, Ro * 2 + 4);
     ctx.save();
@@ -13548,19 +13270,19 @@ function drawPie() {
     // 1) עובי הזכוכית: השוליים (ליד החור וליד השפה) כהים מעט — האור נשבר בעובי, האמצע צלול
     const th = ctx.createRadialGradient(X, Y, r, X, Y, Ro);
     if (th && th.addColorStop) {
-      th.addColorStop(0, 'rgba(0,0,0,' + a(dark ? 0.22 : 0.12) + ')');
+      th.addColorStop(0, 'rgba(0,0,0,0.06)'); // 12/12/2026: שוליים כהים פחות — בלי "בוץ" על צבעי המערכת
       th.addColorStop(0.2, 'rgba(0,0,0,0)');
       th.addColorStop(0.78, 'rgba(0,0,0,0)');
-      th.addColorStop(1, 'rgba(0,0,0,' + a(dark ? 0.24 : 0.13) + ')');
+      th.addColorStop(1, 'rgba(0,0,0,0.07)');
       ctx.fillStyle = th; box();
     }
     // 2) ברק: אור אחד מלמעלה לכל העוגה — חזק בחלק העליון, נעלם באמצע, הצללה בתחתית
     const sh = ctx.createLinearGradient(X, Y - Ro, X, Y + Ro);
     if (sh && sh.addColorStop) {
-      sh.addColorStop(0, 'rgba(255,255,255,' + a((dark ? 0.62 : 0.48) * k + 0.1 * L) + ')');
-      sh.addColorStop(0.3, 'rgba(255,255,255,' + a((dark ? 0.26 : 0.18) * k) + ')');
+      sh.addColorStop(0, 'rgba(255,255,255,' + a(0.36 * k + 0.1 * L) + ')'); // ברק רך יותר — הצבע לא נשטף
+      sh.addColorStop(0.3, 'rgba(255,255,255,' + a(0.12 * k) + ')');
       sh.addColorStop(0.5, 'rgba(255,255,255,0)');
-      sh.addColorStop(1, 'rgba(0,0,0,' + a(dark ? 0.22 : 0.1) + ')');
+      sh.addColorStop(1, 'rgba(0,0,0,0.05)');
       ctx.fillStyle = sh; box();
     }
     // 3) עדשה: זוהר של אור שנשבר לאורך השפה הפנימית
@@ -13590,7 +13312,7 @@ function drawPie() {
     if (lift(g) > 0.001) continue;
     const [ox, oy] = slicePath(g, 0);
     ctx.save();
-    ctx.globalAlpha = dimA * (dark ? 0.84 : 0.88); // v770: גוף זכוכית שקוף למחצה — הכרטיס נראה דרכו
+    ctx.globalAlpha = dimA * 0.92; // v770: גוף זכוכית שקוף למחצה — הכרטיס נראה דרכו (12/12: אותו דבר בכהה ובבהיר)
     ctx.fillStyle = g.s.color; // (גם לבדיקות: הצבע הבסיסי)
     sliceFill(g, 0, ox, oy);
     ctx.globalAlpha = dimA;
@@ -13651,7 +13373,32 @@ function drawPie() {
     ctx.save();
     ctx.lineCap = 'round';
     for (const g of segs) {
-      if (g.skip || !g.out) continue;
+      if (g.skip) continue;
+      // 12/12/2026 (בקשת המשתמש): לוגו שלא יושב מעל הפרוסה שלו (פרוסות זעירות צפופות — אין מקום) — קו דק מקצה הלוגו
+      // עד שפת הפרוסה שלו, עם נקודה עליה; כך ברור לאיזו פרוסה הוא שייך
+      {
+        const L = lift(g), off = L * 6, ox = Math.cos(g.mid) * off, oy = Math.sin(g.mid) * off;
+        const lgx = g.x, lgy = g.y - (g.h / 2 - LS / 2) * g.sc;
+        let thG = Math.atan2(lgy, lgx);
+        while (thG < g.a) thG += Math.PI * 2;
+        while (thG > g.a + Math.PI * 2) thG -= Math.PI * 2;
+        if (thG > g.a2) { // מחוץ לזווית של הפרוסה — הקו לקצה הקרוב שלה (פרוסה זעירה — לאמצע)
+          const ins = Math.min(0.04, (g.a2 - g.a) / 2), tgt = thG - g.a2 < g.a + Math.PI * 2 - thG ? g.a2 - ins : g.a + ins;
+          const pr = R - 7, px = ox + Math.cos(tgt) * pr, py = oy + Math.sin(tgt) * pr;
+          const dx = px - lgx, dy = py - lgy, dist = Math.hypot(dx, dy), half = LS / 2 * g.sc + 2;
+          const ux = dx / Math.max(dist, 1), uy = dy / Math.max(dist, 1);
+          const edge = Math.min(Math.abs(ux) > 1e-6 ? half / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-6 ? half / Math.abs(uy) : Infinity);
+          if (dist > edge + 2) {
+            ctx.globalAlpha = L > 0.5 ? 1 : (0.75 + 0.25 * (1 - focus));
+            ctx.strokeStyle = ctx.fillStyle = dark ? '#FFFFFF' : pieShade(g.s.color, -0.35);
+            ctx.lineWidth = 1.5 + L;
+            ctx.beginPath(); ctx.moveTo(cx + lgx + ux * edge, cy + lgy + uy * edge); ctx.lineTo(cx + px, cy + py); ctx.stroke();
+            ctx.beginPath(); ctx.arc(cx + px, cy + py, 2.4 + L, 0, Math.PI * 2); ctx.fill();
+          }
+          continue;
+        }
+      }
+      if (!g.out) continue;
       // v186: בלי סיכה כשהתווית יושבת בבירור על הפרוסה שלה — בתוך הזווית שלה, והפרוסה רחבה מהתווית בגובה התווית
       const rhoL = Math.hypot(g.x, g.y);
       let thL = Math.atan2(g.y, g.x);
@@ -13665,7 +13412,7 @@ function drawPie() {
       const dx = tx - g.x, dy = ty - g.y, dist = Math.hypot(dx, dy);
       if (dist < 1) continue;
       const ux = dx / dist, uy = dy / dist;
-      const hw = g.W * g.sc / 2 + 2, hh = H * g.sc / 2 + 2;
+      const hw = g.W * g.sc / 2 + 2, hh = g.h * g.sc / 2 + 2;
       const edge = Math.min(Math.abs(ux) > 1e-6 ? hw / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-6 ? hh / Math.abs(uy) : Infinity);
       if (dist <= edge + 6) continue; // התווית כבר מכסה את אמצע הפרוסה — ברור בלי קו
       const len = Math.min(18, dist - edge - 3);
@@ -13690,7 +13437,7 @@ function drawPie() {
     const gL = lift(g);
     const pop = 1 + 0.2 * gL; // v180: התווית "קופצת" יחד עם הפרוסה — אותו קפיץ, אותו תזמון
     ctx.scale((g.sc || 1) * pop, (g.sc || 1) * pop); // גודל יחסי לפרוסה — הלוגו, הסימבול והבועה יחד
-    let top = -(g.chip ? CHIP_H : H) / 2; // v186: שבב (הרבה מניות) — בלי שורת הסימבול
+    let top = -(g.chip ? CHIP_H : g.h) / 2; // v186: שבב (הרבה מניות) — בלי שורת הסימבול
     // לוגו — אותו גודל לכל החברות
     const e = s.cash ? { ready: false, failed: true } : pieLogoImg(s.sym);
     const lx = x - LS / 2;
@@ -13717,7 +13464,7 @@ function drawPie() {
     }
     top += LS + 2;
     if (!g.chip) { // סימבול — מחוץ לטבעת בצבע הטקסט של הכרטיס, בתוכה כהה על הפסטל
-      ctx.fillStyle = g.out ? cssVar('--on-surface', ink) : 'rgba(28,28,30,.88)';
+      ctx.fillStyle = g.out ? cssVar('--on-surface', ink) : dark ? '#FFFFFF' : 'rgba(28,28,30,.88)'; // 12/12: בכהה לבן — צבעי המערכת הכהים רוויים, טקסט כהה לא נקרא
       ctx.font = '700 12px ' + FONT;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(g.symTxt, x, top + SYM_H / 2);
@@ -13727,9 +13474,14 @@ function drawPie() {
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,.14)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1;
     pieRoundRect(ctx, x - g.bubW / 2, top, g.bubW, BUB_H, 10);
-    ctx.fillStyle = dark ? 'rgba(44,44,46,.96)' : 'rgba(255,255,255,.96)';
+    // 12/12/2026: בכהה — בועת זכוכית כהה־שקופה (הצבע של הפרוסה נראה דרכה) עם קו שיער בהיר, במקום אפור אטום שישב כמו מדבקה
+    ctx.fillStyle = dark ? (g.out ? 'rgba(44,44,46,.82)' : 'rgba(18,18,20,.42)') : 'rgba(255,255,255,.96)';
     ctx.fill();
     ctx.restore();
+    if (dark) {
+      pieRoundRect(ctx, x - g.bubW / 2 + 0.5, top + 0.5, g.bubW - 1, BUB_H - 1, 10);
+      ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1; ctx.stroke();
+    }
     if (g.out && !dark) { // על רקע הכרטיס הלבן — קו מתאר עדין במקום צל בלבד
       pieRoundRect(ctx, x - g.bubW / 2 + 0.5, top + 0.5, g.bubW - 1, BUB_H - 1, 10);
       ctx.strokeStyle = 'rgba(0,0,0,.08)'; ctx.lineWidth = 1; ctx.stroke();
@@ -13737,7 +13489,7 @@ function drawPie() {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = ink; ctx.font = '700 12px ' + FONT;
     ctx.fillText(g.pctTxt, x, top + 10.5);
-    ctx.fillStyle = sub; ctx.font = '500 11.5px ' + FONT;
+    ctx.fillStyle = dark && !g.out ? 'rgba(255,255,255,.78)' : sub; ctx.font = '500 11.5px ' + FONT;
     ctx.fillText(g.valTxt, x, top + 22.5);
     ctx.restore();
   }
@@ -13785,7 +13537,7 @@ function drawPie() {
     const src = s.cash ? null : logoSrc(s.sym);
     const e = src ? pieLogoImg(s.sym) : null;
     const li = el('li', '',
-      '<span class="pie-leg-logo' + (s.cash ? ' cash' : e && e.ready && e.light ? ' inv' : '') + '">' +
+      '<span class="pie-leg-logo' + (s.cash ? ' cash' : (e && e.ready && e.light ? ' inv' : '') + (e && e.ready ? ' ld' : '')) + '">' + // 12/12: ld — הלוגו נטען, בלי האות מאחוריו
       '<span class="pie-leg-fb">' + esc(s.cash ? (cur === 'ILS' ? '₪' : '$') : (normalizeSym(s.sym) || '?').charAt(0)) + '</span>' +
       (src && !(e && e.failed) ? '<img src="' + src + '" alt="" loading="lazy" decoding="async" data-err="hide-self">' : '') + '</span>' +
       '<span class="lg-name">' + (s.cash ? '<span class="lg-sym">' + esc(t('pieCash')) + '</span>' : '<bdi dir="ltr" class="lg-sym' + (pxOvr(s.sym) !== null ? ' px-ovr' : '') + '">' + esc(s.sym) + '</bdi>') +
