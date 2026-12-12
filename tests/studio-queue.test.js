@@ -60,14 +60,25 @@ ok(/quChain\.then\(\(\) => \{ if \(!quPend\.delete\(id\)\) return null;/.test(st
 // 7ד. 20/11 (בקשת המשתמש, הקלטת מסך): "להוסיף לתור" לא מתחיל — רשימה עם אומדן; "להתחיל" = חלון עם הכל, ואז כולן יחד
 ok(!/quTake|quStart/.test(st), 'בלי המנגנון הישן של סבב 1');
 ok((st.match(/if \(quHold\(f, spec\)\) return;/g) || []).length === 4, 'quHold לפני היצירה בשרת: סרטון/Drive, קובץ כתוביות, קישור לענן, דרך האפליקציה');
-ok(/if \(f\.ph && !quPhOk\(f\)\) return false;/.test(st) && /f\.ph\.nu && \(f\.ph\.cap \|\| 0\) >= PH_CAP_Q/.test(st), 'דרך האפליקציה — רק Studio שיודע phq (ישן — מיד, כמו קודם)');
+ok(/if \(f\.ph && !quPhOk\(f\)\) return false;/.test(st) && /f\.ph\.nu && \(f\.ph\.cap \|\| 0\) >= PH_CAP_DR/.test(st), 'דרך האפליקציה — רק Studio שיודע טיוטה בשרת (ישן — מיד, כמו קודם)');
 // 7ה. סבב 2 (20/11): הרשימה נשמרת עם הקבצים — בלי לבחור שוב; דרך האפליקציה — פתיחה אחת לכולן
-ok(/IDB_STORES = \['handles', 'drafts', 'thumbs', 'qdr', 'lib'\]/.test(st) && /quDrLoad\(\)\.catch/.test(st) && /idbOp\('qdr', 'put', it\.id/.test(st), 'הרשימה ב־IndexedDB (qdr), נטענת בפתיחה');
-ok(app.includes("'pwa_studio_qdr_v1'") && /export const QDR_LS = 'pwa_studio_qdr_v1';/.test(st) && /for \(const k of keys\) if \(!ids\.includes\(k\)\) idbOp\('qdr', 'del', k\);/.test(st), 'המזהים במפתח של החשבון (ACCOUNT_KEYS); מה שלא שלו — נמחק');
-{ const ga = cut('async function quGoAll', '/* הקבוצות לעמוד');
-  ok(ga.indexOf('if (pr && pr.done) phQOpen(pr);') > 0 && ga.indexOf('if (pr && pr.done) phQOpen(pr);') < ga.indexOf('await'), 'האפליקציה נפתחת עוד בתוך הנגיעה — לפני כל await');
-  ok(/onNo: \(\) => \{ if \(pr\) pr\.p\.then\(\(res\) => \{ for \(const r of res\) if \(r\.j\) net\.api\('remove'/.test(st), 'ביטול בחלון — העבודות שנוצרו מראש נמחקות'); }
-ok(/const run = quLive\(f\.qu\);[\s\S]{0,120}jobOpen\(f, null\);\s*if \(run\) quGoAsk\(f\.qu\);/.test(st) && /quGroups\(store\.jobs\)\.some\(\(g\) => g\.qu === qu\)/.test(st),
+// 12/12/2026 (שלב ג): הרשימה במכשיר יצאה — הכל בשרת, גם דרך האפליקציה; מה שנשאר מהגרסה הקודמת נמחק פעם אחת
+ok(/IDB_STORES = \['handles', 'drafts', 'thumbs', 'qdr', 'lib'\]/.test(st) && /quDrGone\(\);/.test(st) && !/quDrLoad|quMigrate|quDrPut|quDrOf|quPhPrep|phQOpen|idbOp\('qdr', 'put'/.test(st),
+  'בלי רשימה במכשיר (qdr) ובלי המעבר — רק ניקוי של מה שנשאר');
+ok(app.includes("'pwa_studio_qdr_v1'") && /localStorage\.removeItem\(QDR_LS\)/.test(st), 'המפתח הישן — עדיין ב־ACCOUNT_KEYS, ונמחק בטעינה');
+{ const qh = cut('function quHold(f, spec, quiet)', '/* 4/12/2026 (בקשת המשתמש: "למה');
+  ok(/return quPut\(f, spec, quiet\);/.test(qh) && !/quDr/.test(qh), 'quHold: כל מה שנוסף לתור — טיוטה בשרת (גם ph)');
+  const qp = cut('async function quPut(f, spec, quiet)', '/* הרשומה בטלפון ותחילת ההעלאה');
+  ok(/if \(f\.ph\) \{[\s\S]{0,200}k = await phKeyFor\(j\.job\.id\);/.test(qp) && /f\.ph \? phRec\(f, spec, j, ''\) : quRec\(f, spec, j\.job\)/.test(qp)
+    && /quPhPend\.push\(\{ p: f\.ph\.pid, j: rec\.id, k, u: f\.ph\.yd \? f\.ph\.u : '' \}\)/.test(qp) && /if \(quPhFlush\(\)\) return true;/.test(qp),
+    'quPut דרך האפליקציה: create עם dr, המפתח, הרשומה (האפליקציה מעלה) — ואז חלון שפותח את Studio');
+  const fl = cut('function quPhFlush()', '/* הרשומה בטלפון ותחילת ההעלאה');
+  ok(/askConfirm\(T\('studioQuPhUp'/.test(fl) && /location\.href = yd \? phIntent\('phq2'/.test(fl) && /quPhPend\.splice\(0\)/.test(fl), 'quPhFlush: נגיעה בחלון פותחת את Studio פעם אחת לכולן (phq/phq2)');
+  ok(/if \(quPhFlush\(\)\) return;/.test(cut('async function quBatchGo', '/* דף "רשימת קישורים"')), 'quBatchGo: כמה מקורות — חלון אחד בסוף');
+  ok(/if \(up\.ph\) return T\('studioQuStPh'\);/.test(st), 'שורת התור: "עולה מ־Studio לאנדרואיד"');
+  const ga = cut('async function quGoAll', '/* הקבוצות לעמוד');
+  ok(/async function quGoAll\(qu\) \{/.test(ga) && /net\.api\('qgo'/.test(ga) && !/startFromForm|phRec/.test(ga), 'quGoAll: רק qgo — אין עוד טיוטות במכשיר'); }
+ok(/const run = quLive\(f\.qu\);[\s\S]{0,120}jobOpen\(f, null\);\s*(?:if \(quPhFlush\(\)\) return true;[^\n]*\n\s*)?if \(run\) quGoAsk\(f\.qu\);/.test(st) && /quGroups\(store\.jobs\)\.some\(\(g\) => g\.qu === qu\)/.test(st),
   'quHold: תור שכבר רץ — מה שנוסף פותח מיד את החלון של "להתחיל" (לא נשאר ממתינה)');
 {
   const Z = new Function(cut('export function quSer', 'const qdrClone').replace(/export /g, '') + '\nreturn { quSer, phQList };')();
@@ -78,14 +89,6 @@ ok(/const run = quLive\(f\.qu\);[\s\S]{0,120}jobOpen\(f, null\);\s*if \(run\) qu
   const lk = Z.quSer({ link: { u: 'https://youtu.be/x', st: 'ok', r: { d: 60, q: [{ v: '1' }] }, sg: 'ok', sgP: Promise.resolve() }, f: new Blob(['a']) }, structuredClone);
   ok(lk.link && lk.link.u === 'https://youtu.be/x' && lk.link.st === 'ok' && lk.link.r.q[0].v === '1' && !('sgP' in lk.link) && lk.f instanceof Blob,
     'quSer: קישור עם Promise בפנים — נשמר בלעדיו (לא נעלם כולו)');
-  const LF = new Function(cut('export function quDrLinkFix', 'const quTm').replace(/export /g, '') + '\nreturn quDrLinkFix;')();
-  const sp0 = { src: 'url', url: 'https://www.youtube.com/watch?v=x', name: 'Talk', dur: 4630, pick: { v: '137', a: '251' } };
-  const d1 = { at: 5, f: { qu: 'w1' }, spec: sp0 };
-  ok(LF(d1) && d1.f.link.u === sp0.url && d1.f.link.st === 'ok' && d1.f.link.blind === 1 && d1.f.link.r.d === 4630 && d1.f.link.r.t === 'Talk' && d1.f.link.to === 'cloud',
-    'quDrLinkFix: טיוטה מקישור שאיבדה את הקישור — משוחזרת "בלי בדיקה" מה־spec');
-  ok(!LF({ f: { link: { u: 'a' } }, spec: sp0 }) && !LF({ f: {}, spec: Object.assign({}, sp0, { pick: { sec: [0, 60] } }) }) && !LF({ f: {}, spec: Object.assign({}, sp0, { gr: 1 }) })
-    && !LF({ f: { fileObj: 1 }, spec: sp0 }) && !LF({ f: {}, spec: { src: 'up' } }) && !LF({ f: {}, spec: Object.assign({}, sp0, { url: 'javascript:x' }) }),
-    'quDrLinkFix: לא נוגע כשיש קישור / קטע / gr / קובץ / לא קישור / כתובת לא תקינה');
   const P = 'p0123456789abcdef', J = 'j' + 'A'.repeat(20), K = 'k'.repeat(43);
   ok(Z.phQList([{ p: P, j: J, k: K }, { p: 'bad', j: J, k: K }, { p: P, j: J, k: 'x' }]) === P + '.' + J + '.' + K, 'phQList: רק מה שעובר את התבניות של PhCore');
 }
@@ -96,7 +99,7 @@ ok(/const run = quLive\(f\.qu\);[\s\S]{0,120}jobOpen\(f, null\);\s*if \(run\) qu
 ok(/if \(!f \|\| !f\.qd \|\| !f\.qu \|\| f\.qgo\) return false;/.test(st) && /if \(f && f\.qgo\) return Promise\.resolve\(true\);/.test(st), 'quHold רק בתור ולא בזמן ההתחלה; ההתחלה — בלי שאלת אומדן לכל עבודה');
 ok(/return \(async \(\) => \{\n    const file = f\.fileObj \|\| f\.drive;/.test(st) && /if \(f && f\.subs && !ui\.starting\) return startSubs\(f\);/.test(st) && /if \(L && L\.to === 'cloud'\) return startLinkCloud\(f\);/.test(st), 'startFromForm מחזיר הבטחה — ההתחלה של הרשימה אחת אחרי השנייה');
 { const ga = cut('async function quGoAll', '/* הקבוצות לעמוד');
-  ok(/try \{ await startFromForm\(\); \}/.test(ga) && /const okd = form !== f;/.test(ga) && /askConfirm\(T\('studioQuGoQ'/.test(st) && /body: box/.test(st), 'quGoAsk: חלון עם כל העבודות; quGoAll: אחת אחרי השנייה, מה שנכשל נשאר ברשימה'); }
+  ok(/askConfirm\(T\('studioQuGoQ'/.test(st) && /body: box/.test(st) && /if \(o\.dr\) \{ bad\+\+;/.test(ga), 'quGoAsk: חלון עם כל העבודות; quGoAll: qgo, ומה שסורב נשאר טיוטה'); }
 ok(/if \(f\.qgo\) \{ paintSoon\(\); return; \}/.test(st), 'jobOpen בהתחלה של הרשימה — בלי ניווט');
 {
   const Q = new Function(cut('export function quCost', 'const quTm').replace(/export /g, '') + '\nreturn { quCost, quSpan };')();
@@ -251,7 +254,7 @@ ok(JSON.stringify(S.normRm({ h: 2, w: 1, c: 0, mb: 9000.4, cap: 20000, kl: 0, hn
   const fa = Q.fpAt(10 * 1024 * 1024), fs0 = Q.fpAt(1000);
   ok(fa.length === 3 && fa[0][0] === 0 && fa[2][1] === 10 * 1024 * 1024 && fa.every(([a, b2]) => b2 - a === 256 * 1024) && fs0.every(([a, b2]) => a === 0 && b2 === 1000), 'fpAt: התחלה, אמצע וסוף (קובץ קטן — כולו)');
   ok(/if \(isDr\(rec\)\) return;   \/\/ 5\/12\/2026/.test(cut('async function tryStart', '/* 25/10/2026: תוצאת')), 'tryStart: טיוטה לא מתחילה מהטלפון — רק qgo');
-  ok(/if \(!f\.ph\) return quPut\(f, spec, quiet\);/.test(st) && /net\.api\('create', \{ spec, dr: true, fu \}\)/.test(st) && /net\.api\('drEdit', \{ job: id, spec, fu \}\)/.test(st),
+  ok(/return quPut\(f, spec, quiet\);/.test(st) && /net\.api\('create', \{ spec, dr: true, fu \}\)/.test(st) && /net\.api\('drEdit', \{ job: id, spec, fu \}\)/.test(st),
     'quHold: עבודה אמיתית בשרת (dr + fu); עריכה — drEdit');
   ok(/quUp\(f, rec\.id, \(\) => startRun\(rec\.id, blob\)\)/.test(cut('function quRec', 'const quKindRec')), 'quRec: הסרטון עולה מיד בהוספה, בשרשרת של התור');
   const ga = cut('async function quGoAll', '/* הקבוצות לעמוד');
@@ -259,7 +262,6 @@ ok(JSON.stringify(S.normRm({ h: 2, w: 1, c: 0, mb: 9000.4, cap: 20000, kl: 0, hn
   ok(/!rec\.spec\.vi === !viTab && !isDr\(rec\)\)/.test(st) && /!FINAL\.includes\(rec\.srv\.state\) && !isDr\(rec\)\) await net\.api\('cancel'/.test(st), 'טיוטות — לא בדף הבית; הסרה בלי cancel');
   const sto = fs.readFileSync(path.join(root, 'studiostore.js'), 'utf8'), sn = fs.readFileSync(path.join(root, 'studionet.js'), 'utf8');
   ok(/o\.fp \? \{ fp: o\.fp \} : \{\}/.test(sto) && /r2_full\|draft_full\)/.test(sto) && /fp: o\.fp \|\| '' \}/.test(sn), 'ההעלאה: fp ל־r2up, ו־draft_full סופי (לא ניסיון חוזר)');
-  ok(/if \(quMigDone \|\| !quOk\(\)\) return;/.test(st) && /if \(await quPut\(it\.f, it\.spec, true\)\) quDrDel\(it\);/.test(st), 'מעבר חד־פעמי: טיוטות מהמכשיר עוברות לשרת, ומה שעבר — נמחק מהמכשיר');
   // 6/12/2026 — שלב ב2: עריכה מכל מכשיר (הטופס מ־fu; השמירה — drEdit, המקור מה־spec שבשרת)
   const base = { to: ['en'], out: { burn: true }, mode: 'b', fileObj: 1 };
   const ff = Q.quFuForm(Q.quFu({ to: ['he', 'ar'], mode: 'q', terms: 'x', edl: { k: [[1, 2]] }, fileObj: { b: 1 }, qe: 'j', file: { name: 'a.mp4' } }, 'tr'), base, 'abcdefgh1');

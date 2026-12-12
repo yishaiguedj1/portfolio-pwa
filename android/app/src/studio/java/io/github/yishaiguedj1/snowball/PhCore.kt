@@ -164,9 +164,11 @@ object PhCore {
     /** ‎#phpick=<pid>.<base64url של JSON> — מה שהטופס צריך כדי ליצור את העבודה (השם, הגודל, האורך, המידות) */
     /** מה Studio הזה יודע — האתר קובע לפיו את העבודה (studio.js PH_CAP_PT, PH_CAP_VC). 3 = גם שלבי הטקסט בטלפון (שלב 3) */
     const val Q_MAX = 40   // 20/11/2026: phq — עד כמה עבודות בפתיחה אחת (= QU_MAX ההיסטורי בדף)
-    const val CAP = 8   // 20/11/2026: 8 = phq2 — בתור גם קישורים שיורדים בטלפון (PhYt, studio.js PH_CAP_YD), ובחירה מרובה (‎#phpicks=). 7 = phq — תור עבודות בפתיחה אחת (PH_CAP_Q). 30/10/2026: 4 = גם הסרטון לענן (vc, studio.js PH_CAP_VC). 1/11/2026: 5 = בחירה בלי עותק לתרגום רגיל בשרת (nu=1, PH_CAP_NU). 5/11/2026: 6 = phpv — הסרטון לתצוגה בעורך (PH_CAP_PV)
+    const val CAP = 9   // 12/12/2026: 9 = טיוטה בתור בשרת — phStart עונה 'draft' והעבודה מחכה ל"להתחיל" (isDraftWait, studio.js PH_CAP_DR). 20/11/2026: 8 = phq2 — בתור גם קישורים שיורדים בטלפון (PhYt, studio.js PH_CAP_YD), ובחירה מרובה (‎#phpicks=). 7 = phq — תור עבודות בפתיחה אחת (PH_CAP_Q). 30/10/2026: 4 = גם הסרטון לענן (vc, studio.js PH_CAP_VC). 1/11/2026: 5 = בחירה בלי עותק לתרגום רגיל בשרת (nu=1, PH_CAP_NU). 5/11/2026: 6 = phpv — הסרטון לתצוגה בעורך (PH_CAP_PV)
     /** 20/11/2026: פריט בתור (phq / phq2): "pid.עבודה.מפתח" (בחירה קיימת) או "pid.עבודה.מפתח.<base64url של קישור>" (phq2 —
      *  להוריד כאן, PhYt). כל ערך נבדק כאילו הגיע מכל אפליקציה; null = לדלג */
+    /** 12/12/2026 (שלב ג): התשובה של phStart לטיוטה בתור — הקובץ בשרת, וההתחלה רק מהדף (qgo) */
+    fun isDraftWait(r: JSONObject): Boolean = !r.optBoolean("ok") && r.optString("error") == "draft"
     data class QItem(val pid: String, val j: String, val k: String, val u: String)
     fun qItem(x: String, links: Boolean): QItem? {
         val p = x.split('.')
