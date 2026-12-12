@@ -8271,7 +8271,7 @@ function stripLegacyDemo(db) {
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
 const APP_RELEASE = '2.231.0';
-const APP_VERSION = 'v929';
+const APP_VERSION = 'v930';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -15235,14 +15235,20 @@ function gainSetActive(box, sym) {
 }
 /* v259 (בקשת המשתמש): חוק ה־20% — קבוע לכל המניות. מ־20% (רווח או הפסד) הפס = הלוגו האופקי המלא, תמיד (גם גוגל ב־20.6%
    בטלפון צר); מתחת ל־20% — פס דק בצבע ובקצה שלו הלוגו הרגיל ואז האחוז (העיצוב של v257).
-   גודל הלוגו: גובה 10–18px (נעים לעין); הפס = האחוז בדיוק כשהלוגו נכנס בו בגובה 10 לפחות, אחרת מתארך רק כמה שצריך
+   גודל הלוגו: גובה 12–18px (12/12/2026 — לא עוד לוגו זעיר); הפס = האחוז בדיוק כשהלוגו נכנס בו בגובה 12 לפחות, אחרת מתארך רק כמה שצריך
    (עד קצה הגרף) — ואף פעם לא ארוך מפס של אחוז גדול ממנו (הסדר נשמר). לוגו רחב מאוד (ברקשייר/‏J&J) שלא קריא (<9px) גם
    ברוחב המרבי → לוגו מורכב (אייקון + שם). כמו כן בלי לוגו אופקי לחברה (אפל, טסלה, בזק). */
-const GB_WM_PCT = 20, GB_H_MAX = 18, GB_H_MIN = 10, GB_H_FLOOR = 9, GB_PAD = 14, GB_FB_MAX = 124;
+const GB_WM_PCT = 20, GB_H_MAX = 18, GB_H_MIN = 12, GB_H_FLOOR = 9, GB_PAD = 14, GB_FB_MAX = 124;
 /* v769: שורה דחוסה (בקשת המשתמש — כמה שיותר מניות לגובה): 26–32px במקום 46; הלוגו עד גובה האריח פחות 8px */
 const GB_RH_MAX = 32, GB_RH_MIN = 26;
 function gainDims(rh) { const inset = rh >= 30 ? 4 : 3, th = rh - 2 * inset; return { th, hMax: Math.min(GB_H_MAX, th - 8), ic: rh - 8, fbi: th - 6 }; }
-function gainUsesMark(g) { return Math.abs(g) >= GB_WM_PCT - 1e-9; }
+/* טהורה: לוגו אופקי בתוך הפס? מ־20% — תמיד; מתחת — רק כשהלוגו האופקי (יחס r) נכנס בגובה נקי (GB_H_MIN) בלי להאריך את הפס
+   יותר מ־35% (או 16px) מאורכו האמיתי bw (12/12/2026, בקשת המשתמש: "תמיד כשאפשר להציג את הלוגו המלא בצורה נקיה"). אחרת — פס דק
+   והלוגו הרגיל בקצה. בלי לוגו אופקי (r=0) — רק החוק של 20% */
+function gainUsesMark(g, bw = 0, r = 0) {
+  if (Math.abs(g) >= GB_WM_PCT - 1e-9) return true;
+  return r > 0 && bw > 0 && GB_H_MIN * r + GB_PAD <= Math.max(bw * 1.35, bw + 16);
+}
 /* טהורה: רוחב הפס (px) לפס עם לוגו — bw אורך אמיתי, avail עד קצה הגרף, r יחס הלוגו (0 = מורכב), fbw/tkw רוחב המורכב
    עם השם / עם הסימבול. → { w, fb: מורכב?, tk: סימבול במקום שם (השם לא נכנס — בלי "Home D…"), h: גובה הלוגו } */
 function gainTile(bw, avail, r, fbw, tkw, hMax = GB_H_MAX) {
@@ -15271,8 +15277,8 @@ function gainBarsFit(box) {
     const bf = hasUp && hasDn && x0 + (box._ml || 0) >= pwMax(true) + 10 && W - x0 + (box._mr || 0) >= pwMax(false) + 10;
     const fits = rows.map((row) => {
       const bw = Math.abs(row._xe - row._x0) / 100 * W;
-      if (!gainUsesMark(row._g)) return { row, bw, w: bw, out: true };
       const mk = row.querySelector('.gb-mark'), fb = row.querySelector('.gb-fb');
+      if (!gainUsesMark(row._g, bw, mk ? (+mk.dataset.r || 4) : 0)) return { row, bw, w: bw, out: true };
       const fbn = fb && fb.querySelector('.gb-fbn:not(.gb-fbs)'), fbs = fb && fb.querySelector('.gb-fbs');
       const t = gainTile(bw, row._up ? W - x0 : x0, mk ? (+mk.dataset.r || 4) : 0, fbn ? dm.fbi + 6 + fbn.scrollWidth : 0, fbs ? dm.fbi + 6 + fbs.scrollWidth : 0, dm.hMax);
       return { row, bw, w: t.w, fb: t.fb, tk: t.tk, h: t.h, out: false };

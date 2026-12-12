@@ -187,26 +187,35 @@ main .pf-key .pk-pct { margin-inline-start: 0 !important; margin-inline-end: aut
 main .pf-key .pk-name { color: var(--on-surface-var) !important; font-weight: 500 !important; }
 main .pf-range-summary .rs-range { color: var(--on-surface-var) !important; }
 
-/* ===== 9. רווח/הפסד מהקנייה: עמודות מעוגלות בצבע רך, השם בלי קופסה ===== */
-main .gb-bar { border-radius: 8px !important; }
-main .gb-row.gb-up .gb-bar { background: color-mix(in srgb, var(--gain) 22%, transparent) !important; box-shadow: none !important; }
-main .gb-row.gb-down .gb-bar { background: color-mix(in srgb, var(--loss) 20%, transparent) !important; box-shadow: none !important; }
-main .gb-out .gb-bar { background: var(--gain) !important; }
-main .gb-down.gb-out .gb-bar { background: var(--loss) !important; }
+/* ===== 9. רווח/הפסד מהקנייה (12/12/2026, בקשת המשתמש — "בסגנון ת־עיצוב"): קפסולת זכוכית לבנה, הצבע נשפך בה מקו האפס אל הקצה
+   (מעבר נקי), מסגרת דקה בצבע וזוהר רך; הלוגו האופקי נשאר בצבעיו. ירוק/אדום של המערכת — בכהה הגוון הבהיר, בבהיר העמוק (האחוז קריא על לבן).
+   פס דק (לוגו רגיל בקצה) — קפסולה 8px במעבר צבע, בלי זוהר. רשת רציפה ודקה במקום מקווקוות ===== */
+main .gb { --gb-g: 52, 199, 89; --gb-r: 255, 59, 48; --gb-a0: .16; --gb-a1: .75; --gb-glow: .5; --gb-pg: #248A3D; --gb-pr: #D70015;
+  --gb-glass: linear-gradient(180deg, rgba(255,255,255,.98) 0%, rgba(246,247,249,.95) 55%, rgba(233,236,241,.92) 100%); }
+html[data-theme="dark"] main .gb { --gb-g: 48, 209, 88; --gb-r: 255, 69, 58; --gb-a0: .20; --gb-a1: .85; --gb-glow: .65; --gb-pg: #30D158; --gb-pr: #FF453A; }
+main .gb-grid { border-inline-start: 1px solid color-mix(in srgb, var(--on-surface) 8%, transparent) !important; opacity: 1 !important; }
+main .gb-grid.zero { border-inline-start: 1px solid color-mix(in srgb, var(--on-surface) 26%, transparent) !important; }
+main .gb-axis span { color: var(--on-surface-var) !important; font-weight: 500 !important; }
+main .gb-bar { border-radius: 999px !important; }
+main .gb-bar::after { display: none !important; }
+main .gb-row.gb-up:not(.gb-out) .gb-bar { background: linear-gradient(180deg, rgba(255,255,255,.35), rgba(255,255,255,0) 50%), linear-gradient(90deg, rgba(var(--gb-g), var(--gb-a0)), rgba(var(--gb-g), var(--gb-a1))), var(--gb-glass) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 0 1.5px rgb(var(--gb-g)), 0 3px 14px -4px rgba(var(--gb-g), var(--gb-glow)) !important; }
+main .gb-row.gb-down:not(.gb-out) .gb-bar { background: linear-gradient(180deg, rgba(255,255,255,.35), rgba(255,255,255,0) 50%), linear-gradient(270deg, rgba(var(--gb-r), var(--gb-a0)), rgba(var(--gb-r), var(--gb-a1))), var(--gb-glass) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 0 1.5px rgb(var(--gb-r)), 0 3px 14px -4px rgba(var(--gb-r), var(--gb-glow)) !important; }
+main .gb-row.gb-up.active:not(.gb-out) .gb-bar { box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1.5px rgb(var(--gb-g)), 0 8px 22px -4px rgba(var(--gb-g), var(--gb-glow)), 0 8px 22px rgba(0,0,0,.18) !important; }
+main .gb-row.gb-down.active:not(.gb-out) .gb-bar { box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1.5px rgb(var(--gb-r)), 0 8px 22px -4px rgba(var(--gb-r), var(--gb-glow)), 0 8px 22px rgba(0,0,0,.18) !important; }
+main .gb-out .gb-bar { height: 8px !important; top: calc(50% - 4px) !important; box-shadow: none !important; }
+main .gb-up.gb-out .gb-bar { background: linear-gradient(90deg, rgba(var(--gb-g), .3), rgb(var(--gb-g))) !important; }
+main .gb-down.gb-out .gb-bar { background: linear-gradient(270deg, rgba(var(--gb-r), .3), rgb(var(--gb-r))) !important; }
 main .gb-fb { background: transparent !important; box-shadow: none !important; }
-main .gb-fbn { color: var(--on-surface) !important; }
-/* 18/11/2026 (בקשת המשתמש): האריח אטום (אותו גוון בבהיר) ומבודד; לוגו שבקובץ שלו רקע לבן אטום (‎.wb מהשרתון — AppLovin,
-   Travelers, Vertex…) במיזוג multiply — הרקע נבלע בגוון הפס. בכהה: אותו אריח בהיר בגוון ברור — לוגואים כהים (Meta, mobileye) קריאים */
+main .gb-bar .gb-fbn { color: #1C1C1E !important; }
+/* 18/11/2026 (בקשת המשתמש): הפס מבודד; לוגו שבקובץ שלו רקע לבן אטום (‎.wb מהשרתון — AppLovin, Travelers, Vertex…) במיזוג
+   multiply — הרקע נבלע בגוון הפס. הבסיס תמיד זכוכית בהירה — לוגואים כהים (Meta, mobileye) קריאים גם בכהה */
 main .gb-row:not(.gb-out) .gb-bar { isolation: isolate; }
 main .gb-mark.wb img { mix-blend-mode: multiply; }
-main .gb-up.gb-out .gb-bar { background: var(--gain) !important; }
-main .gb-row.gb-up:not(.gb-out) .gb-bar { background: color-mix(in srgb, var(--gain) 22%, #FFFFFF) !important; }
-main .gb-row.gb-down:not(.gb-out) .gb-bar { background: color-mix(in srgb, var(--loss) 20%, #FFFFFF) !important; }
-html[data-theme="dark"] main .gb-row.gb-up:not(.gb-out) .gb-bar { background: color-mix(in srgb, var(--gain) 34%, #ECEEF0) !important; }
-html[data-theme="dark"] main .gb-row.gb-down:not(.gb-out) .gb-bar { background: color-mix(in srgb, var(--loss) 30%, #ECEEF0) !important; }
-html[data-theme="dark"] main .gb-bar .gb-fbn { color: #1C1C1E !important; }
-main .gb-grid { opacity: .5 !important; }
-main .gb-pct { font-weight: 600 !important; }
+main .gb-pct { font-weight: 650 !important; letter-spacing: -.2px !important; }
+main .gb-up .gb-pct { color: var(--gb-pg) !important; }
+main .gb-down .gb-pct { color: var(--gb-pr) !important; }
 
 /* ===== 10. חלוקת התיק: העוגה כמו שהיא; הרשימה שמתחתיה — רשימה מקובצת עם קווים דקים ===== */
 main #pieLegend li { border-bottom: .5px solid var(--lg-sep) !important; padding-block: 6px !important; }
