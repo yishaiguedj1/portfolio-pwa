@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- גוון הלחיצה בווידג'טים (17/12/2026): עדין, בצורת הרכיב עצמו — לא ריבוע הסימון של אנדרואיד -->
+    <color name="widget_ripple">#1F000000</color>
+</resources>
