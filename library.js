@@ -3338,6 +3338,10 @@ function bookCSS() {
     a, a * { color: ${appLink(th)} !important; }` : 'p.note, .note, caption { color: ' + th.ink2 + ' !important; }'}
     pre { white-space: pre-wrap !important; }
     img, svg { max-width: 100%; height: auto; }
+    /* v353 — תוכן שנחתך בעימוד עמודות: בלוק שאינו ניתן לשבירה (overflow/contain שאינם visible) וגבוה מעמוד
+       לא נשבר בין עמודות — Chrome דוחף אותו לעמודה הבאה ומה שחורג נחתך, בלי גלילה ובלי דרך להגיע אליו.
+       בקורא אין גלילה בתוך בלוק, ולכן חיתוך כזה תמיד מזיק. ההשלמה המודדת: readerUnclip. */
+    body, body *:not(img):not(svg):not(svg *):not(video):not(canvas) { overflow: visible !important; contain: none !important; }
     ::selection { background: ${accentRgba(.32)}; }
     ::highlight(snb-tap) { background-color: rgba(100, 210, 255, .36); }
     /* v337: בלי בחירה של הדפדפן — אחרת לחיצה ארוכה מקפיצה את תפריט ההעתקה של המכשיר ואת "Touch to Search" של Google.
@@ -3626,6 +3630,46 @@ function readerKey(e) {
   try { const r = f(); if (r && r.catch) r.catch(() => {}); } catch (err) {}
 }
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('keydown', readerKey);
+/* v353 — "חלק מהתוכן חסר" (17/12/2026, EPUB של תמלול שיחת ועידה; אותו קובץ מלא בקינדל וב־PDF).
+   שורש: בעימוד עמודות (column-width + height + overflow:hidden על ה־documentElement, מנגנון foliate)
+   אלמנט "מונוליטי" — overflow שאינו visible, contain, position:absolute/fixed, max-height שחותך —
+   לא ניתן לשבירה בין עמודות. כשהוא גבוה מעמוד, Chrome דוחף אותו לתחילת העמודה הבאה ומה שחורג
+   מגובה העמודה פשוט נחתך: אין אליו גלילה ואין עמוד הבא — הטקסט אבוד. בקינדל (מנוע אחר) ובהדפסה
+   אותו קובץ נשבר כראוי, ולכן הקובץ נראה תקין בכל מקום חוץ מכאן.
+   bookCSS מונע את הרוב מראש; כאן מודדים את התוצאה ומשחררים כל אלמנט שעדיין חותך תוכן — גם משורש
+   שלא חזינו. עלות: ~3ms ל־3000 אלמנטים, ו־getComputedStyle נקרא רק למי שחשוד (0 במסמך תקין). */
+const UNCLIP_SKIP = /^(IMG|SVG|VIDEO|CANVAS|BR|HR|INPUT|TEXTAREA|SELECT)$/;
+function readerUnclip(doc) {
+  const root = doc && doc.documentElement, body = doc && doc.body, win = doc && doc.defaultView;
+  if (!root || !body || !win) return 0;
+  const colH = root.clientHeight;
+  if (!colH) return 0;
+  let freed = 0;
+  for (let round = 0; round < 3; round++) {        // שחרור אחד עשוי לחשוף אב חוסם נוסף
+    let hit = 0;
+    const list = body.querySelectorAll('*');
+    for (let i = -1; i < list.length; i++) {
+      const el = i < 0 ? body : list[i];
+      if (el.__unclipped || UNCLIP_SKIP.test(el.tagName)) continue;
+      const h = el.getBoundingClientRect().height;
+      const clips = el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1;   // חותך בתוכו (max-height / overflow)
+      const flat = h < 4 && el.children.length > 0;                                 // גובה קרס — contain: size/strict
+      if (h <= colH + 1 && !clips && !flat) continue;                               // לא מסוכן — לא נוגעים בעיצוב
+      const cs = win.getComputedStyle(el);
+      if (cs.display === 'none') continue;
+      let f = false;
+      if (cs.overflow !== 'visible') { el.style.setProperty('overflow', 'visible', 'important'); f = true; }
+      if (cs.contain !== 'none') { el.style.setProperty('contain', 'none', 'important'); f = true; }
+      if (cs.maxHeight !== 'none' && clips) { el.style.setProperty('max-height', 'none', 'important'); f = true; }
+      if (cs.position === 'absolute' || cs.position === 'fixed') { el.style.setProperty('position', 'static', 'important'); f = true; }
+      if (f) { el.__unclipped = 1; hit++; }
+    }
+    if (!hit) break;
+    freed += hit;
+  }
+  return freed;
+}
+
 function wireDoc(doc, setChrome, index) {
   doc.addEventListener('pointerup', readerRearm, true);
   doc.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); onEscape(); } else readerKey(e); });
@@ -3663,6 +3707,9 @@ function wireDoc(doc, setChrome, index) {
   }, { capture: true, passive: false });
   doc.addEventListener('contextmenu', (e) => e.preventDefault());   // v337: בלי תפריט/בחירה של המכשיר בלחיצה ארוכה
   doc.__idx = index;
+  // v353: אחרי שהעימוד מוכן (rAF כפול — העמודות נבנות אחרי אירוע load) — שחרור התוכן שנחתך
+  if (doc.defaultView) doc.defaultView.requestAnimationFrame(() => doc.defaultView
+    && doc.defaultView.requestAnimationFrame(() => { try { readerUnclip(doc); } catch (e) {} }));
   let st = 0;
   doc.addEventListener('selectionchange', () => { clearTimeout(st); st = setTimeout(() => showSel(doc), 140); });
 }
