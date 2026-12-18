@@ -122,4 +122,37 @@ const d4 = doc([tallOk]);
 run(d4); run(d4);
 ok(tallOk.__set.display === undefined, 'בלוק גבוה שכבר אינו חותך — נשאר בעיצובו, בלי display: contents');
 
+/* ---------- v355: קופסה inline אטומית — מונוליטית בעימוד עמודות ---------- */
+ok(/const UNCLIP_BLOCKIFY = \{ 'inline-block': 'block', 'inline-table': 'table', 'inline-grid': 'grid', 'inline-flex': 'flex' \}/.test(src),
+  'מפת ההמרה הבלוקית קיימת — לכל קופסה inline אטומית יש מקבילה שהדפדפן כן שובר');
+ok(/const blockish = UNCLIP_BLOCKIFY\[cs\.display\];/.test(src) && /if \(blockish && h > colH \+ 1\)/.test(src),
+  'ההמרה חלה רק על אלמנט שבאמת גבוה מעמוד');
+
+// 11. המקרה שהפיל את v353 ו־v354: בועת דובר inline-block, שוחרר ה־overflow ועדיין נחתכה
+for (const [disp, want] of [['inline-block', 'block'], ['inline-table', 'table'], ['inline-grid', 'grid'], ['inline-flex', 'flex']]) {
+  const bub = el('DIV', { h: 1528, clientHeight: 1528, scrollHeight: 1528, cs: { display: disp, overflow: 'hidden', width: '360px' } });
+  ok(run(doc([bub])) >= 1, 'display: ' + disp + ' גבוה מעמוד — זוהה');
+  ok(bub.__set.display === want, 'הומר ל־' + want + ' — הדפדפן ישבור אותו בין עמודים');
+  ok(bub.__set.width === 'fit-content', 'fit-content שומר על ההתכווצות לרוחב הטקסט (נמדד: 360px לכל fragment, כמו במקור)');
+}
+
+// 12. אותו display אבל נמוך מעמוד — לא נוגעים בו (רוב הבועות בספר)
+const okBub = el('DIV', { h: 300, clientHeight: 300, scrollHeight: 300, cs: { display: 'inline-block', overflow: 'hidden', width: '360px' } });
+run(doc([okBub]));
+ok(okBub.__set.display === undefined && okBub.__set.width === undefined,
+  'בועה inline-block שנכנסת בעמוד — העיצוב שלה לא נגוע');
+
+// 13. resize כופה overflow על האלמנט — גם הוא משוחרר
+const rz = el('DIV', { h: 1200, clientHeight: 742, scrollHeight: 1200, cs: { overflow: 'hidden', resize: 'both' } });
+run(doc([rz]));
+ok(rz.__set.resize === 'none', 'resize שוחרר — אחרת הדפדפן מחזיר overflow בכוח');
+
+// 14. column-span: all — משתרע על כל העמודות, ולכן אין לאן לשבור (נמדד: 7/24 → 24/24)
+const span = el('DIV', { h: 1528, clientHeight: 1528, scrollHeight: 1528, cs: { overflow: 'hidden', 'column-span': 'all' } });
+run(doc([span]));
+ok(span.__set['column-span'] === 'none', 'column-span: all בוטל — האלמנט חוזר לעמודה אחת ונשבר');
+const spanOk = el('DIV', { h: 300, clientHeight: 300, scrollHeight: 300, cs: { 'column-span': 'all' } });
+run(doc([spanOk]));
+ok(spanOk.__set['column-span'] === undefined, 'כותרת שמשתרעת ונכנסת בעמוד — לא נגועה');
+
 console.log(n + ' בדיקות עברו');
