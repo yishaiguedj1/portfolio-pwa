@@ -26,7 +26,7 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(root, 'taxil.js'), 'utf8'), sandbox, { filename: 'taxil.js' });
-vm.runInContext(app + '\n;globalThis.__t = { txUnify, txYearsOf, txTotals, txCompanies, txRunning, txReturn, txReturnHTML, txReturnFifo, txAmt, txQty, renderTrades, TX_UI, POSITIONS };', sandbox, { filename: 'app.js' });
+vm.runInContext(app + '\n;globalThis.__t = { txUnify, txYearsOf, txTotals, txCompanies, txRunning, txReturn, txReturnHTML, txReturnFifo, txCapital, txAmt, txQty, renderTrades, TX_UI, POSITIONS };', sandbox, { filename: 'app.js' });
 const T = sandbox.__t;
 
 // --- איחוד: IBKR + ידני, מהחדשה לישנה, צד/כמות/עמלה מוחלטים ---
@@ -76,10 +76,15 @@ const R = (side, qty, price, fee, date, extra) => Object.assign({ sym: 'HE', sid
 const sold = [R('SELL', 241, 12.18, 5, '2025-08-22'), R('BUY', 74, 10.07, 5, '2024-09-25'), R('BUY', 152, 9.81, 5, '2024-05-01'), R('BUY', 15, 9.5, 5, '2024-02-01')];
 const rs = T.txReturn(sold, 0, null);
 const buys = 74 * 10.07 + 152 * 9.81 + 15 * 9.5 + 15, sells = 241 * 12.18 - 5;
-ok(rs && Math.abs(rs.pl - (sells - buys)) < 1e-9 && Math.abs(rs.pct - (sells - buys) / buys * 100) < 1e-9 && rs.from === '2024-02-01' && !rs.open, 'נמכרה כולה: תמורה − קניות − עמלות, מאז הקנייה הראשונה');
+ok(rs && Math.abs(rs.pl - (sells - buys)) < 1e-9 && rs.from === '2024-02-01' && !rs.open, 'נמכרה כולה: תמורה − קניות − עמלות, מאז הקנייה הראשונה');
+// 18/12/2026: האחוז מול ההון המשוקלל בזמן (Modified Dietz), לא מול סך הקניות
+const W = (d, end, first) => (Date.parse(end + 'T00:00:00Z') - Date.parse(d + 'T00:00:00Z')) / (Date.parse(end + 'T00:00:00Z') - Date.parse(first + 'T00:00:00Z'));
+const capS = (74 * 10.07 + 5) * W('2024-09-25', '2025-08-22', '2024-02-01') + (152 * 9.81 + 5) * W('2024-05-01', '2025-08-22', '2024-02-01') + (15 * 9.5 + 5);
+ok(Math.abs(rs.cap - capS) < 1e-9 && Math.abs(rs.pct - (sells - buys) / capS * 100) < 1e-9, 'האחוז מול ההון המשוקלל בזמן — התקופה נגמרת במכירה האחרונה כשאין אחזקה');
 const part = [R('SELL', 10, 30, 1, '2026-01-01'), R('BUY', 30, 20, 1, '2025-01-01')];
-const rp = T.txReturn(part, 20, 25);
+const rp = T.txReturn(part, 20, 25, null, '2026-01-01');
 ok(rp && Math.abs(rp.pl - (299 + 500 - 601)) < 1e-9 && rp.open, 'חלק נמכר: כולל שווי האחזקה היום במחיר הנוכחי');
+ok(Math.abs(rp.cap - 601) < 1e-9 && Math.abs(rp.pct - 198 / 601 * 100) < 1e-9, 'יש אחזקה: התקופה נגמרת היום; המכירה באותו יום במשקל אפס');
 ok(T.txReturn(part, 25, 25) === null, 'היסטוריה חסרה (הכמות נטו ≠ האחזקה) — לא מציגים');
 ok(T.txReturn(part, 20, null) === null, 'אחזקה בלי מחיר — לא מציגים');
 ok(T.txReturn([R('BUY', 1, 10, 0, '2025-01-01'), R('BUY', 1, 10, 0, '2025-02-01', { cur: 'ILS', feeCur: 'ILS' })], 2, 10) === null, 'כמה מטבעות — לא מציגים');
@@ -91,6 +96,69 @@ ok(rd && Math.abs(rd.pl - (299 + 500 + 12 - 601)) < 1e-9 && rd.div === 12, 'די
 ok(/כולל דיבידנדים/.test(T.txReturnHTML({ pl: 1, pct: 1, cur: 'USD', from: '2024-01-01', div: 3 })), 'התצוגה: "כולל דיבידנדים" כשיש');
 ok(/function txDivs\(\)[\s\S]{0,1400}tiDividends\(cash, null\)[\s\S]{0,300}r\.gross\)[\s\S]{0,40}r\.wh\)/.test(app) && !/function txDivs\(\)[\s\S]{0,1600}(grossIls|whIls)/.test(app), 'דיבידנדים ממנוע המס — בסכום המקורי (דולר), לא בשקלים');
 ok(/txReturnHTML\(txReturnOf\(c\.sym, all, held,/.test(app), 'בכרטיס החברה — מכל העסקאות, לא רק מהשנה שנבחרה');
+
+// --- 18/12/2026: ההון שבאמת עמד בסיכון (Modified Dietz) — המכנה של התשואה ---
+const C = (side, qty, price, date) => ({ sym: 'HE', side, qty, price, fee: 0, cur: 'USD', feeCur: 'USD', date });
+// המבחן שהפיל את המכנה הישן: מכירה וקנייה מיד באותו מחיר לא משנות כלום בפועל — ולכן לא את התשואה
+const base = [C('BUY', 100, 10, '2025-01-01')];
+const churn = base.concat([C('SELL', 100, 12, '2025-07-01'), C('BUY', 100, 12, '2025-07-01')]);
+const rb = T.txReturn(base, 100, 15, null, '2026-01-01'), rc = T.txReturn(churn, 100, 15, null, '2026-01-01');
+ok(Math.abs(rb.pl - rc.pl) < 1e-9 && Math.abs(rb.pct - rc.pct) < 1e-9, 'מכירה וקנייה מיד באותו מחיר — לא משנות את הרווח ולא את האחוז');
+ok(Math.abs(rc.pl / rc.cost * 100 - rc.pct) > 10, 'המכנה הישן (סך הקניות) היה נותן אחוז אחר לגמרי באותו מצב');
+// כסף שחזר ממכירה והושקע מחדש נספר פעם אחת, לא פעמיים
+ok(Math.abs(rc.cap - 1000) < 1e-9 && Math.abs(rc.cost - 2200) < 1e-9, 'ההון שעמד בסיכון = 1,000 לאורך כל השנה, אף שסך הקניות 2,200');
+ok(Math.abs(T.txCapital([C('BUY', 10, 10, '2025-01-01')], 10, '2025-07-01') - 100) < 1e-9, 'קנייה אחת שמוחזקת — ההון הוא הקנייה כולה');
+ok(T.txCapital([C('BUY', 10, 10, '2025-01-01')], 10, '2025-01-01') === null, 'כל העסקאות באותו יום — אין תקופה, null (ואז המכנה הוא סך הקניות)');
+ok(T.txCapital([], 0, '2025-01-01') === null && T.txCapital(null, 0, '2025-01-01') === null, 'בלי עסקאות — null');
+ok(T.txCapital([C('BUY', 10, 10, '2025-01-01'), Object.assign(C('BUY', 5, 10, '2025-02-01'), { shadow: true })], 10, '2025-07-01') === 100, 'עסקה ידנית שלא נספרת — מחוץ להון');
+// תקופה "ריקה" אחרי מכירה מלאה לא מנפחת את האחוז
+const done = [C('BUY', 100, 10, '2025-01-01'), C('SELL', 100, 11, '2025-07-01')];
+const rdn = T.txReturn(done, 0, null, null, '2026-06-01');
+ok(Math.abs(rdn.cap - 1000) < 1e-9 && Math.abs(rdn.pct - 10) < 1e-9, 'נמכרה כולה: ‎+10%‎ — התקופה נגמרת במכירה, לא היום');
+ok(/function txRetFor\(sym\)[\s\S]{0,300}txReturnOf\(sym, rows, txHeld\(sym\)/.test(app) && /kvHTML\(t\('kvTotRet'\)/.test(app), 'כרטיס המניה: שורת התשואה הכוללת מאותו חישוב');
+
+// 18/12/2026: שלושת המספרים ברצף — שניהם יחד או אף אחד, כך שהרשת היא 6 או 8 אריחים ולעולם לא 7
+// (שורה אחרונה עם אריח בודד). ורק כשבאמת נמכר: בלי מכירה "תשואה כוללת" = רווח/הפסד פחות העמלות.
+{
+  const blk = (app.match(/const rows = \(txRowsBySym\(\)\.get\(sym\)[\s\S]{0,900}?kvHTML\(t\('kvTotRet'\)[^\n]*\n/) || [''])[0];
+  ok(/r\.side === 'SELL'\)\) return ''/.test(blk), 'כרטיס המניה: בלי מכירות — אין ממומש ואין תשואה כוללת');
+  ok(/tot === null \|\| m\.gl === null\) return ''/.test(blk), 'כרטיס המניה: בלי מחיר — שניהם יורדים יחד, לא 7 אריחים');
+  ok(blk.indexOf("kvHTML(t('kvRealized')") >= 0 && blk.indexOf("kvHTML(t('kvRealized')") < blk.indexOf("kvHTML(t('kvTotRet')"),
+    'כרטיס המניה: רווח ממומש לפני תשואה כוללת — רווח/הפסד + ממומש = כולל בסדר הקריאה');
+  ok(!/Math\.abs\(rz\) > 0\.005 \?/.test(blk), 'כרטיס המניה: הממומש אינו מותנה בגודלו — אחרת 7 אריחים');
+}
+// המשקל עולה לשורה הראשונה: "כמה יש לי" (מניות·ממוצע·שווי·משקל), ואז "איך אני עומד" (רווח/הפסד·ממומש·כולל·ATH)
+{
+  const g = (app.match(/function kvGridHTML\(p, m\)[\s\S]*?\n\}/) || [''])[0];
+  const at = (k) => g.indexOf(k);
+  ok(at("t('kvWeight')") > at("t('kvShares')") && at("t('kvWeight')") < at("t('kvAvg')"),
+    'כרטיס המניה: מניות · משקל בתיק · מחיר ממוצע · שווי — סדר השורה הראשונה');
+  ok(at("t('kvValue')") < at("t('kvGL')") && at("t('kvGL')") < at("t('kvRealized')"),
+    'כרטיס המניה: השורה השנייה פותחת ברווח/הפסד');
+  // 18/12/2026: נמדד בדפדפן — אריח בלי שורת אחוז ("רווח ממומש") כבר ממורכז: מרכז הערך 33px,
+  // מרכז התיבה 33px, והכותרת והערך באותו גובה בדיוק כמו בשכנים. justify-content: center היה
+  // מוריד אותו 8.7px מתחת למרכז ושובר את היישור — לכן התיבות נשארות flex-start, כמו שהיו.
+  const css2 = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  ok(!/:not\(:has\(\.v2\)\) \{ justify-content: center/.test(css2),
+    'אריח בלי שורת אחוז — נשאר מיושר לשכניו (המרכוז הוציא אותו מהמרכז)');
+  // 18/12/2026: ובמקום להזיז אותו — השורה השלישית מתמלאת במספר המכירות, כך שארבע התיבות
+  // בשורה זהות במבנה והנתון נשאר על אותו פיקסל כמו שכניו.
+  {
+    const blk = (app.match(/const ns = rows\.filter[\s\S]{0,400}?kvHTML\(t\('kvTotRet'\)/) || [''])[0];
+    ok(/x\.side === 'SELL'\)\.length/.test(blk), 'רווח ממומש: מספר המכירות נספר מהעסקאות');
+    ok(/ns === 1 \? t\('kvFromSell'\) : t\('kvFromSells'\)/.test(blk), 'רווח ממומש: לשון יחיד למכירה אחת');
+  }
+}
+// הקווים המפרידים נגזרים מ־3 עמודות; ב־4 הם נופלים באמצע השורה — ולכן מוגדרים מחדש
+{
+  const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  const has8 = ':has(.kv:nth-child(8))';
+  ok(css.includes(has8 + ' { grid-template-columns: repeat(4, 1fr); }'), 'הרשת: שמונה אריחים ב־4 עמודות = שתי שורות');
+  ok(css.includes(has8 + ' .kv:nth-child(4n+1)::before { display: none; }'), 'הקווים: בלי קו אנכי בתחילת כל שורה של 4');
+  ok(css.includes(has8 + ' .kv:nth-child(n+4) { border-top: 0; }') && css.includes(has8 + ' .kv:nth-child(n+5) { border-top: .5px solid var(--outline); }'),
+    'הקווים: הקו האופקי בין השורות — מעל החמישי, לא מעל הרביעי');
+}
+
 
 // --- מניה מ־IBKR: החישוב במנוע מרכז המס (tiFifo), רק בשדות הדולריים ---
 const fx1 = () => 1;
@@ -117,7 +185,7 @@ ok(/function openTradeSheet\(opts\)[\s\S]{0,400}modalPush\(closeTradeSheet\)/.te
 ok(/data-mt="' \+ esc\(r\.id\)/.test(app) && /const ed = r\.src === 'manual'/.test(app), 'רק עסקה ידנית נלחצת לעריכה (IBKR לקריאה בלבד)');
 ok(/.mt-del[\s\S]{0,200}color: var\(--loss\)/.test(css) && /\.tx-co-list \{[^}]*var\(--gl-card\)/.test(css), 'CSS: זכוכית, מחיקה באדום');
 ok(!/\.tx-[\w-]+[^{}]*\{[^}]*(margin|padding)-(left|right)|\.tx-[\w-]+[^{}]*\{[^}]*text-align: (left|right)/.test(css), 'CSS: יישור לוגי בלבד');
-for (const k of ['txByCo', 'txByYr', 'txAll', 'txCount', 'txCount1', 'txCos', 'txCos1', 'txShares', 'txSoldOut', 'txBuys', 'txSells', 'txFees', 'txAfter', 'txNewest', 'txOldest', 'txAddFor', 'txReturn', 'txSince', 'txWithDiv', 'txSearchPh', 'txNoMatch', 'mtDelBtn', 'mtTotal', 'txViewAria', 'txYearAria'])
+for (const k of ['txByCo', 'txByYr', 'txAll', 'txCount', 'txCount1', 'txCos', 'txCos1', 'txShares', 'txSoldOut', 'txBuys', 'txSells', 'txFees', 'txAfter', 'txNewest', 'txOldest', 'txAddFor', 'txReturn', 'kvTotRet', 'txSince', 'txWithDiv', 'txSearchPh', 'txNoMatch', 'mtDelBtn', 'mtTotal', 'txViewAria', 'txYearAria', 'kvFromSells', 'kvFromSell'])
   ok((app.match(new RegExp('\\n  ' + k + ': \'', 'g')) || []).length === 2, 'מחרוזת בעברית ובאנגלית: ' + k);
 
 console.log('\n' + n + ' בדיקות עברו');

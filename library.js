@@ -3338,6 +3338,13 @@ function bookCSS() {
     a, a * { color: ${appLink(th)} !important; }` : 'p.note, .note, caption { color: ' + th.ink2 + ' !important; }'}
     pre { white-space: pre-wrap !important; }
     img, svg { max-width: 100%; height: auto; }
+    /* v354 — תוכן שנחתך בעימוד עמודות: בלוק שאינו ניתן לשבירה (overflow/contain/content-visibility שאינם
+       רגילים) וגבוה מעמוד לא נשבר בין עמודות — Chrome דוחף אותו לעמודה הבאה ומה שחורג נחתך, בלי גלילה
+       ובלי דרך להגיע אליו. בקורא אין גלילה בתוך בלוק, ולכן חיתוך כזה תמיד מזיק.
+       ⛔ ה־‎:not(#\\9) ×3 אינו קישוט: הוא מוסיף 300 ל־specificity. בלעדיו, כלל של הספר עם class ועם
+       !important (overflow: hidden) מנצח את הכלל הזה — 10 מול 6; נמדד, וזה בדיוק מה שהחזיר את הבאג.
+       ההשלמה המודדת: readerUnclip. */
+    body, body *:not(img):not(svg):not(svg *):not(video):not(canvas):not(#_snbA):not(#_snbB):not(#_snbC) { overflow: visible !important; contain: none !important; content-visibility: visible !important; }
     ::selection { background: ${accentRgba(.32)}; }
     ::highlight(snb-tap) { background-color: rgba(100, 210, 255, .36); }
     /* v337: בלי בחירה של הדפדפן — אחרת לחיצה ארוכה מקפיצה את תפריט ההעתקה של המכשיר ואת "Touch to Search" של Google.
@@ -3368,6 +3375,8 @@ function applyReaderStyle() {
   if (!reduceMotion()) r.setAttribute('animated', ''); else r.removeAttribute('animated');
   box.dataset.eink = S.eink ? '1' : '';
   if (r.setStyles) r.setStyles(bookCSS());
+  // v354: גודל גופן / ריווח / ערכה משנים את הגבהים בלי אירוע load — סורקים שוב (rAF כפול: אחרי העימוד מחדש)
+  requestAnimationFrame(() => requestAnimationFrame(readerUnclipAll));
   curlStyleVer++; curlPrebuild();
 }
 
@@ -3409,7 +3418,7 @@ async function openReader(id, opt) {
   ribbon.addEventListener('click', (e) => { e.stopPropagation(); toggleBookmark(); });
   const aiBtn = h('button', 'rd-ic rd-ai'); aiBtn.type = 'button'; aiBtn.innerHTML = ICON_AI; aiBtn.setAttribute('aria-label', T('aiTools'));   // גל 5: כלים חכמים
   aiBtn.addEventListener('click', () => ai((A) => A.openTools()));
-  const aaBtn = h('button', 'rd-ic rd-aa'); aaBtn.type = 'button'; aaBtn.dir = 'ltr'; aaBtn.innerHTML = 'A<small>a</small>'; aaBtn.setAttribute('aria-label', T('rdSettings'));
+  const aaBtn = h('button', 'rd-ic rd-aa'); aaBtn.type = 'button'; aaBtn.dir = 'ltr'; aaBtn.innerHTML = '<span>A<small>a</small></span>'; aaBtn.setAttribute('aria-label', T('rdSettings'));
   acts.append(aiBtn, bmBtn, tocBtn, aaBtn); topBar.append(xBtn, ttl, acts);
   const botBar = h('div', 'rd-botbar');
   const chap = h('div', 'rd-chap'); const slider = h('input', 'rd-slider'); slider.type = 'range'; slider.min = '0'; slider.max = '1000'; slider.step = '1';
@@ -3626,6 +3635,69 @@ function readerKey(e) {
   try { const r = f(); if (r && r.catch) r.catch(() => {}); } catch (err) {}
 }
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('keydown', readerKey);
+/* v353/v354 — "חלק מהתוכן חסר" (17–18/12/2026, EPUB של תמלול שיחת ועידה; אותו קובץ מלא בקינדל וב־PDF).
+   שורש: בעימוד עמודות (column-width + height + overflow:hidden על ה־documentElement, מנגנון foliate)
+   אלמנט "מונוליטי" — כזה שהדפדפן אינו רשאי לשבור בין קטעים — לא נשבר בין עמודות. כשהוא גבוה מעמוד,
+   Chrome דוחף אותו לתחילת העמודה הבאה (ומשאיר עמוד ריק) ומה שחורג מגובה העמודה נחתך: אין אליו גלילה
+   ואין עמוד הבא — הטקסט אבוד. בקינדל (מנוע אחר) ובהדפסה אותו קובץ נשבר כראוי.
+   ⛔ סימן ההיכר בדיווח: ‏**כמות הטקסט בבועה משתנה עם גודל הגופן בהגדרות** — טקסט גדול = בועה גבוהה
+   יותר = יותר נחתך. נמדד על אותו ספר: 22px → 6/11 פסקאות נגישות, 17px → 8/11, 12px → 10/11.
+   bookCSS מונע את הרוב מראש; כאן מודדים את **התוצאה** ולא את הסיבה — ולכן זה תופס גם שורש שלא חזינו.
+   שני שלבים לכל אלמנט: (1) שחרור התכונה החוסמת; (2) אם הוא עדיין חותך — display: contents, שמוציא את
+   התיבה מהעימוד ומשאיר את הילדים. העיצוב של התיבה נעלם, אבל טקסט אבוד תמיד גרוע יותר.
+   עלות: getComputedStyle רק למי שעבר את מסנן הגודל — 0 קריאות במסמך תקין. */
+const UNCLIP_SKIP = /^(IMG|SVG|VIDEO|CANVAS|BR|HR|INPUT|TEXTAREA|SELECT)$/;
+function readerUnclip(doc) {
+  const root = doc && doc.documentElement, body = doc && doc.body, win = doc && doc.defaultView;
+  if (!root || !body || !win) return 0;
+  const colH = root.clientHeight;
+  if (!colH) return 0;
+  let freed = 0;
+  for (let round = 0; round < 4; round++) {      // שחרור אחד עשוי לחשוף אב חוסם נוסף
+    let hit = 0;
+    const list = body.querySelectorAll('*');
+    for (let i = -1; i < list.length; i++) {
+      const el = i < 0 ? body : list[i];
+      const step = el.__unclip || 0;
+      if (step >= 2 || UNCLIP_SKIP.test(el.tagName)) continue;
+      const h = el.getBoundingClientRect().height;
+      const clips = el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1;   // חותך בתוכו
+      const flat = h < 4 && el.children.length > 0;                                 // גובה קרס (contain: size)
+      if (h <= colH + 1 && !clips && !flat) continue;                               // לא מסוכן — לא נוגעים בעיצוב
+      const cs = win.getComputedStyle(el);
+      if (cs.display === 'none') continue;
+      if (step === 1) {                          // כבר שוחרר ועדיין חותך — מדרגת הביטחון האחרונה
+        if (!clips && !flat) continue;           // רק גבוה מעמוד, בלי חיתוך — תקין, הוא פשוט יישבר
+        el.style.setProperty('display', 'contents', 'important');
+        el.__unclip = 2; hit++; continue;
+      }
+      let f = false;
+      const set = (k, v) => { el.style.setProperty(k, v, 'important'); f = true; };
+      const g = (k) => cs.getPropertyValue(k);
+      if (cs.overflow !== 'visible') set('overflow', 'visible');
+      if (cs.contain && cs.contain !== 'none') set('contain', 'none');
+      if (g('content-visibility') && g('content-visibility') !== 'visible') set('content-visibility', 'visible');
+      if (g('-webkit-line-clamp') && g('-webkit-line-clamp') !== 'none') set('-webkit-line-clamp', 'none');
+      if (cs.maxHeight !== 'none' && (clips || flat)) set('max-height', 'none');
+      if (clips && cs.height !== 'auto') set('height', 'auto');
+      if (cs.position === 'absolute' || cs.position === 'fixed') set('position', 'static');
+      if (f) { el.__unclip = 1; hit++; }
+    }
+    if (!hit) break;
+    freed += hit;
+  }
+  return freed;
+}
+
+/* v354: הסריקה חוזרת בכל רגע שבו הגבהים משתנים — נמדד שסריקה אחת אחרי load לא מספיקה:
+   הגופן שלנו נטען אחרי העימוד הראשון (foliate עצמו עושה doc.fonts.ready.then(expand)), וגודל הגופן,
+   הריווח והערכה משתנים מההגדרות בלי אירוע load נוסף. __unclip מונע עבודה כפולה, ולכן סריקה חוזרת זולה. */
+function readerUnclipAll() {
+  const r = rd && rd.view && rd.view.renderer;
+  if (!r || !r.getContents) return;
+  try { for (const c of r.getContents()) if (c && c.doc) readerUnclip(c.doc); } catch (e) {}
+}
+
 function wireDoc(doc, setChrome, index) {
   doc.addEventListener('pointerup', readerRearm, true);
   doc.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); onEscape(); } else readerKey(e); });
@@ -3663,6 +3735,11 @@ function wireDoc(doc, setChrome, index) {
   }, { capture: true, passive: false });
   doc.addEventListener('contextmenu', (e) => e.preventDefault());   // v337: בלי תפריט/בחירה של המכשיר בלחיצה ארוכה
   doc.__idx = index;
+  // v353/v354: שחרור התוכן שנחתך — אחרי שהעימוד מוכן (rAF כפול), ושוב אחרי שהגופן נטען (הגבהים משתנים)
+  const unclip = () => { try { readerUnclip(doc); } catch (e) {} };
+  if (doc.defaultView) doc.defaultView.requestAnimationFrame(() => doc.defaultView
+    && doc.defaultView.requestAnimationFrame(unclip));
+  if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(() => setTimeout(unclip, 0)).catch(() => {});
   let st = 0;
   doc.addEventListener('selectionchange', () => { clearTimeout(st); st = setTimeout(() => showSel(doc), 140); });
 }
