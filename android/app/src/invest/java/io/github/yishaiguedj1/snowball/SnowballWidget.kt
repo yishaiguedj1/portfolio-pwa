@@ -470,14 +470,14 @@ private fun WatchTabs(d: Dirn, lang: String, lists: List<WatchList>, sel: WatchL
     val win = lists.subList(start, minOf(lists.size, start + max))
     val rtl = lang != "en"
     val parts = mutableListOf<Part>()
-    if (start > 0) parts += { TabArrow(if (rtl) "›" else "‹", lists[start - 1].id) }
+    if (start > 0) parts += { TabArrow(if (rtl) R.drawable.ic_chev_r else R.drawable.ic_chev_l, lists[start - 1].id) }
     win.forEachIndexed { k, l ->
         if (k > 0 || start > 0) parts += { Spacer(GlanceModifier.width(4.dp)) } // + שולי הצל של התמונות (2+2) = 8dp בעין
         parts += { TabChip(l, l.id == (sel?.id ?: lists.first().id)) }
     }
     if (start + max < lists.size) {
         parts += { Spacer(GlanceModifier.width(4.dp)) }
-        parts += { TabArrow(if (rtl) "‹" else "›", lists[start + max].id) }
+        parts += { TabArrow(if (rtl) R.drawable.ic_chev_l else R.drawable.ic_chev_r, lists[start + max].id) }
     }
     DRow(d, GlanceModifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 0.dp, bottom = 4.dp), parts)
 }
@@ -499,13 +499,15 @@ private fun RowScope.TabChip(l: WatchList, on: Boolean) {
     }
 }
 
+/* 18/12/2026 (בקשת המשתמש): החץ הוא אייקון וקטורי ולא הגליף ‹ › — גליף טקסט ממורכז לפי מטריקות הגופן
+   ולא לפי הדיו שלו, ולכן יושב מחוץ למרכז העיגול (נמדד 2.8dp) ונע מגופן לגופן. ת־עיצוב: docs/standards.md. */
 @Composable
-private fun TabArrow(glyph: String, target: String) {
+private fun TabArrow(icon: Int, target: String) {
     Box(
         GlanceModifier.width((48 + 2 * G.S).dp).height((48 + G.T + G.B4).dp).background(ImageProvider(R.drawable.glass_arrow))
             .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to target)), R.drawable.ripple_arrow),
         contentAlignment = Alignment.Center,
     ) {
-        Text(glyph, style = TextStyle(color = C.on, fontSize = 22.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        Image(ImageProvider(icon), contentDescription = null, colorFilter = ColorFilter.tint(C.on), modifier = GlanceModifier.size(22.dp))
     }
 }
