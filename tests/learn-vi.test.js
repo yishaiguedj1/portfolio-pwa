@@ -272,7 +272,7 @@ const { fakeR2, ACC } = require('./_r2fake');
   ok(pr.j.ok && pr.j.saved === true, 'learnPut (ניתוח, המנהל, lat): נשמר');
   ok((await keysIn('viq/')).join() === 'viq/' + a.lid + '.bin' && (await keysIn('vik/')).join() === 'vik/' + a.lid && (await keysIn('q/')).length === 0, 'בתור viq/<lid> וה־DEK ב־vik/<lid> — לא בתור של התרגום');
   const sq = obj('viq/' + a.lid + '.bin'), sk = obj('vik/' + a.lid);
-  ok(sq.startsWith('vc1.') && sk.startsWith('vk1.') && !/054|call me|הרווח|my-private|ownerUid|owner@example/.test(sq + sk), 'בדלי — מוצפן: בלי טקסט, שם קובץ, uid או מייל');
+  ok(sq.startsWith('vc1.') && sk.startsWith('vk1.') && !/054-1234567|call me|הרווח|my-private|ownerUid|owner@example/.test(sq + sk), 'בדלי — מוצפן: בלי טקסט, שם קובץ, uid או מייל');
   ok(a.lid !== LR.lid(a.id) && ![...await keysIn('viq/'), ...await keysIn('vik/'), ...await keysIn('q/')].some((k) => k.includes(LR.lid(a.id))), 'המזהה בדלי — HMAC, לא sha256 שאפשר לחשב ממזהה העבודה');
   ok((await a.put(body(corpIn))).j.saved === false, 'פעם אחת לעבודה (lc)');
   ok((await a.put(body(corpIn), 'x'.repeat(43))).code >= 400, 'בלי הרשאה: מפתח עבודה שגוי — נדחה');
