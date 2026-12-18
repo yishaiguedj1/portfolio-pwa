@@ -77,14 +77,12 @@ const sold = [R('SELL', 241, 12.18, 5, '2025-08-22'), R('BUY', 74, 10.07, 5, '20
 const rs = T.txReturn(sold, 0, null);
 const buys = 74 * 10.07 + 152 * 9.81 + 15 * 9.5 + 15, sells = 241 * 12.18 - 5;
 ok(rs && Math.abs(rs.pl - (sells - buys)) < 1e-9 && rs.from === '2024-02-01' && !rs.open, 'נמכרה כולה: תמורה − קניות − עמלות, מאז הקנייה הראשונה');
-// 18/12/2026: האחוז מול ההון המשוקלל בזמן (Modified Dietz), לא מול סך הקניות
-const W = (d, end, first) => (Date.parse(end + 'T00:00:00Z') - Date.parse(d + 'T00:00:00Z')) / (Date.parse(end + 'T00:00:00Z') - Date.parse(first + 'T00:00:00Z'));
-const capS = (74 * 10.07 + 5) * W('2024-09-25', '2025-08-22', '2024-02-01') + (152 * 9.81 + 5) * W('2024-05-01', '2025-08-22', '2024-02-01') + (15 * 9.5 + 5);
-ok(Math.abs(rs.cap - capS) < 1e-9 && Math.abs(rs.pct - (sells - buys) / capS * 100) < 1e-9, 'האחוז מול ההון המשוקלל בזמן — התקופה נגמרת במכירה האחרונה כשאין אחזקה');
+// 18/12/2026: האחוז מול שיא הכסף שיצא מהכיס. בלי מכירת ביניים הוא בדיוק סך הקניות
+ok(Math.abs(rs.cap - buys) < 1e-9 && Math.abs(rs.pct - (sells - buys) / buys * 100) < 1e-9, 'רק קניות ואז מכירה — שיא הכסף מהכיס = סך הקניות');
 const part = [R('SELL', 10, 30, 1, '2026-01-01'), R('BUY', 30, 20, 1, '2025-01-01')];
-const rp = T.txReturn(part, 20, 25, null, '2026-01-01');
+const rp = T.txReturn(part, 20, 25);
 ok(rp && Math.abs(rp.pl - (299 + 500 - 601)) < 1e-9 && rp.open, 'חלק נמכר: כולל שווי האחזקה היום במחיר הנוכחי');
-ok(Math.abs(rp.cap - 601) < 1e-9 && Math.abs(rp.pct - 198 / 601 * 100) < 1e-9, 'יש אחזקה: התקופה נגמרת היום; המכירה באותו יום במשקל אפס');
+ok(Math.abs(rp.cap - 601) < 1e-9 && Math.abs(rp.pct - 198 / 601 * 100) < 1e-9, 'המכירה שאחרי הקנייה לא מקטינה את השיא שכבר נרשם');
 ok(T.txReturn(part, 25, 25) === null, 'היסטוריה חסרה (הכמות נטו ≠ האחזקה) — לא מציגים');
 ok(T.txReturn(part, 20, null) === null, 'אחזקה בלי מחיר — לא מציגים');
 ok(T.txReturn([R('BUY', 1, 10, 0, '2025-01-01'), R('BUY', 1, 10, 0, '2025-02-01', { cur: 'ILS', feeCur: 'ILS' })], 2, 10) === null, 'כמה מטבעות — לא מציגים');
@@ -97,24 +95,80 @@ ok(/כולל דיבידנדים/.test(T.txReturnHTML({ pl: 1, pct: 1, cur: 'USD'
 ok(/function txDivs\(\)[\s\S]{0,1400}tiDividends\(cash, null\)[\s\S]{0,300}r\.gross\)[\s\S]{0,40}r\.wh\)/.test(app) && !/function txDivs\(\)[\s\S]{0,1600}(grossIls|whIls)/.test(app), 'דיבידנדים ממנוע המס — בסכום המקורי (דולר), לא בשקלים');
 ok(/txReturnHTML\(txReturnOf\(c\.sym, all, held,/.test(app), 'בכרטיס החברה — מכל העסקאות, לא רק מהשנה שנבחרה');
 
-// --- 18/12/2026: ההון שבאמת עמד בסיכון (Modified Dietz) — המכנה של התשואה ---
+// --- 18/12/2026: שיא הכסף שיצא מהכיס — המכנה של התשואה ---
 const C = (side, qty, price, date) => ({ sym: 'HE', side, qty, price, fee: 0, cur: 'USD', feeCur: 'USD', date });
-// המבחן שהפיל את המכנה הישן: מכירה וקנייה מיד באותו מחיר לא משנות כלום בפועל — ולכן לא את התשואה
+// המבחן שהפיל את המכנה הישן ביותר (סך הקניות): מכירה וקנייה מיד באותו מחיר לא משנות כלום בפועל
 const base = [C('BUY', 100, 10, '2025-01-01')];
 const churn = base.concat([C('SELL', 100, 12, '2025-07-01'), C('BUY', 100, 12, '2025-07-01')]);
-const rb = T.txReturn(base, 100, 15, null, '2026-01-01'), rc = T.txReturn(churn, 100, 15, null, '2026-01-01');
+const rb = T.txReturn(base, 100, 15), rc = T.txReturn(churn, 100, 15);
 ok(Math.abs(rb.pl - rc.pl) < 1e-9 && Math.abs(rb.pct - rc.pct) < 1e-9, 'מכירה וקנייה מיד באותו מחיר — לא משנות את הרווח ולא את האחוז');
-ok(Math.abs(rc.pl / rc.cost * 100 - rc.pct) > 10, 'המכנה הישן (סך הקניות) היה נותן אחוז אחר לגמרי באותו מצב');
-// כסף שחזר ממכירה והושקע מחדש נספר פעם אחת, לא פעמיים
-ok(Math.abs(rc.cap - 1000) < 1e-9 && Math.abs(rc.cost - 2200) < 1e-9, 'ההון שעמד בסיכון = 1,000 לאורך כל השנה, אף שסך הקניות 2,200');
-ok(Math.abs(T.txCapital([C('BUY', 10, 10, '2025-01-01')], 10, '2025-07-01') - 100) < 1e-9, 'קנייה אחת שמוחזקת — ההון הוא הקנייה כולה');
-ok(T.txCapital([C('BUY', 10, 10, '2025-01-01')], 10, '2025-01-01') === null, 'כל העסקאות באותו יום — אין תקופה, null (ואז המכנה הוא סך הקניות)');
-ok(T.txCapital([], 0, '2025-01-01') === null && T.txCapital(null, 0, '2025-01-01') === null, 'בלי עסקאות — null');
-ok(T.txCapital([C('BUY', 10, 10, '2025-01-01'), Object.assign(C('BUY', 5, 10, '2025-02-01'), { shadow: true })], 10, '2025-07-01') === 100, 'עסקה ידנית שלא נספרת — מחוץ להון');
-// תקופה "ריקה" אחרי מכירה מלאה לא מנפחת את האחוז
+ok(Math.abs(rc.pl / rc.cost * 100 - rc.pct) > 10, 'סך הקניות היה נותן אחוז אחר לגמרי באותו מצב');
+ok(Math.abs(rc.cap - 1000) < 1e-9 && Math.abs(rc.cost - 2200) < 1e-9, 'כסף שחזר ממכירה והושקע מחדש נספר פעם אחת: שיא 1,000, אף שסך הקניות 2,200');
+// המבחן שהפיל את Modified Dietz, שהיה כאן אחריו: הוא מודד קצב לתקופה ומניח תשואה אחידה בזמן, ולכן
+// כסף שנכנס בסוף מתורגם לאחוז אדיר. התוצאה יצאה מחוץ לתחום האפשרי, ‎−449%‎ על הפסד של 60%
+const late = [C('BUY', 10, 10, '2025-01-01'), C('BUY', 1000, 10, '2025-11-16')];
+const rl = T.txReturn(late, 1010, 4);
+ok(Math.abs(rl.cap - 10100) < 1e-9 && Math.abs(rl.pct + 60) < 1e-9, 'קנייה גדולה בסוף התקופה וירידה של 60% — ‎−60%‎, לא מספר תלוי־זמן');
+// הגבול: אי אפשר להפסיד יותר ממה שהוצאת מהכיס, בשום צירוף עסקאות
+const wipe = [C('BUY', 100, 10, '2025-01-01'), C('SELL', 100, 0.0001, '2025-12-01')];
+const dbl = [C('BUY', 10, 10, '2025-01-01'), C('SELL', 10, 100, '2025-03-01'), C('BUY', 100, 10, '2025-04-01'), C('SELL', 100, 0.0001, '2025-12-01')];
+for (const [nm, rows] of [['נמחקה', wipe], ['הכפילה, הושקעה מחדש ונמחקה', dbl], ['קנייה מאוחרת', late], ['סחר חוזר', churn]]) {
+  const h = rows.reduce((a, r) => a + (r.side === 'BUY' ? r.qty : -r.qty), 0);
+  const rr = T.txReturn(rows, h, h > 0 ? 4 : null);
+  ok(rr.pct >= -100.0001, 'לעולם לא פחות מ־‎−100%‎ (' + nm + '): ' + rr.pct.toFixed(1) + '%');
+}
+ok(Math.abs(T.txReturn(dbl, 0, null).pct + 100) < 0.01, 'הכניס 100, יצא עם אפס — ‎−100%‎ בדיוק, גם אחרי רווח ממומש שהושקע מחדש');
+ok(Math.abs(T.txCapital([C('BUY', 10, 10, '2025-01-01')]) - 100) < 1e-9, 'קנייה אחת שמוחזקת — השיא הוא הקנייה כולה');
+// הסדר בתוך היום לא ידוע (אותה דקה) ואינו משנה — העסקאות מקובצות לתזרים אחד
+const day2 = [C('SELL', 100, 12, '2025-07-01'), C('BUY', 100, 12, '2025-07-01')];
+ok(T.txCapital(base.concat(day2)) === T.txCapital(base.concat(day2.slice().reverse())), 'מכירה וקנייה באותה דקה — אותו שיא בשני הסדרים');
+ok(Math.abs(T.txCapital([C('BUY', 10, 10, '2025-01-01'), C('SELL', 10, 12, '2025-01-01')]) - 100) < 1e-9, 'קנייה ומכירה באותו יום ברווח — הכסף יצא מהכיס לשעות, והוא המכנה');
+ok(T.txCapital([]) === null && T.txCapital(null) === null, 'בלי עסקאות — null (ואז המכנה הוא סך הקניות)');
+ok(T.txCapital([C('BUY', 10, 10, '2025-01-01'), Object.assign(C('BUY', 5, 10, '2025-02-01'), { shadow: true })]) === 100, 'עסקה ידנית שלא נספרת — מחוץ לשיא');
+// תקופה "ריקה" אחרי מכירה מלאה לא משנה דבר — המכנה אינו תלוי בזמן כלל
 const done = [C('BUY', 100, 10, '2025-01-01'), C('SELL', 100, 11, '2025-07-01')];
-const rdn = T.txReturn(done, 0, null, null, '2026-06-01');
-ok(Math.abs(rdn.cap - 1000) < 1e-9 && Math.abs(rdn.pct - 10) < 1e-9, 'נמכרה כולה: ‎+10%‎ — התקופה נגמרת במכירה, לא היום');
+const rdn = T.txReturn(done, 0, null);
+ok(Math.abs(rdn.cap - 1000) < 1e-9 && Math.abs(rdn.pct - 10) < 1e-9, 'נמכרה כולה ברווח 10% — ‎+10%‎, לא יותר ולא פחות');
+// הסדר בתוך היום מוגבל: אי אפשר למכור מניה שאין לך. מכירה שמכוסה באחזקה של תחילת היום לא דורשת כסף
+// חדש; מכירה שאינה מכוסה חייבת לבוא אחרי הקנייה שמימנה אותה. בלי ההבחנה הזאת, קנייה ומכירה באותו יום
+// בלי אחזקה קודמת החזירו null, ואז נפלו לסך הקניות — שנכשל במבחן פעולת הסרק
+ok(Math.abs(T.txCapital([C('BUY', 100, 10, '2025-03-05'), C('SELL', 50, 30, '2025-03-05')]) - 1000) < 1e-9, 'קנייה ומכירה באותו יום בלי אחזקה קודמת — הקנייה קדמה, והכסף שלה עמד בסיכון');
+ok(Math.abs(T.txCapital(base.concat([C('SELL', 100, 12, '2025-07-01'), C('BUY', 60, 12, '2025-07-01')])) - 1000) < 1e-9, 'מכירה מכוסה וקנייה קטנה ממנה באותו יום — לא מוסיפות לשיא');
+
+// ⭐ 18/12/2026: מבחן התכונות על תרחישים אקראיים. לא "מה התקן אומר" אלא מה חייב להתקיים בכל מקרה.
+// המכנים שנפסלו נכשלו כאן באלפי תרחישים (סך הקניות בפעולת סרק; Modified Dietz גם מתחת ל־‎−100%‎).
+{
+  let seed = 20261218, bad = [];
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const day = (n) => new Date(Date.UTC(2024, 0, 1 + n)).toISOString().slice(0, 10);
+  const capOf = (rows) => T.txCapital(rows) || rows.reduce((a, r) => a + (r.side === 'BUY' ? r.qty * r.price : 0), 0);
+  const pctOf = (rows, px) => {
+    const h = rows.reduce((a, r) => a + (r.side === 'BUY' ? r.qty : -r.qty), 0);
+    const pl = rows.reduce((a, r) => a + (r.side === 'SELL' ? r.qty * r.price : -r.qty * r.price), 0) + h * px;
+    return { h, pct: pl / capOf(rows) * 100, pl };
+  };
+  for (let i = 0; i < 1500; i++) {
+    const rows = []; let h = 0, d = 0;
+    for (let k = 0, n = 1 + Math.floor(rnd() * 7); k < n; k++) {
+      d += [0, 0, 1, Math.floor(rnd() * 200)][Math.floor(rnd() * 4)];
+      const p = Math.round(rnd() * 50000) / 100 + 0.01;
+      if (h > 0 && rnd() < 0.5) { const q = 1 + Math.floor(rnd() * h); rows.push(C('SELL', q, p, day(d))); h -= q; }
+      else { const q = 1 + Math.floor(rnd() * 400); rows.push(C('BUY', q, p, day(d))); h += q; }
+    }
+    const px = Math.round(rnd() * 50000) / 100 + 0.01, a = pctOf(rows, px);
+    if (a.pct < -100.0001) bad.push('תחום ‎≥−100%‎: ' + a.pct.toFixed(0) + '%');          // אי אפשר להפסיד יותר ממה שהוצאת
+    if (Math.abs(pctOf(rows.map((r) => Object.assign({}, r, { qty: r.qty * 3 })), px).pct - a.pct) > 0.01) bad.push('סקלביליות');
+    if (Math.abs(pctOf(rows.slice().reverse(), px).pct - a.pct) > 0.01) bad.push('סדר תוך־יומי');
+    if (a.h > 0) {
+      const dn = day(d + 7), idle = rows.concat([C('SELL', a.h, px, dn), C('BUY', a.h, px, dn)]);
+      if (Math.abs(pctOf(idle, px).pct - a.pct) > 0.01) bad.push('פעולת סרק: ' + a.pct.toFixed(1) + '% → ' + pctOf(idle, px).pct.toFixed(1) + '%');
+      if (pctOf(rows, px * 1.1).pct < a.pct - 1e-6) bad.push('מונוטוניות במחיר');
+    }
+    if (Math.abs(a.pl) > 1e-6 && (a.pl > 0) !== (a.pct > 0)) bad.push('סימן');
+    if (bad.length) break;
+  }
+  ok(!bad.length, '1,500 תרחישים אקראיים: תחום ‎≥−100%‎, פעולת סרק, סקלביליות, סדר תוך־יומי, מונוטוניות וסימן' + (bad.length ? ' — ' + bad[0] : ''));
+}
 ok(/function txRetFor\(sym\)[\s\S]{0,300}txReturnOf\(sym, rows, txHeld\(sym\)/.test(app) && /kvHTML\(t\('kvTotRet'\)/.test(app), 'כרטיס המניה: שורת התשואה הכוללת מאותו חישוב');
 
 // 18/12/2026: שלושת המספרים ברצף — שניהם יחד או אף אחד, כך שהרשת היא 6 או 8 אריחים ולעולם לא 7

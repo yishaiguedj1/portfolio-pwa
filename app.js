@@ -8281,8 +8281,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.236.0';
-const APP_VERSION = 'v941';
+const APP_RELEASE = '2.236.1';
+const APP_VERSION = 'v942';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -20425,43 +20425,45 @@ function txRunning(rows, nowShares) {
   }
   return h < -1e-6 ? null : out;
 }
-/* 18/12/2026 (בקשת המשתמש — "התשואה האמיתית"): ההון שבאמת עמד בסיכון במניה, משוקלל בזמן — המכנה של
-   Modified Dietz, התקן ל־MWR כשאין שערוך יומי. Σ תזרים × חלק התקופה שנשאר אחריו: קנייה = כסף שנכנס
-   (כולל עמלה), מכירה = כסף שיצא (פחות עמלה).
-   למה לא "סך הקניות", המכנה עד כאן: כסף שחזר ממכירה והושקע מחדש נספר בו פעמיים, ולכן האחוז קטֵן ככל
-   שסוחרים יותר באותה מניה. המבחן (tests/tx-view): קנייה של 100 ב־10, ואז מכירה וקנייה מיד ב־12 —
-   לא משתנה כלום בפועל, אבל סך הקניות קופץ מ־1,000 ל־2,200 והתשואה "משתפרת" מ־‎+50%‎ ל־‎+22.7%‎.
-   התקופה נגמרת היום כשיש אחזקה, ובעסקה האחרונה כשאין — אחרת תקופה "ריקה" אחרי המכירה מנפחת את האחוז
-   (קנייה 1,000 ומכירה 1,100 אחרי חצי שנה היו נותנים ‎+22%‎ במקום ‎+10%‎).
-   null כשאי אפשר (אין עסקאות, כל העסקאות באותו יום, הון אפס/שלילי) — ואז נופלים לסך הקניות. טהורה */
-function txCapital(rows, held, today) {
-  let first = '', last = '';
+/* 18/12/2026 (בקשת המשתמש — "התשואה האמיתית"): המכנה של התשואה הכוללת — שיא הכסף שיצא מהכיס אל המניה,
+   נטו ומצטבר. עוברים על הימים לפי הסדר, מחברים את תזרים היום (קנייה = כסף שיצא, כולל עמלה; מכירה = כסף
+   שחזר, פחות עמלה), והמכנה הוא הנקודה שבה היה הכי הרבה כסף בפנים. עסקאות של אותו יום מקובצות לתזרים אחד:
+   מכירה וקנייה באותה דקה הן אותו כסף, והסדר ביניהן לא ידוע ולא משנה.
+   למה לא "סך הקניות": כסף שחזר ממכירה והושקע מחדש נספר בו פעמיים, ולכן האחוז קטֵן ככל שסוחרים יותר באותה
+   מניה — קנייה ב־10, מכירה וקנייה מיד ב־12 נותנות ‎+9%‎ במקום ‎+20%‎ (tests/tx-view).
+   למה לא הון משוקלל בזמן (Modified Dietz, שהיה כאן קודם): הוא מודד קצב תשואה לתקופה ומניח שהיא מתפלגת
+   אחיד בזמן. כשרוב הכסף נכנס מאוחר או התקופה קצרה, המכנה מתכווץ והאחוז מתפוצץ — ויוצא מחוץ לתחום האפשרי
+   [‎−100%‎, ∞): קנייה קטנה, קנייה גדולה בסוף התקופה וירידה של 60% נתנו ‎−449%‎, ואי אפשר להפסיד יותר
+   ממה ששמת. שיא הכסף מהכיס חסום ב־‎−100%‎ מעצם הגדרתו, ואינו תלוי בשיטה חשבונאית (FIFO/ממוצע) — רק בתזרים.
+   null כשאין עסקאות או שהשיא אפס/שלילי — ואז נופלים לסך הקניות. טהורה */
+function txCapital(rows) {
+  const byDay = new Map();
   for (const r of rows || []) {
     if (r.shadow || !/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) continue;
-    if (!first || r.date < first) first = r.date;
-    if (!last || r.date > last) last = r.date;
+    const v = r.qty * r.price, d = byDay.get(r.date) || { sq: 0, sv: 0, bq: 0, bv: 0 };
+    if (r.side === 'SELL') { d.sq += r.qty; d.sv += v - r.fee; } else { d.bq += r.qty; d.bv += v + r.fee; }
+    if (!isFinite(d.sv) || !isFinite(d.bv)) return null;
+    byDay.set(r.date, d);
   }
-  if (!first) return null;
-  const end = Date.parse(((Number(held) || 0) > 0 ? (today || todayISO()) : last) + 'T00:00:00Z');
-  const t0 = Date.parse(first + 'T00:00:00Z');
-  const span = end - t0;
-  if (!isFinite(span) || span <= 0) return null;
-  let cap = 0;
-  for (const r of rows || []) {
-    if (r.shadow || !/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) continue;
-    const w = (end - Date.parse(r.date + 'T00:00:00Z')) / span;
-    if (!isFinite(w) || w < 0) return null;   // עסקה אחרי סוף התקופה (תאריך עתידי)
-    cap += (r.side === 'BUY' ? r.qty * r.price + r.fee : -(r.qty * r.price - r.fee)) * w;
+  if (!byDay.size) return null;
+  let run = 0, peak = 0, h = 0;
+  const at = () => { if (-run > peak) peak = -run; };
+  for (const k of [...byDay.keys()].sort()) {
+    const d = byDay.get(k), f = d.sq > 0 ? Math.min(d.sq, h) / d.sq : 0;
+    run += d.sv * f;        at();   // 1. מכירה של מניות שכבר היו בידו — לא דורשת כסף חדש
+    run -= d.bv;            at();   // 2. הקניות של היום
+    run += d.sv * (1 - f);  at();   // 3. מכירה של מה שנקנה היום — חייבת לבוא אחרי הקנייה שמימנה אותה
+    h += d.bq - d.sq;
   }
-  return cap > 1e-9 ? cap : null;
+  return peak > 1e-9 ? peak : null;
 }
 /* 15/11/2026 (בקשת המשתמש): התשואה הכוללת על מניה — מאז הקנייה הראשונה ועד היום, כולל מה שכבר נמכר.
    רווח = תמורת המכירות + שווי האחזקה היום − עלות הקניות − העמלות.
-   18/12/2026: אחוז = רווח / ההון המשוקלל בזמן (txCapital), ולא / עלות הקניות — ראו שם.
+   18/12/2026: אחוז = רווח / שיא הכסף שיצא מהכיס (txCapital), ולא / עלות הקניות — ראו שם.
    rows = כל העסקאות של המניה (לא רק השנה שנבחרה). לא מציגים (null) כשאי אפשר לדעת: היסטוריה חסרה (הכמות נטו
    לא שווה לאחזקה של היום), כמה מטבעות, או אחזקה בלי מחיר. div = דיבידנדים נטו לפי מטבע ({USD: 12.5}) — נספר רק
    מה שבמטבע העסקאות (בלי המרה). טהורה */
-function txReturn(rows, held, px, div, today) {
+function txReturn(rows, held, px, div) {
   let b = 0, s = 0, net = 0, cur = '', from = '';
   for (const r of rows || []) {
     if (r.shadow) continue;
@@ -20475,7 +20477,7 @@ function txReturn(rows, held, px, div, today) {
   if (h > 0 && !(px > 0)) return null;
   const dv = Number(div && div[cur]) || 0;
   const pl = s + h * (px || 0) + dv - b;
-  const cap = txCapital(rows, h, today);
+  const cap = txCapital(rows);
   return { pl, pct: pl / (cap || b) * 100, cur, from, open: h > 0, div: dv, cap: cap || null, cost: b };
 }
 /* מנוע מרכז המס (taxil.js) — נטען בעצלתיים פעם אחת מהעסקאות, ואז הן מצוירות שוב. true = מוכן */
@@ -20558,12 +20560,11 @@ function txReturnFifo(f, sym, held, px, div, cap) {
 }
 /* מניה שכל העסקאות שלה מ־IBKR — במנוע המס (עד שהוא נטען: בלי שורה, כדי שהמספר לא יקפוץ); עם עסקאות ידניות —
    txReturn על העסקאות המאוחדות */
-function txReturnOf(sym, all, held, px, today) {
+function txReturnOf(sym, all, held, px) {
   const div = (txDivs() || new Map()).get(sym);
   const live = (all || []).filter((r) => !r.shadow);
-  const td = today || todayISO();
-  if (live.length && live.every((r) => r.src === 'ibkr')) return txEngine() ? txReturnFifo(txFifo(), sym, held, px, div, txCapital(live, held, td)) : null;
-  return txReturn(all, held, px, div, td);
+  if (live.length && live.every((r) => r.src === 'ibkr')) return txEngine() ? txReturnFifo(txFifo(), sym, held, px, div, txCapital(live)) : null;
+  return txReturn(all, held, px, div);
 }
 /* 18/12/2026 (בקשת המשתמש — התשואה הכוללת גם בכרטיס המניה): העסקאות לפי סימבול. ממוטמן לפי מערכי
    המקור, כי רשת הכרטיס נבנית מחדש בכל רענון מחיר. אותו איחוד (ומסנן כפילויות) כמו בלשונית העסקאות */
