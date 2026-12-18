@@ -3747,6 +3747,13 @@ function wireDoc(doc, setChrome, index) {
   doc.__idx = index;
   // v353/v354: שחרור התוכן שנחתך — אחרי שהעימוד מוכן (rAF כפול), ושוב אחרי שהגופן נטען (הגבהים משתנים)
   const unclip = () => { try { readerUnclip(doc); } catch (e) {} };
+  /* v939 (סרטון המשתמש 18/12/2026: "כל מעבר גורם לתיבה של הדובר השני להיטען מחדש"): העיתוי הוא הכל.
+     ב-requestAnimationFrame הסריקה רצה *אחרי* ה-paint הראשון — נמדד: הבועה מוצגת שני frames בצורתה
+     החתוכה ורק ב-frame 2 משתנה, וזו קפיצה שהעין קולטת (בניתוח הסרטון: קפיצה חדה של 25–31% בפריים בודד,
+     רבע שנייה אחרי שאנימציית הדפדוף נגמרה). ב-microtask היא רצה אחרי ש-foliate סיים render()/columnize()
+     (אז colH כבר נכון) ולפני ה-paint — נמדד: block כבר ב-frame 0. ה-rAF נשאר כרשת ביטחון בלבד: אם
+     ה-microtask הספיק, __unclip כבר מסומן והוא לא נוגע בכלום. */
+  Promise.resolve().then(unclip).catch(() => {});
   if (doc.defaultView) doc.defaultView.requestAnimationFrame(() => doc.defaultView
     && doc.defaultView.requestAnimationFrame(unclip));
   if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(() => setTimeout(unclip, 0)).catch(() => {});

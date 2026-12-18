@@ -26,6 +26,13 @@ ok(/const unclip = \(\) => \{ try \{ readerUnclip\(doc\); \} catch \(e\) \{\} \}
   'wireDoc קורא ל־readerUnclip אחרי שהעימוד מוכן');
 // v354: סריקה אחת לא מספיקה — הגופן נטען אחרי העימוד הראשון, והגדרות משנות גבהים בלי אירוע load
 ok(/doc\.fonts\.ready\.then\(\(\) => setTimeout\(unclip, 0\)\)/.test(lib), 'סריקה חוזרת אחרי טעינת הגופן');
+/* v939: העיתוי. ב-rAF הסריקה רצה אחרי ה-paint — נמדד מול המנוע האמיתי: הבועה מוצגת שני frames בצורתה
+   החתוכה ורק ב-frame 2 משתנה (קפיצה שהעין קולטת). ב-microtask: block כבר ב-frame 0. */
+ok(/Promise\.resolve\(\)\.then\(unclip\)/.test(lib),
+  'הסריקה הראשונה ב-microtask — אחרי render() של המנוע ולפני ה-paint');
+const iMicro = lib.indexOf('Promise.resolve().then(unclip)');
+const iRaf = lib.indexOf('requestAnimationFrame(unclip)');
+ok(iMicro > 0 && iRaf > iMicro, 'ה-rAF נשאר *אחרי* ה-microtask — רשת ביטחון בלבד, לא המסלול הראשי');
 ok(/function readerUnclipAll\(\)/.test(lib) && /requestAnimationFrame\(readerUnclipAll\)/.test(lib),
   'applyReaderStyle (גודל גופן / ריווח / ערכה) מפעיל סריקה חוזרת');
 
