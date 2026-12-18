@@ -2771,7 +2771,11 @@ async function renderNotes() {
   if (!root || !ui.view || !ui.view.notes) return;
   all.forEach((b) => annCleanDupes(b));
   const rerender = () => { const y = root.scrollTop; renderNotes().then(() => navScroll(y)); };
-  home.textContent = '';
+  /* 18/12/2026 (בקשת המשתמש): ההדר המשותף — קיים וסטטי גם כאן, כמו בשאר טאבי החוגה ובדיוק כמו ב־Invest.
+     קודם home.textContent = '' מחק אותו בכל ציור, ולכן בטאב הזה לא היו לוגו, תפריט והתכווצות בגלילה */
+  const shell = SA && SA.shell;
+  const keepHdr = shell && shell.el.parentNode === home ? shell.el : null;
+  for (const n of [...home.childNodes]) if (n !== keepHdr) n.remove();
   const top = h('div', 'lib-top');
   const back = h('button', 'lib-back'); back.type = 'button'; back.innerHTML = ICON.back; back.append(h('span', null, T('libTitle')));
   back.addEventListener('click', () => history.back());
@@ -2782,8 +2786,16 @@ async function renderNotes() {
   tr.append(stB);
   const exB = h('button', 'lib-round'); exB.type = 'button'; exB.innerHTML = ICON.share; exB.setAttribute('aria-label', T('pxHlExp')); exB.title = T('pxHlExp');
   tr.append(exB);
-  top.append(back, tr);
-  home.append(top, h('h1', 'lib-large', T('learnTitle')));
+  if (shell) {
+    bkAdopt(); shell.setStatus(backupPill());
+    if (shell.el.parentNode !== home) home.prepend(shell.el);
+    if (typeof animSync === 'function') animSync(shell.el);
+    const hrow = h('div', 'lib-hrow lib-pad'); hrow.append(h('h1', 'lib-large', T('learnTitle')), tr);
+    home.append(hrow);
+  } else {
+    top.append(back, tr);
+    home.append(top, h('h1', 'lib-large', T('learnTitle')));
+  }
   if (!all.length) { exB.hidden = true; home.append(h('p', 'lib-empty', T('learnEmpty'))); return; }
   // סינון: מקטעים + צבעים (צבע לא רלוונטי לסימניות)
   const filt = h('div', 'learn-filter');

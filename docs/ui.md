@@ -150,3 +150,72 @@
 **הכלל**: ⛔ **לא דורסים את `display` של מחלקת כפתור הבסיס.** צריך טקסט במקום SVG? עוטפים ב־`<span>`
 ונותנים למחלקה למרכז. ולמדוד מירכוז **בפיקסלים** (bbox של ה־glyph מול מרכז הכפתור), לא בעין —
 סטייה של 11px נראית "כמעט בסדר" בצילום קטן.
+
+## ההדר בקובייה — מה באמת נראה מאחוריו (v936, 18/12/2026)
+
+**ההדר שקוף בראש העמוד.** `.appbar` עצמו הוא `background: transparent`; הזכוכית היא `.appbar::before`, וזו
+מתחילה ב־`opacity: 0; visibility: hidden` ונכנסת רק בציר הגלילה (`hdrScrim`, טווח `0 72px`). לכן בראש העמוד
+"צבע הרקע של ההדר" = **מה שמאחוריו**, לא השכבה שלו. כל ניסיון לייצב את ההדר שמתחיל מהשכבה — לא נוגע בשורש.
+
+**מה מאחוריו במהלך מעבר ממוקד.** `.cube-vt::view-transition` הוא הרקע מתחת לפאות. אם הפאות נחתכות באזור ההדר
+(`clip-path: inset(var(--cube-hdr-h) 0 0 0)`, כדי שקווי הקיפול לא ייראו) — הרקע הזה הוא כל מה שנשאר שם.
+הוא חייב לשאת את אותו `--gl-ambient` שנושאים `body::before` (Invest), `.st-root` ו־`.lib-root`; עם `var(--bg)`
+בלבד הגוון קופץ באמצע התנועה (נמדד: Studio 13 יחידות RGB, Academy 15; עם הזוהר — 1 ו־4).
+
+**למה Invest היה פטור.** `cubePre` ב־Invest מקבל `document.querySelector('main')` — ההדר מחוץ לקובייה לגמרי,
+ו־`main` מתחיל מתחת לו. ב־Studio/Academy ה־root הוא `.st-root`/`.lib-root` שכולל את ההדר, ולכן נדרשים
+`view-transition-name: snb-hdr` והחיתוך. כשמשווים התנהגות ל־Invest — לבדוק קודם על איזה אלמנט רץ המעבר.
+
+**מדידה.** ממוצע פיקסלים גולמי על אזור ההדר חסר ערך: אנימציית השלג בלוגו משנה 25–30% מהפיקסלים בכל פריים גם
+כשההדר סטטי לחלוטין. מודדים ממוצע צבע ברצועה נקייה בלי הלוגו (ב־390px: ‏x 112–146, ‏y 10–40), ומשווים את ההפרש
+המרבי בערוץ RGB בין כל שני פריימים של המעבר. הכלים: `tools/hdr/film.js` (סרט תרחיש מלא) ו־`tools/hdr/shots.js`.
+
+**שם מעבר על שכבת הגלילה מבטל את הקובייה.** `view-transition-name: lib-root` על `.lib-root` הפך את קבוצת המעבר
+ל־`lib-root` במקום `root`, ‏`::view-transition-old(root)` לא נוצר, והדפדפן נפל להצלבה. שם כזה — רק תחת הדגל של
+המעבר שצריך אותו (`html[data-lib-vt]`).
+
+**פריט חוגה שאינו ברשימה נערם על הפעיל.** `dialEls()` בונה אלמנטים רק מ־`dialKeys()`; פריט שנשאר ב־DOM בלי
+transform יושב במרכז החוגה מעל הפריט הפעיל. כל אפליקציה חייבת להסתיר בעצמה את מה שאינו ברשימה — לולאה אחת על
+`.tab` לפי `keys.includes(b.dataset.tab)`. תיקון גנרי ב־`dialEls` שובר את Invest (ב־index.html 17 אלמנטים
+`.tab` ו־`INVEST_DIAL.keys()` מחזיר רק 6).
+
+### תצוגה מקדימה חיה — האפליקציה כ־artifact (18/12/2026)
+`node tools/hdr/preview-app.js <תיקייה>` אוסף את שלוש האפליקציות (רשימות `APP_SHELL`/`LIB_SHELL`/`STUDIO_SHELL`
+מתוך `sw.js` — 104 קבצים, ~10MB) לתיקייה אחת שאפשר לפרסם כ־artifact, והמשתמש מדפדף בממשק האמיתי. ארבעה דברים
+שחייבים טיפול, אחרת הדף לא נטען:
+1. **`auth.js` מוחלף ב־stub** עם אותו חוזה (`SnbAuth.start/onChange/user/state/hasEmail`) — בלי Firebase.
+2. **אסור להעלים את `navigator.serviceWorker`** — הקוד ניגש ל־`.controller` ונופל. מחליפים באובייקט דמה
+   (`controller: null`, `register` שנדחה, `ready` שלא נפתר).
+3. **מסירים את `<meta http-equiv="Content-Security-Policy">`** — הוא נושא `sha256` של הסקריפטים ה־inline,
+   וכל הוספה שוברת אותם.
+4. **`#loginOverlay` מוסר ב־MutationObserver**, ו־`localStorage['pwa_studio_v1'] = '{"drive":{}}'` מדליק את טאב
+   הספרייה (`libTabOk() = driveOk()`), אחרת החוגה מראה שלושה פריטים במקום ארבעה.
+`index.html` הופך למעטפת (`tools/hdr/preview-shell.html`: מסגרת טלפון, בורר אפליקציה, בהיר/כהה), ו־Invest עובר
+ל־`invest.html`. בקשות רשת יוצאות נדחות מיד במקום להמתין לפסק זמן — במסגרת של artifact הן חסומות ממילא.
+
+### הדף הלבן ב־artifact — מגן ה־clickjacking (18/12/2026)
+
+התצוגה המקדימה החיה הראתה דף לבן בכל שלוש האפליקציות. השורש **אינו** CSP, modules או `localStorage`:
+
+```js
+if(self!==top){try{top.location.replace(self.location.href);}catch(e){}document.documentElement.style.display='none';}
+```
+
+השורה הזו פותחת את `index.html`, `academy.html` ו־`studio.html` (וגם `admin.html`), ו־artifact מריץ תמיד בתוך iframe:
+`top.location.replace` נחסם (`Unsafe attempt to initiate navigation... sandboxed`), ואז `display:none` מחביא את כל הדף.
+
+ההגנה נכונה ונשארת בייצור. `tools/hdr/preview-app.js` מנטרל אותה **רק בחבילת התצוגה המקדימה**, ו**זורק שגיאה** אם
+הצורה בקובצי ה־HTML משתנה — כדי שהדף הלבן לא יחזור בשקט.
+
+לקחים נוספים מאותה בדיקה:
+- `navigator.serviceWorker` חייב להיות אובייקט דמה (`controller: null`), לא `undefined`.
+- משאב חיצוני (Firebase מ־gstatic) נחסם תמיד ב־artifact; `cloud.js` מטפל בזה בעצמו. לוכד השגיאות של התצוגה המקדימה
+  מתעלם ממשאב שאינו מאותו מקור, והוא סרגל תחתון ולא מסך מלא — אחרת הוא מסתיר את האפליקציה.
+- המעטפת (`tools/hdr/preview-shell.html`) היא מסגרת טלפון 393×852 עם iframe, בורר אפליקציות ובורר בהיר/כהה.
+  במסך צר מ־760px היא נפתחת למסך מלא. `#pvBack` מסתתר בתוך המסגרת.
+
+### החוגה — אין דריסת טאבים (נמדד 18/12/2026)
+
+נמדד ב־360/393/430 בשלוש האפליקציות, לפי `Range.getBoundingClientRect` של הטקסט עצמו (לא תיבת ה־`.tab-lbl`,
+שרחבה ממנו ומייצרת "חפיפה" מדומה): **אפס חפיפות**. מה שנראה כדריסה היה כפתור התצוגה המקדימה `#pvBack` שכיסה טאב.
+טאב אחד גולש מחוץ למסך — זו החוגה עצמה (Studio: "מגדל" ב־4 טאבים, Invest: "פנסיה" ב־6).
