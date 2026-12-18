@@ -4,7 +4,7 @@
  * הגרסה הקודמת נשארת, והדפדפן מנסה שוב בבדיקת העדכון הבאה. לכן תוכן ו־sw.js עולים יחד, ב־PR אחד.
  */
 /* <swgen> נוצר ב־node tools/swgen.js — לא לערוך ביד. הבדיקות ושומר הפריסה משווים לקבצים */
-const CACHE_NAME = 'portfolio-pwa-v939';
+const CACHE_NAME = 'portfolio-pwa-v941';
 const HASHES = {
   "./": "fb4582c0d4ab496a68c00cc75290db4a",
   "./index.html": "fb4582c0d4ab496a68c00cc75290db4a",
@@ -14,7 +14,7 @@ const HASHES = {
   "./academy-glass.css": "689d316e8872779cdf9808f3cf285272",
   "./studio-glass.css": "fe1f16b58384c8591cea880a3724ee72",
   "./desktop.css": "22dcb3bea6e645027d3146b31d66712a",
-  "./app.js": "d9f8f1b860d4f82969a1e3f433e892e5",
+  "./app.js": "dc91fceed0bcba7c954bb6bd6d2c1880",
   "./returns.js": "afe0d262348852fd10982ef2d0239545",
   "./cloud.js": "5c54d11deac10fb388956f5e1e47f452",
   "./firebase-config.js": "d3b306c873affbff8b97e6b8d60195fc",
@@ -45,7 +45,7 @@ const HASHES = {
   "./chartlib.js": "5c00c490dac1b09329fa1ce657350a9b",
   "./chart.css": "387ad0f1447575176c3ab6eb38c41479",
   "./vendor/klinecharts/klinecharts.min.js": "4202d8661b8302175751d8d072bf6d2f",
-  "./library.js": "a0db7001c9cff77fe7b210c171c3f9df",
+  "./library.js": "329d454cae3c969118a1ce8257128b05",
   "./library.css": "fcb8e1d67018bf74ce03e53a5cb2f966",
   "./academy-data.js": "5a761be316a12e64ddb5427c02b642df",
   "./libbackup.js": "a238c4cf7877166ba8eba5cdcf6eadb8",
@@ -80,7 +80,7 @@ const HASHES = {
   "./academy.html": "9c6de2f5fd2634d07d9c0e0a6dc9ebe7",
   "./academy-app.js": "8f943cfa4b1bbb60bc8d83d4304d9978",
   "./strings-academy.js": "5e8bc33217608fec3139dc7f2b7249ca",
-  "./core.js": "b41acd99fb3d4caa449e5a5173b8543f",
+  "./core.js": "6950cb7e1ab6c2707b155f7c8271237e",
   "./auth.js": "79a20d2f197b870f17eeaa23b3331620",
   "./shell.js": "767e3742dc336965f8809b930cbfbaef",
   "./logo-academy.webp": "1861cb325f7ac8b9a82f90ef41e2b940",
