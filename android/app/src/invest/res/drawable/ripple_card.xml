@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- כרטיס מניה (glass_card: רדיוס 22, שוליי צל s3 t1 b6) — גוון הלחיצה בצורת הזכוכית עצמה. בלי זה אנדרואיד מצייר את
+     selectableItemBackground: ריבוע אפור סביב הרכיב (בקשת המשתמש 17/12/2026). -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="3dp" android:insetRight="3dp" android:insetTop="1dp" android:insetBottom="6dp">
+    <ripple android:color="@color/widget_ripple">
+        <item android:id="@android:id/mask">
+            <shape android:shape="rectangle">
+                <corners android:radius="22dp" />
+                <solid android:color="#FFFFFFFF" />
+            </shape>
+        </item>
+    </ripple>
+</inset>
