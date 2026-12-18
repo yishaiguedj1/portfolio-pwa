@@ -1896,6 +1896,7 @@ he: {
   mtTotal: 'סה״כ',
   mtShadowed: 'לא נספר — {sym} מוזנת לפי מחיר ממוצע',
   kvRealized: 'רווח ממומש',
+  kvTotRet: 'תשואה כוללת',
   mtManageHint: 'המניה מנוהלת לפי עסקאות — הכמות והמחיר הממוצע מחושבים מהן.',
   btnManageTrades: 'עסקאות',
   twrCombined: 'TWR משולב: IBKR + עסקאות ידניות',
@@ -3804,6 +3805,7 @@ en: {
   mtTotal: 'Total',
   mtShadowed: 'Not counted — {sym} is entered by average price',
   kvRealized: 'Realized P&L',
+  kvTotRet: 'Total return',
   mtManageHint: 'This stock is tracked by trades — quantity and average price are computed from them.',
   btnManageTrades: 'Trades',
   twrCombined: 'Combined TWR: IBKR + manual trades',
@@ -5842,6 +5844,7 @@ function mtActiveTrades() {
    כמות/ממוצע מחושבים מחדש; מניה שנמכרה כולה יורדת מהרשימה (הרווח הממומש שלה
    נשאר בחישובים). לא נוגע בפוזיציות IBKR או לפי מחיר ממוצע. */
 function mtSyncPositions() {
+  _txSymRows = { d: null, man: null, n: -1, m: null };   // 18/12/2026: מפת העסקאות של כרטיס המניה — נבנית מחדש
   const trades = mtActiveTrades();
   const syms = [...new Set(trades.map((x) => mtNorm(x).sym))];
   // 20/11/2026: מניית IBKR + עסקאות ידניות — כמות וממוצע משולבים; החלק של IBKR נשמר ב־p.ib
@@ -8274,8 +8277,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.231.2';
-const APP_VERSION = 'v932';
+const APP_RELEASE = '2.232.0';
+const APP_VERSION = 'v933';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -18514,6 +18517,18 @@ function kvGridHTML(p, m) {
       m.gl === null ? '' : m.gl >= 0 ? 'pos' : 'neg',
       m.gl === null || !(p.avg > 0) ? KV_SUB_HOLD : dot + fmtPct((m.price / p.avg - 1) * 100, true),
       m.gl === null ? '' : m.gl >= 0 ? 'pos' : 'neg') +
+    // 18/12/2026 (בקשת המשתמש): "רווח/הפסד" הוא רק על המניות שבידך עכשיו; זו התשואה האמיתית על המניה
+    // מאז הקנייה הראשונה — כולל מה שכבר נמכר, ובאחוז מול ההון שבאמת עמד בסיכון (txCapital)
+    (() => {
+      try {
+        const r = txRetFor(sym);
+        if (!r) return '';
+        const u = nativeToUSD(r.pl, sym);
+        if (u === null) return '';
+        const cls = Math.abs(r.pl) < 0.005 ? '' : r.pl > 0 ? 'pos' : 'neg';
+        return kvHTML(t('kvTotRet'), fmtSignedMoney(toCur(u), cur), cls, fmtPct(r.pct, true), cls);
+      } catch (e) { return ''; }   // שורה אחת לא מפילה את הכרטיס
+    })() +
     kvHTML(t('kvWeight'), (pxOvrSyms().length ? PX_DEP : '') + weightTxt(sym)) +   // המשקל של כל מניה זז כשמחיר אחת שונה
     (p.fromTrades || p.mtSh > 0 ? (() => {
       const rz = mtPosition(mtActiveTrades(), sym).realized;
@@ -20376,12 +20391,43 @@ function txRunning(rows, nowShares) {
   }
   return h < -1e-6 ? null : out;
 }
+/* 18/12/2026 (בקשת המשתמש — "התשואה האמיתית"): ההון שבאמת עמד בסיכון במניה, משוקלל בזמן — המכנה של
+   Modified Dietz, התקן ל־MWR כשאין שערוך יומי. Σ תזרים × חלק התקופה שנשאר אחריו: קנייה = כסף שנכנס
+   (כולל עמלה), מכירה = כסף שיצא (פחות עמלה).
+   למה לא "סך הקניות", המכנה עד כאן: כסף שחזר ממכירה והושקע מחדש נספר בו פעמיים, ולכן האחוז קטֵן ככל
+   שסוחרים יותר באותה מניה. המבחן (tests/tx-view): קנייה של 100 ב־10, ואז מכירה וקנייה מיד ב־12 —
+   לא משתנה כלום בפועל, אבל סך הקניות קופץ מ־1,000 ל־2,200 והתשואה "משתפרת" מ־‎+50%‎ ל־‎+22.7%‎.
+   התקופה נגמרת היום כשיש אחזקה, ובעסקה האחרונה כשאין — אחרת תקופה "ריקה" אחרי המכירה מנפחת את האחוז
+   (קנייה 1,000 ומכירה 1,100 אחרי חצי שנה היו נותנים ‎+22%‎ במקום ‎+10%‎).
+   null כשאי אפשר (אין עסקאות, כל העסקאות באותו יום, הון אפס/שלילי) — ואז נופלים לסך הקניות. טהורה */
+function txCapital(rows, held, today) {
+  let first = '', last = '';
+  for (const r of rows || []) {
+    if (r.shadow || !/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) continue;
+    if (!first || r.date < first) first = r.date;
+    if (!last || r.date > last) last = r.date;
+  }
+  if (!first) return null;
+  const end = Date.parse(((Number(held) || 0) > 0 ? (today || todayISO()) : last) + 'T00:00:00Z');
+  const t0 = Date.parse(first + 'T00:00:00Z');
+  const span = end - t0;
+  if (!isFinite(span) || span <= 0) return null;
+  let cap = 0;
+  for (const r of rows || []) {
+    if (r.shadow || !/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) continue;
+    const w = (end - Date.parse(r.date + 'T00:00:00Z')) / span;
+    if (!isFinite(w) || w < 0) return null;   // עסקה אחרי סוף התקופה (תאריך עתידי)
+    cap += (r.side === 'BUY' ? r.qty * r.price + r.fee : -(r.qty * r.price - r.fee)) * w;
+  }
+  return cap > 1e-9 ? cap : null;
+}
 /* 15/11/2026 (בקשת המשתמש): התשואה הכוללת על מניה — מאז הקנייה הראשונה ועד היום, כולל מה שכבר נמכר.
-   רווח = תמורת המכירות + שווי האחזקה היום − עלות הקניות − העמלות; אחוז = רווח / עלות הקניות (כולל עמלות קנייה).
+   רווח = תמורת המכירות + שווי האחזקה היום − עלות הקניות − העמלות.
+   18/12/2026: אחוז = רווח / ההון המשוקלל בזמן (txCapital), ולא / עלות הקניות — ראו שם.
    rows = כל העסקאות של המניה (לא רק השנה שנבחרה). לא מציגים (null) כשאי אפשר לדעת: היסטוריה חסרה (הכמות נטו
    לא שווה לאחזקה של היום), כמה מטבעות, או אחזקה בלי מחיר. div = דיבידנדים נטו לפי מטבע ({USD: 12.5}) — נספר רק
    מה שבמטבע העסקאות (בלי המרה). טהורה */
-function txReturn(rows, held, px, div) {
+function txReturn(rows, held, px, div, today) {
   let b = 0, s = 0, net = 0, cur = '', from = '';
   for (const r of rows || []) {
     if (r.shadow) continue;
@@ -20395,7 +20441,8 @@ function txReturn(rows, held, px, div) {
   if (h > 0 && !(px > 0)) return null;
   const dv = Number(div && div[cur]) || 0;
   const pl = s + h * (px || 0) + dv - b;
-  return { pl, pct: pl / b * 100, cur, from, open: h > 0, div: dv };
+  const cap = txCapital(rows, h, today);
+  return { pl, pct: pl / (cap || b) * 100, cur, from, open: h > 0, div: dv, cap: cap || null, cost: b };
 }
 /* מנוע מרכז המס (taxil.js) — נטען בעצלתיים פעם אחת מהעסקאות, ואז הן מצוירות שוב. true = מוכן */
 let _txEngLoad = false;
@@ -20448,8 +20495,10 @@ function txFifo() {
 }
 const TX_FIFO_BAD = ['noLots', 'corpNoLots', 'corpDecide', 'noFx', 'feeCur', 'shortOpen', 'option', 'short'];
 /* התשואה הכוללת מתוצאת tiFifo (sales + open) — אותה צורה כמו txReturn. null כשהמנוע סימן בעיה במניה (היסטוריה
-   חסרה, החלטה פתוחה על פעולה תאגידית, שורט/אופציה), כמה מטבעות, או שהכמות הפתוחה ≠ האחזקה של היום. טהורה */
-function txReturnFifo(f, sym, held, px, div) {
+   חסרה, החלטה פתוחה על פעולה תאגידית, שורט/אופציה), כמה מטבעות, או שהכמות הפתוחה ≠ האחזקה של היום.
+   18/12/2026: cap = ההון המשוקלל בזמן מ־txCapital (מגיע מבחוץ — למנוע המס אין את שורות העסקאות עצמן);
+   בלעדיו האחוז מול העלות, כמו קודם. טהורה */
+function txReturnFifo(f, sym, held, px, div, cap) {
   if (!f) return null;
   if ((f.issues || []).some((x) => x.sym === sym && TX_FIFO_BAD.includes(x.type))) return null;
   const sales = (f.sales || []).filter((x) => x.sym === sym), lots = (f.open || []).filter((x) => x.sym === sym);
@@ -20470,15 +20519,42 @@ function txReturnFifo(f, sym, held, px, div) {
   if (h > 0 && !(px > 0)) return null;
   const dv = Number(div && div[cur]) || 0;
   const pl = gain + h * (px || 0) - oc + dv;
-  return { pl, pct: pl / cost * 100, cur, from, open: h > 0, div: dv };
+  const cp = Number(cap) > 0 ? Number(cap) : null;
+  return { pl, pct: pl / (cp || cost) * 100, cur, from, open: h > 0, div: dv, cap: cp, cost: cost };
 }
 /* מניה שכל העסקאות שלה מ־IBKR — במנוע המס (עד שהוא נטען: בלי שורה, כדי שהמספר לא יקפוץ); עם עסקאות ידניות —
    txReturn על העסקאות המאוחדות */
-function txReturnOf(sym, all, held, px) {
+function txReturnOf(sym, all, held, px, today) {
   const div = (txDivs() || new Map()).get(sym);
   const live = (all || []).filter((r) => !r.shadow);
-  if (live.length && live.every((r) => r.src === 'ibkr')) return txEngine() ? txReturnFifo(txFifo(), sym, held, px, div) : null;
-  return txReturn(all, held, px, div);
+  const td = today || todayISO();
+  if (live.length && live.every((r) => r.src === 'ibkr')) return txEngine() ? txReturnFifo(txFifo(), sym, held, px, div, txCapital(live, held, td)) : null;
+  return txReturn(all, held, px, div, td);
+}
+/* 18/12/2026 (בקשת המשתמש — התשואה הכוללת גם בכרטיס המניה): העסקאות לפי סימבול. ממוטמן לפי מערכי
+   המקור, כי רשת הכרטיס נבנית מחדש בכל רענון מחיר. אותו איחוד (ומסנן כפילויות) כמו בלשונית העסקאות */
+let _txSymRows = { d: null, man: null, n: -1, m: null };
+function txRowsBySym() {
+  const d = (typeof isIbkrMode === 'function' && isIbkrMode() && ibkrCfg().data) || null;
+  const man = mtList();
+  // האורך במפתח כי עסקה ידנית נוספת ב־push (אותו מערך); mtSyncPositions מאפס אחרי עריכה/מחיקה
+  if (_txSymRows.m && _txSymRows.d === d && _txSymRows.man === man && _txSymRows.n === man.length) return _txSymRows.m;
+  const ib = mtIbkrTradesNow();
+  const dup = mtDupIds(man, ib);
+  const m = new Map();
+  for (const r of txUnify(ib, man, (x) => mtShadowed(x, null, typeof x === 'string' ? null : dup))) {
+    const a = m.get(r.sym);
+    if (a) a.push(r); else m.set(r.sym, [r]);
+  }
+  _txSymRows = { d, man, n: man.length, m };
+  return m;
+}
+/* התשואה הכוללת על מניה אחת (כולל מה שנמכר) — לכרטיס המניה. null כשאין עסקאות או שאי אפשר לחשב */
+function txRetFor(sym) {
+  const rows = txRowsBySym().get(sym);
+  if (!rows || !rows.length) return null;
+  const q = (state.quotes || {})[sym];
+  return txReturnOf(sym, rows, txHeld(sym), q && q.close > 0 ? q.close : null);
 }
 function txReturnHTML(x) {
   if (!x) return '';
