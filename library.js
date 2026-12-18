@@ -3418,7 +3418,7 @@ async function openReader(id, opt) {
   ribbon.addEventListener('click', (e) => { e.stopPropagation(); toggleBookmark(); });
   const aiBtn = h('button', 'rd-ic rd-ai'); aiBtn.type = 'button'; aiBtn.innerHTML = ICON_AI; aiBtn.setAttribute('aria-label', T('aiTools'));   // גל 5: כלים חכמים
   aiBtn.addEventListener('click', () => ai((A) => A.openTools()));
-  const aaBtn = h('button', 'rd-ic rd-aa'); aaBtn.type = 'button'; aaBtn.dir = 'ltr'; aaBtn.innerHTML = 'A<small>a</small>'; aaBtn.setAttribute('aria-label', T('rdSettings'));
+  const aaBtn = h('button', 'rd-ic rd-aa'); aaBtn.type = 'button'; aaBtn.dir = 'ltr'; aaBtn.innerHTML = '<span>A<small>a</small></span>'; aaBtn.setAttribute('aria-label', T('rdSettings'));
   acts.append(aiBtn, bmBtn, tocBtn, aaBtn); topBar.append(xBtn, ttl, acts);
   const botBar = h('div', 'rd-botbar');
   const chap = h('div', 'rd-chap'); const slider = h('input', 'rd-slider'); slider.type = 'range'; slider.min = '0'; slider.max = '1000'; slider.step = '1';
