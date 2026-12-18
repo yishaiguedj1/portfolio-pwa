@@ -1545,6 +1545,16 @@ function apkIntentUrl(url) {
    את המסך הנייטיב (UpdActivity: בדיקה, "עדכון" — ההורדה וההתקנה ברקע, התראה בסיום). החבילה מהאפליקציה עצמה — כך גם
    Admin והבועה (לא ב־APK_PKGS) פותחות את המסך של עצמן */
 const SS_APKUPD = 'pwa_apk_upd';
+/* v938 (סרטון המשתמש 18/12/2026: "נעלם לגמרי האופציה לעדכן אוטומטית"): כל הזיהוי "אנחנו בתוך האפליקציה" חי
+   ב-sessionStorage, שחולף — Chrome הורג את התהליך של ה-TWA ומחזיר את הדף בלי MainActivity חדש, ואז אין ‎app=/‎upd=
+   ב-hash והשורה נעלמת (08/11/2026 היה אותו סיפור: "Invest 1.0.271 מותקנת, השורה חסרה" — תוקן אז רק לנגיעה באייקון).
+   החבילה נשמרת גם ב-localStorage: ברגע שהמכשיר הזה פתח את האפליקציה פעם אחת, השורה חוזרת בכל פתיחה.
+   הוסרה האפליקציה? נגיעה פותחת intent שנופל ל-browser_fallback_url ומוריד את ה-APK — בדיוק ההתנהגות הרצויה.
+   שם חבילה בלבד, בלי שום נתון של המשתמש (LS_CACHE_PREFIXES — נמחק בניקוי מטמון ונכתב מחדש בפתיחה הבאה). */
+const LS_APKPKG = 'pwa_apk_pkg_v1';
+const APK_PKG_RE = /^[a-z][a-z0-9_.]{2,80}$/;
+function apkPkgRemember(p) { try { if (APK_PKG_RE.test(p || '')) localStorage.setItem(LS_APKPKG, p); } catch (e) {} }
+function apkPkgSeen() { try { const v = localStorage.getItem(LS_APKPKG) || ''; return APK_PKG_RE.test(v) ? v : ''; } catch (e) { return ''; } }
 function apkUpdFromHash(hash) {
   const m = /(?:^#|&)upd=([a-z][a-z0-9_.]{2,80})~(\d{1,12})~([01])(?:&|$)/.exec(String(hash || ''));
   if (!m) return;
@@ -1565,8 +1575,11 @@ function apkUpdMount(list, pkg) {
   if (!list || typeof document === 'undefined') return;
   const old = list.querySelector('#apkUpd');
   if (old) old.remove();
-  const info = apkUpdInfo() || (pkg ? { p: pkg, c: 0, u: false } : null);
-  if (!info || !/^[a-z][a-z0-9_.]{2,80}$/.test(info.p)) return;
+  const live = apkUpdInfo() || (pkg ? { p: pkg, c: 0, u: false } : null);
+  if (live && APK_PKG_RE.test(live.p)) apkPkgRemember(live.p);          // v938: זוכרים למכשיר, לא רק לסשן
+  const seen = live ? '' : apkPkgSeen();
+  const info = live || (seen ? { p: seen, c: 0, u: false } : null);     // סשן חדש בלי hash — השורה חוזרת בכל זאת
+  if (!info || !APK_PKG_RE.test(info.p)) return;
   const row = document.createElement('button');
   row.type = 'button'; row.className = 'ios-row ios-row-btn'; row.id = 'apkUpd';
   const lbl = document.createElement('span'); lbl.className = 'ios-row-lbl'; lbl.textContent = t('apkUpdLbl');

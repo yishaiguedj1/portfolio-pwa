@@ -3659,6 +3659,12 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
    התיבה מהעימוד ומשאיר את הילדים. העיצוב של התיבה נעלם, אבל טקסט אבוד תמיד גרוע יותר.
    עלות: getComputedStyle רק למי שעבר את מסנן הגודל — 0 קריאות במסמך תקין. */
 const UNCLIP_SKIP = /^(IMG|SVG|VIDEO|CANVAS|BR|HR|INPUT|TEXTAREA|SELECT)$/;
+/* v938: קופסה inline אטומית (inline-block ואחיותיה) היא *מונוליטית* בעימוד עמודות — הדפדפן לא שובר
+   אותה בין עמודים, ומה שחורג מגובה העמוד נחתך ואבוד. נמדד ב-Chromium: inline-block / inline-table /
+   inline-grid → 9 מתוך 24 פסקאות נגישות, עמודה אחת בלבד; המקבילה הבלוקית → 24/24. זה הערך הנפוץ
+   ביותר ל'בועת דובר' (מתכווצת לרוחב הטקסט), ולכן שחרור overflow לבדו לא עזר: האלמנט נשאר מונוליטי.
+   width: fit-content שומר על ההתכווצות, ולכן המראה כמעט אינו משתנה. */
+const UNCLIP_BLOCKIFY = { 'inline-block': 'block', 'inline-table': 'table', 'inline-grid': 'grid', 'inline-flex': 'flex' };
 function readerUnclip(doc) {
   const root = doc && doc.documentElement, body = doc && doc.body, win = doc && doc.defaultView;
   if (!root || !body || !win) return 0;
@@ -3693,6 +3699,10 @@ function readerUnclip(doc) {
       if (cs.maxHeight !== 'none' && (clips || flat)) set('max-height', 'none');
       if (clips && cs.height !== 'auto') set('height', 'auto');
       if (cs.position === 'absolute' || cs.position === 'fixed') set('position', 'static');
+      const blockish = UNCLIP_BLOCKIFY[cs.display];                                 // מונוליטי — הדפדפן לא ישבור אותו
+      if (blockish && h > colH + 1) { set('display', blockish); if (cs.width !== 'auto') set('width', 'fit-content'); }
+      if (g('resize') && g('resize') !== 'none') set('resize', 'none');              // resize כופה overflow
+      if (g('column-span') === 'all' && h > colH + 1) set('column-span', 'none');   // משתרע על כל העמודות — אין לאן לשבור
       if (f) { el.__unclip = 1; hit++; }
     }
     if (!hit) break;
