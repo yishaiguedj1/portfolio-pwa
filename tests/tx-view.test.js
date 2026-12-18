@@ -131,8 +131,16 @@ ok(/function txRetFor\(sym\)[\s\S]{0,300}txReturnOf\(sym, rows, txHeld\(sym\)/.t
 {
   const g = (app.match(/function kvGridHTML\(p, m\)[\s\S]*?\n\}/) || [''])[0];
   const at = (k) => g.indexOf(k);
-  ok(at("t('kvWeight')") > at("t('kvValue')") && at("t('kvWeight')") < at("t('kvGL')"),
-    'כרטיס המניה: משקל בתיק רביעי — סוף השורה הראשונה');
+  ok(at("t('kvWeight')") > at("t('kvShares')") && at("t('kvWeight')") < at("t('kvAvg')"),
+    'כרטיס המניה: מניות · משקל בתיק · מחיר ממוצע · שווי — סדר השורה הראשונה');
+  ok(at("t('kvValue')") < at("t('kvGL')") && at("t('kvGL')") < at("t('kvRealized')"),
+    'כרטיס המניה: השורה השנייה פותחת ברווח/הפסד');
+  // 18/12/2026: נמדד בדפדפן — אריח בלי שורת אחוז ("רווח ממומש") כבר ממורכז: מרכז הערך 33px,
+  // מרכז התיבה 33px, והכותרת והערך באותו גובה בדיוק כמו בשכנים. justify-content: center היה
+  // מוריד אותו 8.7px מתחת למרכז ושובר את היישור — לכן התיבות נשארות flex-start, כמו שהיו.
+  const css2 = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  ok(!/:not\(:has\(\.v2\)\) \{ justify-content: center/.test(css2),
+    'אריח בלי שורת אחוז — נשאר מיושר לשכניו (המרכוז הוציא אותו מהמרכז)');
 }
 // הקווים המפרידים נגזרים מ־3 עמודות; ב־4 הם נופלים באמצע השורה — ולכן מוגדרים מחדש
 {

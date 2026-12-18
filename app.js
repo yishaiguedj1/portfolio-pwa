@@ -18509,10 +18509,12 @@ function kvGridHTML(p, m) {
   const dot = m.ovr ? PX_DEP : '';
   const shSub = p.mtSh > 0 && p.ib ? ltrNum('IBKR ' + fmtQty(p.ib.shares)) + ' · ' + esc(t('manualTag')) + ' ' + ltrNum(fmtQty(p.mtSh))
     : Math.abs(p.shares) >= NUM_BIG ? ltrNum(Number(p.shares).toLocaleString('en-US')) : '';
+  // 18/12/2026 (בקשת המשתמש): סדר השורה הראשונה מימין לשמאל — מניות · משקל בתיק · מחיר ממוצע · שווי;
+  // "כמה יש לי", ואז השורה השנייה "איך אני עומד" (רווח/הפסד · ממומש · כולל · ATH), שהיא החשבון עצמו
   return kvHTML(t('kvShares'), ltrNum(fmtQty(p.shares)), '', shSub) +
+    kvHTML(t('kvWeight'), (pxOvrSyms().length ? PX_DEP : '') + weightTxt(sym)) +   // המשקל של כל מניה זז כשמחיר אחת שונה
     kvHTML(t('kvAvg'), fmtPx(p.avg, sym)) +
     kvHTML(t('kvValue'), dot + (m.value === null ? '—' : money(toCur(m.value), cur))) +
-    kvHTML(t('kvWeight'), (pxOvrSyms().length ? PX_DEP : '') + weightTxt(sym)) +   // המשקל של כל מניה זז כשמחיר אחת שונה
     kvHTML(t('kvGL'),
       dot + (m.gl === null ? '—' : fmtSignedMoney(toCur(m.gl), cur)),
       m.gl === null ? '' : m.gl >= 0 ? 'pos' : 'neg',
