@@ -4,7 +4,7 @@
  * הגרסה הקודמת נשארת, והדפדפן מנסה שוב בבדיקת העדכון הבאה. לכן תוכן ו־sw.js עולים יחד, ב־PR אחד.
  */
 /* <swgen> נוצר ב־node tools/swgen.js — לא לערוך ביד. הבדיקות ושומר הפריסה משווים לקבצים */
-const CACHE_NAME = 'portfolio-pwa-v936';
+const CACHE_NAME = 'portfolio-pwa-v939';
 const HASHES = {
   "./": "fb4582c0d4ab496a68c00cc75290db4a",
   "./index.html": "fb4582c0d4ab496a68c00cc75290db4a",
@@ -14,7 +14,7 @@ const HASHES = {
   "./academy-glass.css": "689d316e8872779cdf9808f3cf285272",
   "./studio-glass.css": "fe1f16b58384c8591cea880a3724ee72",
   "./desktop.css": "22dcb3bea6e645027d3146b31d66712a",
-  "./app.js": "2f89271072266e0fcdaa43f6e02a3599",
+  "./app.js": "e38183e02fae11c1d24354f7ea611b65",
   "./returns.js": "afe0d262348852fd10982ef2d0239545",
   "./cloud.js": "5c54d11deac10fb388956f5e1e47f452",
   "./firebase-config.js": "d3b306c873affbff8b97e6b8d60195fc",
@@ -79,8 +79,8 @@ const HASHES = {
   "./vendor/foliate-js/vendor/fflate.js": "e63bcc21f83a43e5f71d5cbefd351ff4",
   "./academy.html": "9c6de2f5fd2634d07d9c0e0a6dc9ebe7",
   "./academy-app.js": "8f943cfa4b1bbb60bc8d83d4304d9978",
-  "./strings-academy.js": "a0dafb8f37db29e720a666b7f5443b93",
-  "./core.js": "045af8c2e1848a746b9e0ac888acd76d",
+  "./strings-academy.js": "5e8bc33217608fec3139dc7f2b7249ca",
+  "./core.js": "493ea54f0bd3faa3252965495b5548a2",
   "./auth.js": "79a20d2f197b870f17eeaa23b3331620",
   "./shell.js": "767e3742dc336965f8809b930cbfbaef",
   "./logo-academy.webp": "1861cb325f7ac8b9a82f90ef41e2b940",
@@ -89,7 +89,7 @@ const HASHES = {
   "./icon-academy-192.png": "b82b5761fdea121b4c7517b5846c4933",
   "./apple-touch-academy.png": "75c0b94a544390ed9ae20cc3f86f0ead",
   "./favicon-academy-48.png": "f6cbfb6ef0edd6cb50bfd3ab8cb69ce2",
-  "./studio.js": "a9ebcb102bdfccbe2ab18c7eab60809f",
+  "./studio.js": "103c9ff457c58c2b2ee98f6e1f810e51",
   "./studio.css": "3a0dbe0ba1786beba8cdd095a7a1afd8",
   "./studionet.js": "45ac39bcc1c0432636f7a1396cf8bb66",
   "./studioplay.js": "fa13dec4bee26a2430fdc6605a0a6fd3",
@@ -104,7 +104,7 @@ const HASHES = {
   "./studio.html": "53863190ddbad03a89972f31cf047782",
   "./studio-app.js": "dc8059efc671aac02890343ef0ea8582",
   "./nativeapps.js": "38bca90d2e90a35888f5772f96be033a",
-  "./strings-studio.js": "b54b535705b4380cbd46a9eb3d3178dd",
+  "./strings-studio.js": "da73a43fcb4c1f745ac2653e464421f3",
   "./logo-studio.webp": "0d7c2fa06f0d037782ba1371411e641a",
   "./logo-studio-lg.webp": "607346abe8a670fb1a60499d52575398",
   "./face-studio.webp": "b26a0f320bf8b5ca69526c8275a9e940",
