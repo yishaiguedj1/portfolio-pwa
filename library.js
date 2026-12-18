@@ -3647,7 +3647,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
    התיבה מהעימוד ומשאיר את הילדים. העיצוב של התיבה נעלם, אבל טקסט אבוד תמיד גרוע יותר.
    עלות: getComputedStyle רק למי שעבר את מסנן הגודל — 0 קריאות במסמך תקין. */
 const UNCLIP_SKIP = /^(IMG|SVG|VIDEO|CANVAS|BR|HR|INPUT|TEXTAREA|SELECT)$/;
-/* v355: קופסה inline אטומית (inline-block ואחיותיה) היא *מונוליטית* בעימוד עמודות — הדפדפן לא שובר
+/* v938: קופסה inline אטומית (inline-block ואחיותיה) היא *מונוליטית* בעימוד עמודות — הדפדפן לא שובר
    אותה בין עמודים, ומה שחורג מגובה העמוד נחתך ואבוד. נמדד ב-Chromium: inline-block / inline-table /
    inline-grid → 9 מתוך 24 פסקאות נגישות, עמודה אחת בלבד; המקבילה הבלוקית → 24/24. זה הערך הנפוץ
    ביותר ל'בועת דובר' (מתכווצת לרוחב הטקסט), ולכן שחרור overflow לבדו לא עזר: האלמנט נשאר מונוליטי.

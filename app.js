@@ -8281,12 +8281,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-<<<<<<< HEAD
-const APP_RELEASE = '2.233.2';
-=======
-const APP_RELEASE = '2.234.0';
->>>>>>> origin/main
-const APP_VERSION = 'v937';
+const APP_RELEASE = '2.234.1';
+const APP_VERSION = 'v938';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -16925,7 +16921,7 @@ function apkIntentUrl(url) {
    את המסך הנייטיב (UpdActivity: בדיקה, "עדכון" — ההורדה וההתקנה ברקע, התראה בסיום). החבילה מהאפליקציה עצמה — כך גם
    Admin והבועה (לא ב־APK_PKGS) פותחות את המסך של עצמן */
 const SS_APKUPD = 'pwa_apk_upd';
-/* v937 (סרטון המשתמש 18/12/2026: "נעלם לגמרי האופציה לעדכן אוטומטית"): כל הזיהוי "אנחנו בתוך האפליקציה" חי
+/* v938 (סרטון המשתמש 18/12/2026: "נעלם לגמרי האופציה לעדכן אוטומטית"): כל הזיהוי "אנחנו בתוך האפליקציה" חי
    ב-sessionStorage, שחולף — Chrome הורג את התהליך של ה-TWA ומחזיר את הדף בלי MainActivity חדש, ואז אין ‎app=/‎upd=
    ב-hash והשורה נעלמת (08/11/2026 היה אותו סיפור: "Invest 1.0.271 מותקנת, השורה חסרה" — תוקן אז רק לנגיעה באייקון).
    החבילה נשמרת גם ב-localStorage: ברגע שהמכשיר הזה פתח את האפליקציה פעם אחת, השורה חוזרת בכל פתיחה.
@@ -16956,7 +16952,7 @@ function apkUpdMount(list, pkg) {
   const old = list.querySelector('#apkUpd');
   if (old) old.remove();
   const live = apkUpdInfo() || (pkg ? { p: pkg, c: 0, u: false } : null);
-  if (live && APK_PKG_RE.test(live.p)) apkPkgRemember(live.p);          // v937: זוכרים למכשיר, לא רק לסשן
+  if (live && APK_PKG_RE.test(live.p)) apkPkgRemember(live.p);          // v938: זוכרים למכשיר, לא רק לסשן
   const seen = live ? '' : apkPkgSeen();
   const info = live || (seen ? { p: seen, c: 0, u: false } : null);     // סשן חדש בלי hash — השורה חוזרת בכל זאת
   if (!info || !APK_PKG_RE.test(info.p)) return;
