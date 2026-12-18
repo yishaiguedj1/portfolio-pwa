@@ -8281,8 +8281,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.233.2';
-const APP_VERSION = 'v937';
+const APP_RELEASE = '2.233.3';
+const APP_VERSION = 'v938';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -20418,13 +20418,21 @@ function txCapital(rows) {
   const byDay = new Map();
   for (const r of rows || []) {
     if (r.shadow || !/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) continue;
-    const c = r.side === 'BUY' ? -(r.qty * r.price + r.fee) : (r.qty * r.price - r.fee);
-    if (!isFinite(c)) return null;
-    byDay.set(r.date, (byDay.get(r.date) || 0) + c);
+    const v = r.qty * r.price, d = byDay.get(r.date) || { sq: 0, sv: 0, bq: 0, bv: 0 };
+    if (r.side === 'SELL') { d.sq += r.qty; d.sv += v - r.fee; } else { d.bq += r.qty; d.bv += v + r.fee; }
+    if (!isFinite(d.sv) || !isFinite(d.bv)) return null;
+    byDay.set(r.date, d);
   }
   if (!byDay.size) return null;
-  let run = 0, peak = 0;
-  for (const d of [...byDay.keys()].sort()) { run += byDay.get(d); if (-run > peak) peak = -run; }
+  let run = 0, peak = 0, h = 0;
+  const at = () => { if (-run > peak) peak = -run; };
+  for (const k of [...byDay.keys()].sort()) {
+    const d = byDay.get(k), f = d.sq > 0 ? Math.min(d.sq, h) / d.sq : 0;
+    run += d.sv * f;        at();   // 1. מכירה של מניות שכבר היו בידו — לא דורשת כסף חדש
+    run -= d.bv;            at();   // 2. הקניות של היום
+    run += d.sv * (1 - f);  at();   // 3. מכירה של מה שנקנה היום — חייבת לבוא אחרי הקנייה שמימנה אותה
+    h += d.bq - d.sq;
+  }
   return peak > 1e-9 ? peak : null;
 }
 /* 15/11/2026 (בקשת המשתמש): התשואה הכוללת על מניה — מאז הקנייה הראשונה ועד היום, כולל מה שכבר נמכר.

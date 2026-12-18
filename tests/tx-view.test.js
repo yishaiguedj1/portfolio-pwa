@@ -122,13 +122,53 @@ ok(Math.abs(T.txCapital([C('BUY', 10, 10, '2025-01-01')]) - 100) < 1e-9, 'קני
 // הסדר בתוך היום לא ידוע (אותה דקה) ואינו משנה — העסקאות מקובצות לתזרים אחד
 const day2 = [C('SELL', 100, 12, '2025-07-01'), C('BUY', 100, 12, '2025-07-01')];
 ok(T.txCapital(base.concat(day2)) === T.txCapital(base.concat(day2.slice().reverse())), 'מכירה וקנייה באותה דקה — אותו שיא בשני הסדרים');
-ok(T.txCapital([C('BUY', 10, 10, '2025-01-01'), C('SELL', 10, 12, '2025-01-01')]) === null, 'קנייה ומכירה באותו יום ברווח — כסף שלו לא עמד בסיכון, null (המכנה הוא סך הקניות)');
+ok(Math.abs(T.txCapital([C('BUY', 10, 10, '2025-01-01'), C('SELL', 10, 12, '2025-01-01')]) - 100) < 1e-9, 'קנייה ומכירה באותו יום ברווח — הכסף יצא מהכיס לשעות, והוא המכנה');
 ok(T.txCapital([]) === null && T.txCapital(null) === null, 'בלי עסקאות — null (ואז המכנה הוא סך הקניות)');
 ok(T.txCapital([C('BUY', 10, 10, '2025-01-01'), Object.assign(C('BUY', 5, 10, '2025-02-01'), { shadow: true })]) === 100, 'עסקה ידנית שלא נספרת — מחוץ לשיא');
 // תקופה "ריקה" אחרי מכירה מלאה לא משנה דבר — המכנה אינו תלוי בזמן כלל
 const done = [C('BUY', 100, 10, '2025-01-01'), C('SELL', 100, 11, '2025-07-01')];
 const rdn = T.txReturn(done, 0, null);
 ok(Math.abs(rdn.cap - 1000) < 1e-9 && Math.abs(rdn.pct - 10) < 1e-9, 'נמכרה כולה ברווח 10% — ‎+10%‎, לא יותר ולא פחות');
+// הסדר בתוך היום מוגבל: אי אפשר למכור מניה שאין לך. מכירה שמכוסה באחזקה של תחילת היום לא דורשת כסף
+// חדש; מכירה שאינה מכוסה חייבת לבוא אחרי הקנייה שמימנה אותה. בלי ההבחנה הזאת, קנייה ומכירה באותו יום
+// בלי אחזקה קודמת החזירו null, ואז נפלו לסך הקניות — שנכשל במבחן פעולת הסרק
+ok(Math.abs(T.txCapital([C('BUY', 100, 10, '2025-03-05'), C('SELL', 50, 30, '2025-03-05')]) - 1000) < 1e-9, 'קנייה ומכירה באותו יום בלי אחזקה קודמת — הקנייה קדמה, והכסף שלה עמד בסיכון');
+ok(Math.abs(T.txCapital(base.concat([C('SELL', 100, 12, '2025-07-01'), C('BUY', 60, 12, '2025-07-01')])) - 1000) < 1e-9, 'מכירה מכוסה וקנייה קטנה ממנה באותו יום — לא מוסיפות לשיא');
+
+// ⭐ 18/12/2026: מבחן התכונות על תרחישים אקראיים. לא "מה התקן אומר" אלא מה חייב להתקיים בכל מקרה.
+// המכנים שנפסלו נכשלו כאן באלפי תרחישים (סך הקניות בפעולת סרק; Modified Dietz גם מתחת ל־‎−100%‎).
+{
+  let seed = 20261218, bad = [];
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const day = (n) => new Date(Date.UTC(2024, 0, 1 + n)).toISOString().slice(0, 10);
+  const capOf = (rows) => T.txCapital(rows) || rows.reduce((a, r) => a + (r.side === 'BUY' ? r.qty * r.price : 0), 0);
+  const pctOf = (rows, px) => {
+    const h = rows.reduce((a, r) => a + (r.side === 'BUY' ? r.qty : -r.qty), 0);
+    const pl = rows.reduce((a, r) => a + (r.side === 'SELL' ? r.qty * r.price : -r.qty * r.price), 0) + h * px;
+    return { h, pct: pl / capOf(rows) * 100, pl };
+  };
+  for (let i = 0; i < 1500; i++) {
+    const rows = []; let h = 0, d = 0;
+    for (let k = 0, n = 1 + Math.floor(rnd() * 7); k < n; k++) {
+      d += [0, 0, 1, Math.floor(rnd() * 200)][Math.floor(rnd() * 4)];
+      const p = Math.round(rnd() * 50000) / 100 + 0.01;
+      if (h > 0 && rnd() < 0.5) { const q = 1 + Math.floor(rnd() * h); rows.push(C('SELL', q, p, day(d))); h -= q; }
+      else { const q = 1 + Math.floor(rnd() * 400); rows.push(C('BUY', q, p, day(d))); h += q; }
+    }
+    const px = Math.round(rnd() * 50000) / 100 + 0.01, a = pctOf(rows, px);
+    if (a.pct < -100.0001) bad.push('תחום ‎≥−100%‎: ' + a.pct.toFixed(0) + '%');          // אי אפשר להפסיד יותר ממה שהוצאת
+    if (Math.abs(pctOf(rows.map((r) => Object.assign({}, r, { qty: r.qty * 3 })), px).pct - a.pct) > 0.01) bad.push('סקלביליות');
+    if (Math.abs(pctOf(rows.slice().reverse(), px).pct - a.pct) > 0.01) bad.push('סדר תוך־יומי');
+    if (a.h > 0) {
+      const dn = day(d + 7), idle = rows.concat([C('SELL', a.h, px, dn), C('BUY', a.h, px, dn)]);
+      if (Math.abs(pctOf(idle, px).pct - a.pct) > 0.01) bad.push('פעולת סרק: ' + a.pct.toFixed(1) + '% → ' + pctOf(idle, px).pct.toFixed(1) + '%');
+      if (pctOf(rows, px * 1.1).pct < a.pct - 1e-6) bad.push('מונוטוניות במחיר');
+    }
+    if (Math.abs(a.pl) > 1e-6 && (a.pl > 0) !== (a.pct > 0)) bad.push('סימן');
+    if (bad.length) break;
+  }
+  ok(!bad.length, '1,500 תרחישים אקראיים: תחום ‎≥−100%‎, פעולת סרק, סקלביליות, סדר תוך־יומי, מונוטוניות וסימן' + (bad.length ? ' — ' + bad[0] : ''));
+}
 ok(/function txRetFor\(sym\)[\s\S]{0,300}txReturnOf\(sym, rows, txHeld\(sym\)/.test(app) && /kvHTML\(t\('kvTotRet'\)/.test(app), 'כרטיס המניה: שורת התשואה הכוללת מאותו חישוב');
 
 // 18/12/2026: שלושת המספרים ברצף — שניהם יחד או אף אחד, כך שהרשת היא 6 או 8 אריחים ולעולם לא 7
