@@ -192,3 +192,30 @@ transform יושב במרכז החוגה מעל הפריט הפעיל. כל אפ
    הספרייה (`libTabOk() = driveOk()`), אחרת החוגה מראה שלושה פריטים במקום ארבעה.
 `index.html` הופך למעטפת (`tools/hdr/preview-shell.html`: מסגרת טלפון, בורר אפליקציה, בהיר/כהה), ו־Invest עובר
 ל־`invest.html`. בקשות רשת יוצאות נדחות מיד במקום להמתין לפסק זמן — במסגרת של artifact הן חסומות ממילא.
+
+### הדף הלבן ב־artifact — מגן ה־clickjacking (18/12/2026)
+
+התצוגה המקדימה החיה הראתה דף לבן בכל שלוש האפליקציות. השורש **אינו** CSP, modules או `localStorage`:
+
+```js
+if(self!==top){try{top.location.replace(self.location.href);}catch(e){}document.documentElement.style.display='none';}
+```
+
+השורה הזו פותחת את `index.html`, `academy.html` ו־`studio.html` (וגם `admin.html`), ו־artifact מריץ תמיד בתוך iframe:
+`top.location.replace` נחסם (`Unsafe attempt to initiate navigation... sandboxed`), ואז `display:none` מחביא את כל הדף.
+
+ההגנה נכונה ונשארת בייצור. `tools/hdr/preview-app.js` מנטרל אותה **רק בחבילת התצוגה המקדימה**, ו**זורק שגיאה** אם
+הצורה בקובצי ה־HTML משתנה — כדי שהדף הלבן לא יחזור בשקט.
+
+לקחים נוספים מאותה בדיקה:
+- `navigator.serviceWorker` חייב להיות אובייקט דמה (`controller: null`), לא `undefined`.
+- משאב חיצוני (Firebase מ־gstatic) נחסם תמיד ב־artifact; `cloud.js` מטפל בזה בעצמו. לוכד השגיאות של התצוגה המקדימה
+  מתעלם ממשאב שאינו מאותו מקור, והוא סרגל תחתון ולא מסך מלא — אחרת הוא מסתיר את האפליקציה.
+- המעטפת (`tools/hdr/preview-shell.html`) היא מסגרת טלפון 393×852 עם iframe, בורר אפליקציות ובורר בהיר/כהה.
+  במסך צר מ־760px היא נפתחת למסך מלא. `#pvBack` מסתתר בתוך המסגרת.
+
+### החוגה — אין דריסת טאבים (נמדד 18/12/2026)
+
+נמדד ב־360/393/430 בשלוש האפליקציות, לפי `Range.getBoundingClientRect` של הטקסט עצמו (לא תיבת ה־`.tab-lbl`,
+שרחבה ממנו ומייצרת "חפיפה" מדומה): **אפס חפיפות**. מה שנראה כדריסה היה כפתור התצוגה המקדימה `#pvBack` שכיסה טאב.
+טאב אחד גולש מחוץ למסך — זו החוגה עצמה (Studio: "מגדל" ב־4 טאבים, Invest: "פנסיה" ב־6).

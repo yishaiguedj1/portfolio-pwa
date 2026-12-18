@@ -31,6 +31,41 @@ const AUTH = `/* תצוגה מקדימה — משתמש מדומה, בלי Fireb
 })();`;
 
 /* כל בקשת רשת יוצאת נחסמת במסגרת של artifact — עונים מיד במקום לחכות לפסק זמן */
+const BACK = `<style>
+  #pvBack { position: fixed; inset-inline-start: 10px; bottom: 10px; z-index: 2147483000;
+    font: 600 13px/1 system-ui, sans-serif; color: #fff; background: rgba(20,22,28,.82);
+    border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 9px 15px; text-decoration: none;
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  /* סרגל ולא מסך מלא: משאב חיצוני שנחסם בתצוגה המקדימה הוא צפוי, ואסור שיסתיר את האפליקציה */
+  #pvErr { position: fixed; inset-inline: 0; bottom: 0; max-height: 34vh; z-index: 2147483001;
+    background: rgba(13,17,23,.94); color: #ffb4b4; display: none;
+    font: 11px/1.5 ui-monospace, monospace; padding: 8px 12px; overflow: auto; white-space: pre-wrap; direction: ltr; }
+</style>
+<a id="pvBack" href="./index.html">\u2190 כל האפליקציות</a>
+<div id="pvErr"></div>
+<script>
+(function () {
+  try { if (self !== top) { var bb = document.getElementById('pvBack'); if (bb) bb.style.display = 'none'; } } catch (e) {}
+  var box = null, seen = {};
+  function show(m) {
+    m = String(m).slice(0, 400); if (seen[m]) return; seen[m] = 1;
+    box = box || document.getElementById('pvErr');
+    if (!box) return;
+    box.style.display = 'block';
+    box.textContent += m + '\\n\\n';
+  }
+  addEventListener('error', function (e) {
+    if (e.target && e.target.src) {
+      /* משאב חיצוני (Firebase וכו׳) נחסם כאן תמיד, והקוד מטפל בזה בעצמו — לא מדווחים */
+      var u = String(e.target.src);
+      if (u.indexOf(location.origin) !== 0) return;
+      show('לא נטען: ' + u);
+    } else show((e.message || 'שגיאה') + ' @ ' + (e.filename || '') + ':' + (e.lineno || ''));
+  }, true);
+  addEventListener('unhandledrejection', function (e) { show('rejection: ' + (e.reason && e.reason.message || e.reason)); });
+})();
+</script>`;
+
 const NET = `<script>
 (function () {
   /* לא מעלימים את navigator.serviceWorker — הקוד ניגש ל‎-.controller. נותנים דמה שלא נרשם לעולם */
@@ -70,7 +105,13 @@ for (const rel of files) {
   if (rel.endsWith('.html')) {
     let h = fs.readFileSync(from, 'utf8');
     h = h.replace(/<meta http-equiv="Content-Security-Policy"[\s\S]*?>\n?/, '');   // ה־hash נשבר ממילא
+    // 18/12/2026 — זה היה הדף הלבן: מגן ה־clickjacking (self!==top -> display:none) מחביא את כל הדף,
+    // כי artifact תמיד מריץ בתוך iframe. מנוטרל רק בחבילת התצוגה המקדימה; בייצור ההגנה נשארת.
+    const fb = h.match(/if\(self!==top\)\{[^\n]*\}/);
+    if (!fb) throw new Error('מגן ה־clickjacking לא נמצא ב־' + rel + ' — הצורה השתנתה, לעדכן כאן');
+    h = h.replace(fb[0], '/* frame-bust הוסר לתצוגה המקדימה */');
     h = h.replace('</head>', NET + '\n</head>');
+    h = h.replace('</body>', BACK + '\n</body>');
     fs.writeFileSync(to, h); n++; continue;
   }
   fs.copyFileSync(from, to); n++;
