@@ -231,6 +231,17 @@ R("DB.wishlist.length = 0; DB.wishlist.push({ sym: 'TSLA', name: 'Tesla' }, { sy
   ok(/Header\(lc, d, model\?\.fx, updated\) \{[\s\S]{0,200}?size\(80\.dp\)/.test(kt) && /top = 0\.dp, bottom = 4\.dp\), parts\)/.test(kt), 'ווידג׳ט המעקב: הלוגו בתוך הכותרת — לא חופף לטאבים');
 
   // 17/12/2026 (בקשת המשתמש): בלי ריבוע הסימון של אנדרואיד — לכל clickable גוון לחיצה בצורת הרכיב
+  // 18/12/2026: גובה הטאב (48) והרדיוס (24) חייבים להתאים בשלושה מקומות — קוטלין, מחולל הזכוכית ומסכת הלחיצה
+  {
+    const gl = gtool;
+    const kh = (kt.match(/defaultWeight\(\)\.height\(\((\d+) \+ G\.T/) || [])[1];
+    const ah = (kt.match(/width\(\((\d+) \+ 2 \* G\.S\)\.dp\)\.height\(\((\d+) \+ G\.T \+ G\.B4\)\.dp\)\.background\(ImageProvider\(R\.drawable\.glass_arrow\)/) || []);
+    const gt = (gl.match(/\['glass_tab', \d+, (\d+), (\d+),/) || []);
+    const ga = (gl.match(/\['glass_arrow', (\d+), (\d+), (\d+),/) || []);
+    const rr = (fs2.readFileSync(path2.join(res, 'drawable/ripple_tab.xml'), 'utf8').match(/android:radius="(\d+)dp"/) || [])[1];
+    ok(kh === gt[1] && kh === ah[1] && kh === ah[2] && gt[1] === ga[1] && gt[1] === ga[2] && gt[2] === rr && String(+kh / 2) === rr,
+      `ווידג׳ט המעקב: גובה הטאב/החץ ורדיוס הקפסולה זהים בקוטלין, ב־widget-glass ובמסכת הלחיצה (קוטלין ${kh}/${ah[1]}x${ah[2]}, glass ${gt[1]}r${gt[2]} חץ ${ga[1]}x${ga[2]}r${ga[3]}, ripple r${rr})`);
+  }
   const ripples = { ripple_tab: [2, 1, 4], ripple_arrow: [2, 1, 4], ripple_circle: [2, 1, 3], ripple_card: [3, 1, 6] };
   const shadows = { ripple_tab: 'glass_tab', ripple_arrow: 'glass_arrow', ripple_circle: 'glass_circle', ripple_card: 'glass_card' };
   const badRip = [];
