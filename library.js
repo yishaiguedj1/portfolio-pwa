@@ -2771,7 +2771,11 @@ async function renderNotes() {
   if (!root || !ui.view || !ui.view.notes) return;
   all.forEach((b) => annCleanDupes(b));
   const rerender = () => { const y = root.scrollTop; renderNotes().then(() => navScroll(y)); };
-  home.textContent = '';
+  /* 18/12/2026 (בקשת המשתמש): ההדר המשותף — קיים וסטטי גם כאן, כמו בשאר טאבי החוגה ובדיוק כמו ב־Invest.
+     קודם home.textContent = '' מחק אותו בכל ציור, ולכן בטאב הזה לא היו לוגו, תפריט והתכווצות בגלילה */
+  const shell = SA && SA.shell;
+  const keepHdr = shell && shell.el.parentNode === home ? shell.el : null;
+  for (const n of [...home.childNodes]) if (n !== keepHdr) n.remove();
   const top = h('div', 'lib-top');
   const back = h('button', 'lib-back'); back.type = 'button'; back.innerHTML = ICON.back; back.append(h('span', null, T('libTitle')));
   back.addEventListener('click', () => history.back());
@@ -2782,8 +2786,16 @@ async function renderNotes() {
   tr.append(stB);
   const exB = h('button', 'lib-round'); exB.type = 'button'; exB.innerHTML = ICON.share; exB.setAttribute('aria-label', T('pxHlExp')); exB.title = T('pxHlExp');
   tr.append(exB);
-  top.append(back, tr);
-  home.append(top, h('h1', 'lib-large', T('learnTitle')));
+  if (shell) {
+    bkAdopt(); shell.setStatus(backupPill());
+    if (shell.el.parentNode !== home) home.prepend(shell.el);
+    if (typeof animSync === 'function') animSync(shell.el);
+    const hrow = h('div', 'lib-hrow lib-pad'); hrow.append(h('h1', 'lib-large', T('learnTitle')), tr);
+    home.append(hrow);
+  } else {
+    top.append(back, tr);
+    home.append(top, h('h1', 'lib-large', T('learnTitle')));
+  }
   if (!all.length) { exB.hidden = true; home.append(h('p', 'lib-empty', T('learnEmpty'))); return; }
   // סינון: מקטעים + צבעים (צבע לא רלוונטי לסימניות)
   const filt = h('div', 'learn-filter');
@@ -3647,6 +3659,12 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
    התיבה מהעימוד ומשאיר את הילדים. העיצוב של התיבה נעלם, אבל טקסט אבוד תמיד גרוע יותר.
    עלות: getComputedStyle רק למי שעבר את מסנן הגודל — 0 קריאות במסמך תקין. */
 const UNCLIP_SKIP = /^(IMG|SVG|VIDEO|CANVAS|BR|HR|INPUT|TEXTAREA|SELECT)$/;
+/* v938: קופסה inline אטומית (inline-block ואחיותיה) היא *מונוליטית* בעימוד עמודות — הדפדפן לא שובר
+   אותה בין עמודים, ומה שחורג מגובה העמוד נחתך ואבוד. נמדד ב-Chromium: inline-block / inline-table /
+   inline-grid → 9 מתוך 24 פסקאות נגישות, עמודה אחת בלבד; המקבילה הבלוקית → 24/24. זה הערך הנפוץ
+   ביותר ל'בועת דובר' (מתכווצת לרוחב הטקסט), ולכן שחרור overflow לבדו לא עזר: האלמנט נשאר מונוליטי.
+   width: fit-content שומר על ההתכווצות, ולכן המראה כמעט אינו משתנה. */
+const UNCLIP_BLOCKIFY = { 'inline-block': 'block', 'inline-table': 'table', 'inline-grid': 'grid', 'inline-flex': 'flex' };
 function readerUnclip(doc) {
   const root = doc && doc.documentElement, body = doc && doc.body, win = doc && doc.defaultView;
   if (!root || !body || !win) return 0;
@@ -3681,6 +3699,10 @@ function readerUnclip(doc) {
       if (cs.maxHeight !== 'none' && (clips || flat)) set('max-height', 'none');
       if (clips && cs.height !== 'auto') set('height', 'auto');
       if (cs.position === 'absolute' || cs.position === 'fixed') set('position', 'static');
+      const blockish = UNCLIP_BLOCKIFY[cs.display];                                 // מונוליטי — הדפדפן לא ישבור אותו
+      if (blockish && h > colH + 1) { set('display', blockish); if (cs.width !== 'auto') set('width', 'fit-content'); }
+      if (g('resize') && g('resize') !== 'none') set('resize', 'none');              // resize כופה overflow
+      if (g('column-span') === 'all' && h > colH + 1) set('column-span', 'none');   // משתרע על כל העמודות — אין לאן לשבור
       if (f) { el.__unclip = 1; hit++; }
     }
     if (!hit) break;
@@ -3737,6 +3759,13 @@ function wireDoc(doc, setChrome, index) {
   doc.__idx = index;
   // v353/v354: שחרור התוכן שנחתך — אחרי שהעימוד מוכן (rAF כפול), ושוב אחרי שהגופן נטען (הגבהים משתנים)
   const unclip = () => { try { readerUnclip(doc); } catch (e) {} };
+  /* v940 (סרטון המשתמש 18/12/2026: "כל מעבר גורם לתיבה של הדובר השני להיטען מחדש"): העיתוי הוא הכל.
+     ב-requestAnimationFrame הסריקה רצה *אחרי* ה-paint הראשון — נמדד: הבועה מוצגת שני frames בצורתה
+     החתוכה ורק ב-frame 2 משתנה, וזו קפיצה שהעין קולטת (בניתוח הסרטון: קפיצה חדה של 25–31% בפריים בודד,
+     רבע שנייה אחרי שאנימציית הדפדוף נגמרה). ב-microtask היא רצה אחרי ש-foliate סיים render()/columnize()
+     (אז colH כבר נכון) ולפני ה-paint — נמדד: block כבר ב-frame 0. ה-rAF נשאר כרשת ביטחון בלבד: אם
+     ה-microtask הספיק, __unclip כבר מסומן והוא לא נוגע בכלום. */
+  Promise.resolve().then(unclip).catch(() => {});
   if (doc.defaultView) doc.defaultView.requestAnimationFrame(() => doc.defaultView
     && doc.defaultView.requestAnimationFrame(unclip));
   if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(() => setTimeout(unclip, 0)).catch(() => {});

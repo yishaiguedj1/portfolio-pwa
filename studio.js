@@ -1322,6 +1322,7 @@ function errText(code, extra) {
     case 'routine_rate': return T('studioErrRRate', { m: Math.max(1, Math.ceil(((extra && extra.retry) || 3600) / 60)) });
     case 'routine_down': case 'routine_reply': return T('studioErrRDown');
     case 'routine_net': return T('studioErrRNet');
+    case 'state': return T('studioErrState');   // 18/12/2026: השרתון דוחה עבודת משנה כל עוד העבודה לא `done` — בעיקר בחלון ההשלמה ברקע (rdy)
     case 'no_claim': return T('studioErrNoClaim');
     case 'budget': return T('studioErrBudget');
     case 'wait': return T('studioErrWait', { s: Math.max(1, (extra && extra.retry) || 60) });
@@ -2715,11 +2716,13 @@ function stDialSync(instant) {
   dialNav.hidden = !show;
   document.documentElement.classList.toggle('st-dock', show);
   const dj = stDialJob(), jb = dialNav.querySelector('.tab[data-tab="job"]');
-  const kb = dialNav.querySelector('.tab[data-tab="ka"]');
-  if (kb) kb.hidden = !stDialKeys().includes('ka');
-  const vb = dialNav.querySelector('.tab[data-tab="vi"]');
-  if (vb) vb.hidden = !stDialKeys().includes('vi');
-  if (jb) { jb.hidden = !stDialKeys().includes('job'); dialLabel(jb, T('studioDialOn')); }   // 19/11/2026 (בקשת המשתמש): תמיד "מנהל עבודות" — בלי "אחרונה"
+  /* 18/12/2026 (בקשת המשתמש, מהתצוגה המקדימה: "הטאבים בחלק התחתון דורסים אחד את השני"): כל פריט שיצא מהרשימה —
+     מוסתר. עד כה ההסתרה הייתה ברשימה ידנית (ka, vi, job) ו"ספריית הסרטונים" נשכחה: כש־Drive לא מחובר היא יצאה
+     מ־stDialKeys, ולכן dialPaint (core: dialEls עובד רק על המפתחות) לא נגע בה — היא נשארה בלי transform, כלומר
+     במרכז החוגה ובדיוק מעל הפריט הפעיל. נמדד: lib@149 וגם home@149, שניהם ב־opacity 1 */
+  const keys = stDialKeys();
+  for (const b of dialNav.querySelectorAll('.tab')) { const on = keys.includes(b.dataset.tab); if (b.hidden !== !on) b.hidden = !on; }
+  if (jb) dialLabel(jb, T('studioDialOn'));   // 19/11/2026 (בקשת המשתמש): תמיד "מנהל עבודות" — בלי "אחרונה"
   if (show && !stDialC) dialSync(instant);
 }
 function segAfter() { const seg = root && root.querySelector('.st-page > .st-seg'); const out = []; for (let e = seg && seg.nextElementSibling; e; e = e.nextElementSibling) out.push(e); return out; }
@@ -2857,6 +2860,30 @@ function navBar(o) {
   return bar;
 }
 const large = (txt) => h('h1', 'st-large', txt);
+/* 18/12/2026 (בקשת המשתמש, הקלטה מהטלפון): קפסולת מצב החיבור — אותה בועה בכל טאב של החוגה, כדי שההדר לא ישתנה במעבר */
+function stPill() {
+  const pon = apiMode() ? ui.api.online > 0 : !!store.conn;
+  const pill = btn('st-cpill' + (pon ? ' on' : ''), null, () => go('eng'), 'cpill');
+  const lbl = apiMode() ? T('studioConnApiOn') : store.conn ? T('studioConnOn') : T('studioConnPill');
+  // 29/10/2026 (בקשת המשתמש — אותו עיצוב של בועות ההדר, לפי ת־עיצוב): בהדר — כיתוב קטן (נקודה + השרת/Claude) והמצב מודגש מתחתיו
+  if (SA && SA.shell) {
+    const cap = h('span', 'sub-cap'); cap.append(h('i'), document.createTextNode(apiMode() ? T('studioCapSrv') : T('studioCapClaude')));
+    pill.append(cap, h('b', 'sub-val', pon ? T('studioVOn') : apiMode() ? T('studioVOff') : T('studioVConnect')));
+    pill.setAttribute('aria-label', lbl);
+  } else pill.append(h('i'), h('span', null, lbl));
+  return pill;
+}
+/* 18/12/2026 (בקשת המשתמש): ההדר העליון של THE SNOWBALL — קיים וסטטי בכל הטאבים של החוגה, בדיוק כמו ב־Invest.
+   אותו אלמנט (SA.shell.el) עובר בין הטאבים, נשאר במקומו בציור מחדש (shellKeep.hdr) ומתכווץ בגלילה (studio-glass.css).
+   מתחתיו כותרת העמוד, ולצדה הפעולה של העמוד (end) — שהייתה קודם בשורת הניווט. בלי shell — שורת הניווט הישנה */
+function stHead(p, title, end) {
+  if (SA && SA.shell) {
+    SA.shell.setStatus(stPill());
+    p.append(shellKeep && shellKeep.hdr ? (shellKeep.ph = h('i')) : SA.shell.el);
+    const hr = h('div', 'st-hrow'); hr.append(large(title)); if (end) hr.append(end);
+    p.append(hr);
+  } else p.append(navBar({ back: T('studioShort'), title, coll: true, end }), large(title));
+}
 function secT(txt) { const d = h('div', 'st-sec-t'); d.append(h('span', null, txt)); return d; }
 function list(...rows) { const l = h('div', 'st-list'); l.append(...rows.filter(Boolean)); return l; }
 const note = (txt) => h('p', 'st-note', txt);
@@ -4247,7 +4274,7 @@ function pageAct(p) {
   if (actSel && !shown.length && !drOnly.length) actSel = null;
   // 20/11/2026 (בקשת המשתמש): "לבחור" — בחירה מרובה (עבודות, או פרויקט שלם) ומחיקה
   const sb = shown.length || drOnly.length ? btn('st-txt', actSel ? T('studioSelDone') : T('studioSelBtn'), () => { actSel = actSel ? null : new Set(); actDr = actSel ? new Set() : null; render('none'); }, 'act-sel') : null;
-  p.append(navBar({ back: T('studioShort'), title: T('studioActT'), coll: true, end: sb }), large(T('studioActT')));
+  stHead(p, T('studioActT'), sb);
   if (actSel) { pageActSel(p, gs, now, q, fin, shown, drOnly); return; }
   const ab = accessBanner(); if (ab) p.append(ab);
   const hb = haltBanner(); if (hb) p.append(hb);
@@ -4776,17 +4803,8 @@ async function dpAll(f, id) {   // כל הסרטונים בתיקייה — גם
   dpPaint();
 }
 function pageHome(p, kaTab, viTab) {   // 10/11/2026: viTab — לשונית הניתוח (רשימה משלה, כמו הקריוקי)
-  const pon = apiMode() ? ui.api.online > 0 : !!store.conn;
-  const pill = btn('st-cpill' + (pon ? ' on' : ''), null, () => go('eng'), 'cpill');
-  const lbl = apiMode() ? T('studioConnApiOn') : store.conn ? T('studioConnOn') : T('studioConnPill');
-  // 29/10/2026 (בקשת המשתמש — אותו עיצוב של בועות ההדר, לפי ת־עיצוב): בהדר — כיתוב קטן (נקודה + השרת/Claude) והמצב מודגש מתחתיו
-  if (SA && SA.shell) {
-    const cap = h('span', 'sub-cap'); cap.append(h('i'), document.createTextNode(apiMode() ? T('studioCapSrv') : T('studioCapClaude')));
-    pill.append(cap, h('b', 'sub-val', pon ? T('studioVOn') : apiMode() ? T('studioVOff') : T('studioVConnect')));
-    pill.setAttribute('aria-label', lbl);
-  } else pill.append(h('i'), h('span', null, lbl));
-  if (SA && SA.shell) { SA.shell.setStatus(pill); p.append(shellKeep && shellKeep.hdr ? (shellKeep.ph = h('i')) : SA.shell.el); }   // עצמאי: ההדר המשותף — הלוגו של Studio במקום הכותרת, הקפסולה בהדר
-  else p.append(navBar({ back: 'THE SNOWBALL', end: pill, go: SA ? () => { appGo(SA.home || './'); } : null }), large(T('studioTitle')));
+  if (SA && SA.shell) { SA.shell.setStatus(stPill()); p.append(shellKeep && shellKeep.hdr ? (shellKeep.ph = h('i')) : SA.shell.el); }   // עצמאי: ההדר המשותף — הלוגו של Studio במקום הכותרת, הקפסולה בהדר
+  else p.append(navBar({ back: 'THE SNOWBALL', end: stPill(), go: SA ? () => { appGo(SA.home || './'); } : null }), large(T('studioTitle')));
   const ab = accessBanner(); if (ab) p.append(ab);
   const hb = haltBanner(); if (hb) p.append(hb);   // v367: מתג החירום פעיל — כאן רואים למה עבודות לא מתחילות
   const mb = majorBanner(); if (mb) p.append(mb);   // v371: תקלה רחבה — במקום הבאנר של ההתראות (היא כבר אומרת את החשוב)
@@ -7450,9 +7468,20 @@ let dxT = 0;
 function dxKick() { clearTimeout(dxT); dxT = setTimeout(dxTick, 4000); }
 async function dxTick() {
   dxT = 0;
+  const wait = store.jobs.filter((r) => r.up.dx && r.up.dx.lib === 1 && r.up.dx.st === 'wait');
   const run = store.jobs.filter((r) => r.up.dx && r.up.dx.st === 'run' && JOB_RE.test(String(r.up.dx.j || '')));
-  if (!run.length || !root) return;
+  if ((!run.length && !wait.length) || !root) return;
   if (document.hidden) { dxKick(); return; }
+  /* 18/12/2026 (בקשת המשתמש): "שמירה לספרייה" שנלחצה בזמן ההשלמה ברקע — יוצאת לדרך ברגע שהעבודה באמת הסתיימה
+     (state done בלי bg). בלי בקשה משלה: הטלפון ממילא מרענן את העבודה כל עוד bg דולק (4 שניות בדף העבודה, 30 ברשימה),
+     ולכן אפס קריאות נוספות ממכסת Firestore. העבודה נכשלה / בוטלה — הכוונה נופלת, והכפתור חוזר ל"שמירה לספרייה" */
+  for (const r of wait) {
+    const d = r.up.dx, s = r.srv || {};
+    if (s.state === 'failed' || s.state === 'cancelled') { d.st = 'err'; d.e = 'job_' + String(s.state); continue; }
+    if (s.state !== 'done' || s.bg) continue;
+    d.st = 'run';   // מסומן לפני השליחה — סיבוב נוסף או לחיצה לא ישלחו פעמיים
+    try { if (!await libGo(r, d.f, d.n)) { d.st = 'err'; d.e = 'lib'; } } catch (e) { d.st = 'err'; d.e = 'lib'; }
+  }
   for (const r of run) {
     const x = await net.api('job', { job: r.up.dx.j });
     const d = r.up.dx;
@@ -7846,7 +7875,7 @@ function lbSkel() {
   return g;
 }
 function pageLib(p) {
-  p.append(navBar({ back: T('studioBack'), title: T('studioLibT'), coll: true }), large(T('studioLibT')));
+  stHead(p, T('studioLibT'));
   if (!driveOk()) { p.append(h('div', 'st-empty st-empty-sm', T('studioDriveNoCfg'))); return; }
   if (!store.drive || !store.drive.connected || lb.st === 'conn') {
     p.append(h('div', 'st-empty st-empty-sm', T('studioLibConnT')));
@@ -8088,20 +8117,35 @@ export function libMeta(rec) {
        בסדר של קבצי ה־a במניפסט (= libItems). בלי pl — הקובץ מתנגן כמו שהוא. = normLibMeta בשרתון, lib_manifest, normLibMan */
     ...(libPk(rec) ? { pl: { a: libAlts(rec).map((a) => ({ l: libLang(a.l), d: a.d ? 1 : 0 })) } } : {}) };
 }
+/* 18/12/2026 (בקשת המשתמש): השמירה עצמה — תיקיית היעד כבר נבחרה. התוצרים והמניפסט נבנים **כאן ועכשיו**, כי רק בסוף
+   העבודה יש את המקור הארוז ואת עותקי הקול (hl/hla מ־ladder_finish): רשימה שנבנתה מוקדם הייתה נשמרת בלי הנגן המהיר */
+async function libGo(rec, fid, fname) {
+  const it = libItems(rec);
+  if (!it.length) return false;
+  const j = await net.api('dxRun', { job: rec.id, dx: { f: fid, n: fname, lib: 1, m: libMeta(rec), it } });
+  if (!j.ok || !j.job) { flashSafe(j.error === 'dx_busy' ? T('studioDxBusy') : errText(j.error)); return false; }
+  const k = await startSub(j.job.id);
+  if (!k.ok) { flashSafe(errText(k.error)); return false; }
+  rec.up.dx = { f: fid, n: String(fname || '').slice(0, 120), at: 0, j: j.job.id, st: 'run', p: 0, e: '', lib: 1 };
+  save(); uxAdd(rec, 'o', 'dx'); dxKick();
+  return true;
+}
 async function libAdd(rec) {
-  if (libBusy === rec.id || (rec.up.dx && rec.up.dx.st === 'run')) return;
+  if (libBusy === rec.id || (rec.up.dx && rec.up.dx.lib && (rec.up.dx.st === 'run' || rec.up.dx.st === 'wait'))) return;
   const it = libItems(rec);
   if (!it.length) return;
   libBusy = rec.id; repaint();
   try {
     const r0 = await net.vidsRoot(T('studioVidsRoot'));
     const f = await net.vidsSub(r0, vlCleanName(fileTitle(rec.spec.name)) || 'video');
-    const j = await net.api('dxRun', { job: rec.id, dx: { f: f.id, n: f.name, lib: 1, m: libMeta(rec), it } });
-    if (!j.ok || !j.job) { flashSafe(j.error === 'dx_busy' ? T('studioDxBusy') : errText(j.error)); return; }
-    const k = await startSub(j.job.id);
-    if (!k.ok) { flashSafe(errText(k.error)); return; }
-    rec.up.dx = { f: f.id, n: f.name.slice(0, 120), at: 0, j: j.job.id, st: 'run', p: 0, e: '', lib: 1 };
-    save(); uxAdd(rec, 'o', 'dx'); dxKick();
+    /* 18/12/2026 (המשתמש: "שאפשר ללחוץ כבר כשהסרטון מוצג כהסתיים"): התוצרים אצלך אבל העובד עוד משלים ברקע (srv.bg) —
+       והשרתון דוחה כל עבודת משנה כל עוד העבודה `running` ("משהו השתבש (state)"). במקום להכשיל את הלחיצה: תיקיית היעד
+       נוצרת עכשיו, הכוונה נשמרת, והשמירה יוצאת לדרך לבד ברגע שהעבודה באמת נגמרת (dxTick) — גם אחרי סגירה ופתיחה */
+    if (rec.srv && rec.srv.bg) {
+      rec.up.dx = { f: f.id, n: f.name.slice(0, 120), at: 0, j: '', st: 'wait', p: 0, e: '', lib: 1 };
+      save(); uxAdd(rec, 'o', 'dx'); flashSafe(T('studioLibWait')); dxKick(); return;
+    }
+    await libGo(rec, f.id, f.name);
   } catch (e) { flashSafe(T('studioLibFail')); }
   finally { libBusy = ''; repaint(); }
 }
@@ -8117,14 +8161,16 @@ function libBtn(rec, pair) {
   return live(w, () => {
     const r = jobRec(rec.id) || rec;
     const d = r.up && r.up.dx, lv = r.srv && r.srv.lib, run = libBusy === r.id || !!(d && d.lib && d.st === 'run');
-    const st = lv ? 'in' : !driveOk() || !libItems(r).length ? '' : run ? 'run' : d && d.lib && d.st === 'err' ? 'err' : 'add';
+    const wait = !!(d && d.lib && d.st === 'wait');   // 18/12/2026: התקבלה בזמן ההשלמה ברקע — יוצאת לדרך כשהעבודה נגמרת
+    const st = lv ? 'in' : !driveOk() || !libItems(r).length ? '' : wait ? 'wait' : run ? 'run' : d && d.lib && d.st === 'err' ? 'err' : 'add';
     const pc = st === 'run' && d && d.st === 'run' ? Math.round((d.p || 0) * 100) : -1;
     if (st + ':' + pc === key) return;
     key = st + ':' + pc;
     if (!st) { w.replaceChildren(); return; }
     if (st === 'in') { const b = btn(pair ? 'st-btn tint' : 'st-btn wide tint', null, () => { lb.live = false; go('litem', lv.m); }, 'lib-in'); b.append(lbl('check', T('studioLibIn'))); w.replaceChildren(b); return; }
     const b = btn(pair ? 'st-btn tint' : 'st-btn wide', null, () => libAdd(jobRec(rec.id) || rec), 'lib-add');
-    if (st === 'run') { b.disabled = true; b.textContent = pc >= 0 ? (pair ? T('studioLibRunS', { p: pc }) : T('studioLibRun', { p: pc })) : T('studioDxBusy'); }
+    if (st === 'wait') { b.disabled = true; b.textContent = pair ? T('studioLibWaitS') : T('studioLibWaitB'); }
+    else if (st === 'run') { b.disabled = true; b.textContent = pc >= 0 ? (pair ? T('studioLibRunS', { p: pc }) : T('studioLibRun', { p: pc })) : T('studioDxBusy'); }
     else b.textContent = T('studioLibSave');   // המשתמש: "שהשם של הלחצן יהיה שמירה לספרייה" — גם בזוג; טקסט בלבד כמו "צפייה" (כך שניהם נכנסים ברוחב שווה)
     w.replaceChildren(b);
     if (st === 'err') w.append(h('small', 'st-warn st-lib-err', T('studioLibFail')));
@@ -9503,8 +9549,8 @@ function pageTower(p) {
       : last ? T('studioUtLast', { a: opsAgo(last.srv.ended) }) : T('studioUtHelloS')));
   hero.append(hi, ht);
   const dt = new Date();
-  p.append(navBar({ back: T('studioBack'), title: T('studioTwT'), coll: true }), large(T('studioTwT')),
-    h('p', 'st-ut-date', dt.toLocaleDateString(uiLang() === 'en' ? 'en-US' : 'he-IL', { weekday: 'long', day: 'numeric', month: 'long' })));
+  stHead(p, T('studioTwT'));
+  p.append(h('p', 'st-ut-date', dt.toLocaleDateString(uiLang() === 'en' ? 'en-US' : 'he-IL', { weekday: 'long', day: 'numeric', month: 'long' })));
   if (ui.access === 'ok') p.append(hero);   // לא מחובר — הבאנר שמתחת מסביר; בלי "הכל עובד" שסותר אותו
   const ab = accessBanner(); if (ab) p.append(ab);
   const hb = haltBanner(); if (hb) p.append(hb);
@@ -12980,7 +13026,8 @@ function render(kind, still, pre) {     // kind: none (ציור מחדש במק�
   p.dataset.v = ui.view;   // תצוגת מחשב (11/11/2026): הרוחב לפי סוג הדף — לוחות רחבים, טפסים ופרטים בעמודת קריאה (desktop.css)
   /* 03/11/2026 (סבב קפיצות 10): ציור במקום — בכל הדפים, לא רק בבית. ראו pageKeep */
   const oldPg = kind === 'none' ? root.querySelector(':scope > .st-page') : null;
-  const homeV = ui.view === 'home' || ui.view === 'ka' || ui.view === 'vi';
+  // 18/12/2026: ששת טאבי החוגה חולקים את אותו הדר — בציור מחדש הוא נשאר במקומו (בלי קפיצה ובלי איפוס ההתכווצות)
+  const homeV = ui.view === 'home' || ui.view === 'ka' || ui.view === 'vi' || ui.view === 'act' || ui.view === 'lib' || ui.view === 'tower';
   shellKeep = oldPg ? { ph: null, old: oldPg, map: new Map(), hdr: !!(homeV && SA && SA.shell && oldPg.contains(SA.shell.el)) } : null;
   if (ui.view === 'new') pageForm(p, false);
   else if (ui.view === 'edit') pageForm(p, true);

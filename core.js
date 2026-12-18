@@ -409,8 +409,8 @@ function askConfirmP(msg, opts) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.233.3';
-const APP_VERSION = 'v938';
+const APP_RELEASE = '2.236.1';
+const APP_VERSION = 'v942';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -1545,6 +1545,16 @@ function apkIntentUrl(url) {
    את המסך הנייטיב (UpdActivity: בדיקה, "עדכון" — ההורדה וההתקנה ברקע, התראה בסיום). החבילה מהאפליקציה עצמה — כך גם
    Admin והבועה (לא ב־APK_PKGS) פותחות את המסך של עצמן */
 const SS_APKUPD = 'pwa_apk_upd';
+/* v938 (סרטון המשתמש 18/12/2026: "נעלם לגמרי האופציה לעדכן אוטומטית"): כל הזיהוי "אנחנו בתוך האפליקציה" חי
+   ב-sessionStorage, שחולף — Chrome הורג את התהליך של ה-TWA ומחזיר את הדף בלי MainActivity חדש, ואז אין ‎app=/‎upd=
+   ב-hash והשורה נעלמת (08/11/2026 היה אותו סיפור: "Invest 1.0.271 מותקנת, השורה חסרה" — תוקן אז רק לנגיעה באייקון).
+   החבילה נשמרת גם ב-localStorage: ברגע שהמכשיר הזה פתח את האפליקציה פעם אחת, השורה חוזרת בכל פתיחה.
+   הוסרה האפליקציה? נגיעה פותחת intent שנופל ל-browser_fallback_url ומוריד את ה-APK — בדיוק ההתנהגות הרצויה.
+   שם חבילה בלבד, בלי שום נתון של המשתמש (LS_CACHE_PREFIXES — נמחק בניקוי מטמון ונכתב מחדש בפתיחה הבאה). */
+const LS_APKPKG = 'pwa_apk_pkg_v1';
+const APK_PKG_RE = /^[a-z][a-z0-9_.]{2,80}$/;
+function apkPkgRemember(p) { try { if (APK_PKG_RE.test(p || '')) localStorage.setItem(LS_APKPKG, p); } catch (e) {} }
+function apkPkgSeen() { try { const v = localStorage.getItem(LS_APKPKG) || ''; return APK_PKG_RE.test(v) ? v : ''; } catch (e) { return ''; } }
 function apkUpdFromHash(hash) {
   const m = /(?:^#|&)upd=([a-z][a-z0-9_.]{2,80})~(\d{1,12})~([01])(?:&|$)/.exec(String(hash || ''));
   if (!m) return;
@@ -1565,8 +1575,11 @@ function apkUpdMount(list, pkg) {
   if (!list || typeof document === 'undefined') return;
   const old = list.querySelector('#apkUpd');
   if (old) old.remove();
-  const info = apkUpdInfo() || (pkg ? { p: pkg, c: 0, u: false } : null);
-  if (!info || !/^[a-z][a-z0-9_.]{2,80}$/.test(info.p)) return;
+  const live = apkUpdInfo() || (pkg ? { p: pkg, c: 0, u: false } : null);
+  if (live && APK_PKG_RE.test(live.p)) apkPkgRemember(live.p);          // v938: זוכרים למכשיר, לא רק לסשן
+  const seen = live ? '' : apkPkgSeen();
+  const info = live || (seen ? { p: seen, c: 0, u: false } : null);     // סשן חדש בלי hash — השורה חוזרת בכל זאת
+  if (!info || !APK_PKG_RE.test(info.p)) return;
   const row = document.createElement('button');
   row.type = 'button'; row.className = 'ios-row ios-row-btn'; row.id = 'apkUpd';
   const lbl = document.createElement('span'); lbl.className = 'ios-row-lbl'; lbl.textContent = t('apkUpdLbl');
@@ -1887,7 +1900,8 @@ function cubeVTPre(root, go) {
     done = true; g.dead = true; g.faced();
     for (const f of g.faces) { f.off = true; if (f.hold) { try { f.hold.cancel(); } catch (e) {} f.hold = null; } }
     unflat();
-    root.classList.remove('cube-vt', 'cube-vt-pin');
+    root.classList.remove('cube-vt', 'cube-vt-pin', 'cube-hdr');
+    if (root.style) root.style.removeProperty('--cube-hdr-h');
     if (root._cubeVT === g) root._cubeVT = null;
     if (_cubeVTOn === g) _cubeVTOn = null;
     const w = g.wait; g.wait = [];
@@ -1904,6 +1918,14 @@ function cubeVTPre(root, go) {
     },
   };
   const unflat = scrollFlat(root);       // סבב קפיצות 10: הגלילות הפנימיות — בתוך הצילום של היוצא (בדף שנשאר — שחזור ב־clean)
+  /* 18/12/2026 (בקשת המשתמש): ההדר מחוץ לקובייה — שם מעבר משלו (styles.css: ‎.cube-hdr .appbar‎ → snb-hdr) מוציא אותו
+     מקבוצת ה־root, כך שהוא נשאר סטטי בזמן שהדף מסתובב מתחתיו, כמו ב־Invest. חייב להיקבע לפני הצילום של היוצא */
+  root.classList.add('cube-hdr');
+  // גובה ההדר -> ‎--cube-hdr-h: הפאות נחתכות מתחתיו (styles.css), כדי שקווי הקיפול לא ייראו מבעד לזכוכית
+  try {
+    const _hb = root.querySelector && root.querySelector('.appbar');
+    if (root.style) root.style.setProperty('--cube-hdr-h', (_hb ? Math.round(_hb.getBoundingClientRect().height) : 0) + 'px');
+  } catch (e) {}
   try {
     g.vt = root.startViewTransition(() => {
       if (called) return;
