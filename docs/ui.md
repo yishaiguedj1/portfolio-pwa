@@ -178,3 +178,17 @@
 transform יושב במרכז החוגה מעל הפריט הפעיל. כל אפליקציה חייבת להסתיר בעצמה את מה שאינו ברשימה — לולאה אחת על
 `.tab` לפי `keys.includes(b.dataset.tab)`. תיקון גנרי ב־`dialEls` שובר את Invest (ב־index.html 17 אלמנטים
 `.tab` ו־`INVEST_DIAL.keys()` מחזיר רק 6).
+
+### תצוגה מקדימה חיה — האפליקציה כ־artifact (18/12/2026)
+`node tools/hdr/preview-app.js <תיקייה>` אוסף את שלוש האפליקציות (רשימות `APP_SHELL`/`LIB_SHELL`/`STUDIO_SHELL`
+מתוך `sw.js` — 104 קבצים, ~10MB) לתיקייה אחת שאפשר לפרסם כ־artifact, והמשתמש מדפדף בממשק האמיתי. ארבעה דברים
+שחייבים טיפול, אחרת הדף לא נטען:
+1. **`auth.js` מוחלף ב־stub** עם אותו חוזה (`SnbAuth.start/onChange/user/state/hasEmail`) — בלי Firebase.
+2. **אסור להעלים את `navigator.serviceWorker`** — הקוד ניגש ל־`.controller` ונופל. מחליפים באובייקט דמה
+   (`controller: null`, `register` שנדחה, `ready` שלא נפתר).
+3. **מסירים את `<meta http-equiv="Content-Security-Policy">`** — הוא נושא `sha256` של הסקריפטים ה־inline,
+   וכל הוספה שוברת אותם.
+4. **`#loginOverlay` מוסר ב־MutationObserver**, ו־`localStorage['pwa_studio_v1'] = '{"drive":{}}'` מדליק את טאב
+   הספרייה (`libTabOk() = driveOk()`), אחרת החוגה מראה שלושה פריטים במקום ארבעה.
+`index.html` הופך למעטפת (`tools/hdr/preview-shell.html`: מסגרת טלפון, בורר אפליקציה, בהיר/כהה), ו־Invest עובר
+ל־`invest.html`. בקשות רשת יוצאות נדחות מיד במקום להמתין לפסק זמן — במסגרת של artifact הן חסומות ממילא.

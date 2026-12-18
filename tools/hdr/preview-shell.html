@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>THE SNOWBALL — תצוגה מקדימה חיה</title>
+<meta name="claude:search" content="תצוגה מקדימה חיה של שלוש אפליקציות THE SNOWBALL: Invest, Academy ו-Studio. אפשר ללחוץ, לעבור בין הטאבים בחוגה התחתונה, לגלול ולראות את מעבר הקובייה ואת ההדר הקבוע — בדיוק כמו באפליקציה עצמה. מסגרת טלפון עם בורר אפליקציה ובורר בהיר/כהה.">
+<style>
+  :root { color-scheme: dark; --bg:#0d1117; --card:#161b22; --line:#30363d; --fg:#e6edf3; --mut:#8b949e; --ac:#58a6ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.6 system-ui, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px 12px 24px; }
+  h1 { font-size: 19px; margin: 0; font-weight: 600; letter-spacing: -.01em; }
+  .sub { color: var(--mut); font-size: 13px; margin: -8px 0 0; text-align: center; max-width: 46ch; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: stretch; }
+  button { font: inherit; font-size: 14px; color: var(--fg); background: var(--card); border: 1px solid var(--line);
+    border-radius: 999px; padding: 7px 17px; cursor: pointer; transition: background .15s, border-color .15s; }
+  button:hover { border-color: #484f58; }
+  button[aria-pressed="true"] { background: var(--ac); border-color: var(--ac); color: #06121f; font-weight: 600; }
+  .sep { width: 1px; background: var(--line); margin: 4px 4px; }
+  .phone { position: relative; width: 390px; max-width: 100%; height: min(844px, calc(100vh - 150px));
+    border-radius: 44px; border: 1px solid #3a4150; background: #000; padding: 10px;
+    box-shadow: 0 0 0 2px #11161d, 0 24px 60px rgba(0,0,0,.6); flex: 0 0 auto; }
+  .phone iframe { width: 100%; height: 100%; border: 0; border-radius: 35px; background: #fff; display: block; }
+  .note { color: var(--mut); font-size: 12.5px; text-align: center; max-width: 58ch; margin: 0; }
+</style>
+</head>
+<body>
+<h1>THE SNOWBALL — תצוגה מקדימה חיה</h1>
+<p class="sub">האפליקציה האמיתית, בלי שרת ובלי התחברות. אפשר ללחוץ על החוגה התחתונה, לגלול, ולהרגיש את מעבר הקובייה ואת ההדר הקבוע.</p>
+<div class="bar">
+  <button data-app="studio" aria-pressed="true">Studio</button>
+  <button data-app="academy" aria-pressed="false">Academy</button>
+  <button data-app="invest" aria-pressed="false">Invest</button>
+  <div class="sep"></div>
+  <button data-th="light" aria-pressed="true">בהיר</button>
+  <button data-th="dark" aria-pressed="false">כהה</button>
+  <div class="sep"></div>
+  <button id="rl">טעינה מחדש</button>
+</div>
+<div class="phone"><iframe id="fr" title="האפליקציה"></iframe></div>
+<p class="note">נתונים אמיתיים, מחירים, תרגום וגיבוי לא עובדים כאן — אין שרת. העיצוב, הניווט, הגלילה והאנימציות אמיתיים לגמרי.</p>
+<script>
+(function () {
+  var FILE = { studio: 'studio.html', academy: 'academy.html', invest: 'invest.html' };
+  var app = 'studio', th = 'light', fr = document.getElementById('fr');
+  function load() {
+    try {
+      localStorage.setItem('pwa_theme_v1', th);
+      localStorage.setItem('pwa_lang_v1', 'he');
+      localStorage.setItem('pwa_owner_v1', 'preview');
+    } catch (e) {}
+    fr.src = FILE[app] + '?preview=' + Date.now();
+  }
+  function press(sel, val, attr) {
+    document.querySelectorAll(sel).forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset[attr] === val));
+    });
+  }
+  document.querySelectorAll('[data-app]').forEach(function (b) {
+    b.addEventListener('click', function () { app = b.dataset.app; press('[data-app]', app, 'app'); load(); });
+  });
+  document.querySelectorAll('[data-th]').forEach(function (b) {
+    b.addEventListener('click', function () { th = b.dataset.th; press('[data-th]', th, 'th'); load(); });
+  });
+  document.getElementById('rl').addEventListener('click', load);
+  load();
+})();
+</script>
+</body>
+</html>
