@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- חץ הטאבים בווידג'ט (18/12/2026, בקשת המשתמש): אייקון וקטורי במקום הגליף ‹ › — גליף טקסט ממורכז לפי
+     מטריקות הגופן ולא לפי הדיו שלו, ולכן יושב מחוץ למרכז (נמדד: 2.8dp), ומשתנה מגופן לגופן. הנתיב ממורכז
+     בדיוק בתוך 24x24: אופקית 7.2..16.8, אנכית 3.7..20.3 (כולל חצי עובי הקו). ת־עיצוב: docs/standards.md. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M 15.5,5 L 8.5,12 L 15.5,19" />
+</vector>
