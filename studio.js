@@ -1322,6 +1322,7 @@ function errText(code, extra) {
     case 'routine_rate': return T('studioErrRRate', { m: Math.max(1, Math.ceil(((extra && extra.retry) || 3600) / 60)) });
     case 'routine_down': case 'routine_reply': return T('studioErrRDown');
     case 'routine_net': return T('studioErrRNet');
+    case 'state': return T('studioErrState');   // 18/12/2026: השרתון דוחה עבודת משנה כל עוד העבודה לא `done` — בעיקר בחלון ההשלמה ברקע (rdy)
     case 'no_claim': return T('studioErrNoClaim');
     case 'budget': return T('studioErrBudget');
     case 'wait': return T('studioErrWait', { s: Math.max(1, (extra && extra.retry) || 60) });
@@ -7450,9 +7451,20 @@ let dxT = 0;
 function dxKick() { clearTimeout(dxT); dxT = setTimeout(dxTick, 4000); }
 async function dxTick() {
   dxT = 0;
+  const wait = store.jobs.filter((r) => r.up.dx && r.up.dx.lib === 1 && r.up.dx.st === 'wait');
   const run = store.jobs.filter((r) => r.up.dx && r.up.dx.st === 'run' && JOB_RE.test(String(r.up.dx.j || '')));
-  if (!run.length || !root) return;
+  if ((!run.length && !wait.length) || !root) return;
   if (document.hidden) { dxKick(); return; }
+  /* 18/12/2026 (בקשת המשתמש): "שמירה לספרייה" שנלחצה בזמן ההשלמה ברקע — יוצאת לדרך ברגע שהעבודה באמת הסתיימה
+     (state done בלי bg). בלי בקשה משלה: הטלפון ממילא מרענן את העבודה כל עוד bg דולק (4 שניות בדף העבודה, 30 ברשימה),
+     ולכן אפס קריאות נוספות ממכסת Firestore. העבודה נכשלה / בוטלה — הכוונה נופלת, והכפתור חוזר ל"שמירה לספרייה" */
+  for (const r of wait) {
+    const d = r.up.dx, s = r.srv || {};
+    if (s.state === 'failed' || s.state === 'cancelled') { d.st = 'err'; d.e = 'job_' + String(s.state); continue; }
+    if (s.state !== 'done' || s.bg) continue;
+    d.st = 'run';   // מסומן לפני השליחה — סיבוב נוסף או לחיצה לא ישלחו פעמיים
+    try { if (!await libGo(r, d.f, d.n)) { d.st = 'err'; d.e = 'lib'; } } catch (e) { d.st = 'err'; d.e = 'lib'; }
+  }
   for (const r of run) {
     const x = await net.api('job', { job: r.up.dx.j });
     const d = r.up.dx;
@@ -8088,20 +8100,35 @@ export function libMeta(rec) {
        בסדר של קבצי ה־a במניפסט (= libItems). בלי pl — הקובץ מתנגן כמו שהוא. = normLibMeta בשרתון, lib_manifest, normLibMan */
     ...(libPk(rec) ? { pl: { a: libAlts(rec).map((a) => ({ l: libLang(a.l), d: a.d ? 1 : 0 })) } } : {}) };
 }
+/* 18/12/2026 (בקשת המשתמש): השמירה עצמה — תיקיית היעד כבר נבחרה. התוצרים והמניפסט נבנים **כאן ועכשיו**, כי רק בסוף
+   העבודה יש את המקור הארוז ואת עותקי הקול (hl/hla מ־ladder_finish): רשימה שנבנתה מוקדם הייתה נשמרת בלי הנגן המהיר */
+async function libGo(rec, fid, fname) {
+  const it = libItems(rec);
+  if (!it.length) return false;
+  const j = await net.api('dxRun', { job: rec.id, dx: { f: fid, n: fname, lib: 1, m: libMeta(rec), it } });
+  if (!j.ok || !j.job) { flashSafe(j.error === 'dx_busy' ? T('studioDxBusy') : errText(j.error)); return false; }
+  const k = await startSub(j.job.id);
+  if (!k.ok) { flashSafe(errText(k.error)); return false; }
+  rec.up.dx = { f: fid, n: String(fname || '').slice(0, 120), at: 0, j: j.job.id, st: 'run', p: 0, e: '', lib: 1 };
+  save(); uxAdd(rec, 'o', 'dx'); dxKick();
+  return true;
+}
 async function libAdd(rec) {
-  if (libBusy === rec.id || (rec.up.dx && rec.up.dx.st === 'run')) return;
+  if (libBusy === rec.id || (rec.up.dx && rec.up.dx.lib && (rec.up.dx.st === 'run' || rec.up.dx.st === 'wait'))) return;
   const it = libItems(rec);
   if (!it.length) return;
   libBusy = rec.id; repaint();
   try {
     const r0 = await net.vidsRoot(T('studioVidsRoot'));
     const f = await net.vidsSub(r0, vlCleanName(fileTitle(rec.spec.name)) || 'video');
-    const j = await net.api('dxRun', { job: rec.id, dx: { f: f.id, n: f.name, lib: 1, m: libMeta(rec), it } });
-    if (!j.ok || !j.job) { flashSafe(j.error === 'dx_busy' ? T('studioDxBusy') : errText(j.error)); return; }
-    const k = await startSub(j.job.id);
-    if (!k.ok) { flashSafe(errText(k.error)); return; }
-    rec.up.dx = { f: f.id, n: f.name.slice(0, 120), at: 0, j: j.job.id, st: 'run', p: 0, e: '', lib: 1 };
-    save(); uxAdd(rec, 'o', 'dx'); dxKick();
+    /* 18/12/2026 (המשתמש: "שאפשר ללחוץ כבר כשהסרטון מוצג כהסתיים"): התוצרים אצלך אבל העובד עוד משלים ברקע (srv.bg) —
+       והשרתון דוחה כל עבודת משנה כל עוד העבודה `running` ("משהו השתבש (state)"). במקום להכשיל את הלחיצה: תיקיית היעד
+       נוצרת עכשיו, הכוונה נשמרת, והשמירה יוצאת לדרך לבד ברגע שהעבודה באמת נגמרת (dxTick) — גם אחרי סגירה ופתיחה */
+    if (rec.srv && rec.srv.bg) {
+      rec.up.dx = { f: f.id, n: f.name.slice(0, 120), at: 0, j: '', st: 'wait', p: 0, e: '', lib: 1 };
+      save(); uxAdd(rec, 'o', 'dx'); flashSafe(T('studioLibWait')); dxKick(); return;
+    }
+    await libGo(rec, f.id, f.name);
   } catch (e) { flashSafe(T('studioLibFail')); }
   finally { libBusy = ''; repaint(); }
 }
@@ -8117,14 +8144,16 @@ function libBtn(rec, pair) {
   return live(w, () => {
     const r = jobRec(rec.id) || rec;
     const d = r.up && r.up.dx, lv = r.srv && r.srv.lib, run = libBusy === r.id || !!(d && d.lib && d.st === 'run');
-    const st = lv ? 'in' : !driveOk() || !libItems(r).length ? '' : run ? 'run' : d && d.lib && d.st === 'err' ? 'err' : 'add';
+    const wait = !!(d && d.lib && d.st === 'wait');   // 18/12/2026: התקבלה בזמן ההשלמה ברקע — יוצאת לדרך כשהעבודה נגמרת
+    const st = lv ? 'in' : !driveOk() || !libItems(r).length ? '' : wait ? 'wait' : run ? 'run' : d && d.lib && d.st === 'err' ? 'err' : 'add';
     const pc = st === 'run' && d && d.st === 'run' ? Math.round((d.p || 0) * 100) : -1;
     if (st + ':' + pc === key) return;
     key = st + ':' + pc;
     if (!st) { w.replaceChildren(); return; }
     if (st === 'in') { const b = btn(pair ? 'st-btn tint' : 'st-btn wide tint', null, () => { lb.live = false; go('litem', lv.m); }, 'lib-in'); b.append(lbl('check', T('studioLibIn'))); w.replaceChildren(b); return; }
     const b = btn(pair ? 'st-btn tint' : 'st-btn wide', null, () => libAdd(jobRec(rec.id) || rec), 'lib-add');
-    if (st === 'run') { b.disabled = true; b.textContent = pc >= 0 ? (pair ? T('studioLibRunS', { p: pc }) : T('studioLibRun', { p: pc })) : T('studioDxBusy'); }
+    if (st === 'wait') { b.disabled = true; b.textContent = pair ? T('studioLibWaitS') : T('studioLibWaitB'); }
+    else if (st === 'run') { b.disabled = true; b.textContent = pc >= 0 ? (pair ? T('studioLibRunS', { p: pc }) : T('studioLibRun', { p: pc })) : T('studioDxBusy'); }
     else b.textContent = T('studioLibSave');   // המשתמש: "שהשם של הלחצן יהיה שמירה לספרייה" — גם בזוג; טקסט בלבד כמו "צפייה" (כך שניהם נכנסים ברוחב שווה)
     w.replaceChildren(b);
     if (st === 'err') w.append(h('small', 'st-warn st-lib-err', T('studioLibFail')));

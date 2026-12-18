@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2763 מפתחות מתוך 7420) */
+/* המחרוזות של studio (2767 מפתחות מתוך 7424) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -738,6 +738,7 @@ he: {
   "studioErrRyNone": "ה־Routine שלך לא התחבר לעבודה. בדקו שהכתובת api.thesnowball.app ברשימת הכתובות של הסביבה ב־claude.ai, ולחצו \"המשך\"",
   "studioErrServer": "השרתון לא ענה. נסו שוב בעוד רגע",
   "studioErrSignin": "כדי להשתמש בסטודיו צריך להתחבר לאפליקציה עם Google",
+  "studioErrState": "העבודה עוד בעיבוד — אפשר לנסות שוב בעוד רגע",
   "studioErrStoreFail": "השמירה באחסון נכשלה",
   "studioErrStoreNet": "החיבור לאחסון נקטע — אפשר להמשיך מאותה נקודה",
   "studioErrSubLimit": "המנוי שלך ב־Claude הגיע למגבלת השימוש. אחרי שהמגבלה מתאפסת לוחצים \"המשך\" — העבודה ממשיכה מנקודת השמירה.",
@@ -1265,6 +1266,9 @@ he: {
   "studioLibShare": "שיתוף",
   "studioLibStore": "{u} מתוך {l} תפוסים ב־Drive",
   "studioLibT": "ספרייה",
+  "studioLibWait": "התרגום עוד מסיים ברקע — נוסיף לספרייה מיד כשיסתיים",
+  "studioLibWaitB": "יתווסף כשהעיבוד יסתיים",
+  "studioLibWaitS": "ממתין לסיום",
   "studioLinkAdd": "הוספה",
   "studioLinkAll": "כל האיכויות",
   "studioLinkAllS": "עם הסבר לכל אחת",
@@ -3503,6 +3507,7 @@ en: {
   "studioErrRyNone": "Your Routine didn't connect to the job. Check that api.thesnowball.app is in the environment's allowed domains on claude.ai, then tap \"Resume\"",
   "studioErrServer": "The server didn't respond. Try again in a moment",
   "studioErrSignin": "Sign in to the app with Google to use the studio",
+  "studioErrState": "The job is still processing — try again in a moment",
   "studioErrStoreFail": "Saving to storage failed",
   "studioErrStoreNet": "The connection to storage dropped — you can resume from the same point",
   "studioErrSubLimit": "Your Claude plan reached its usage limit. Once it resets, tap \"Resume\" — the job continues from its checkpoint.",
@@ -4030,6 +4035,9 @@ en: {
   "studioLibShare": "Share",
   "studioLibStore": "{u} of {l} used in Drive",
   "studioLibT": "Library",
+  "studioLibWait": "The translation is still finishing in the background — we'll add it to your library as soon as it's done",
+  "studioLibWaitB": "Will be added when it's done",
+  "studioLibWaitS": "Waiting to finish",
   "studioLinkAdd": "Add",
   "studioLinkAll": "All qualities",
   "studioLinkAllS": "With an explanation for each",

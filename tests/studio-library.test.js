@@ -160,5 +160,24 @@ const R = 'R2_jLIBjobAAAAAAAAAAAAAA';
     ok(/lbCards\(\)\.slice\(0, LB_WARM\)/.test(s2) && /Date\.now\(\) - lb\.at > LB_SNAP_TTL\) lbLoad\(\)/.test(s2) && /connected\) lbWarmSoon\(\)/.test(s2), 'חימום: רק המסך הראשון, רשת רק כשתמונת המצב ישנה');
     ok(!/if \(!lb\.st\) \{ p\.append\(h\('div', 'st-empty st-empty-sm', T\('studioPlLoading'\)\)\)/.test(s2) && /lbSkel\(\)/.test(s2), 'בלי "טוען את הסרטון…" בספרייה — שלד');
   }
+  /* ---------- 18/12/2026: לחיצה בחלון ההשלמה ברקע (srv.bg) — מתקבלת, ויוצאת לדרך לבד בסיום ---------- */
+  {
+    const s3 = read('studio.js');
+    ok(/if \(rec\.srv && rec\.srv\.bg\) \{[\s\S]{0,260}st: 'wait'[\s\S]{0,120}flashSafe\(T\('studioLibWait'\)\); dxKick\(\); return;/.test(s3),
+      'libAdd: בזמן bg — תיקייה נוצרת, הכוונה נשמרת (wait) והמשתמש מקבל הודעה, בלי בקשה שתידחה');
+    ok(/async function libGo\(rec, fid, fname\) \{[\s\S]{0,200}const it = libItems\(rec\);[\s\S]{0,260}m: libMeta\(rec\), it \}/.test(s3),
+      'libGo: התוצרים והמניפסט נבנים ברגע השליחה (hl/hla קיימים רק אז) — לא ברגע הלחיצה');
+    const tick = s3.slice(s3.indexOf('async function dxTick'), s3.indexOf('function dxRow'));
+    ok(/r\.up\.dx\.lib === 1 && r\.up\.dx\.st === 'wait'/.test(tick) && /if \(s\.state !== 'done' \|\| s\.bg\) continue;/.test(tick) && /d\.st = 'run';[\s\S]{0,160}libGo\(r, d\.f, d\.n\)/.test(tick),
+      'dxTick: ממתינה יוצאת לדרך רק כשהעבודה done בלי bg, ומסומנת לפני השליחה (בלי כפילות)');
+    ok(!/net\.api\('job', \{ job: r\.id \}\)[^\n]*wait/.test(tick) && /const d = r\.up\.dx, s = r\.srv \|\| \{\};/.test(tick),
+      'ההמתנה רוכבת על הרענון הקיים של העבודה — בלי קריאה נוספת ממכסת Firestore');
+    ok(/if \(s\.state === 'failed' \|\| s\.state === 'cancelled'\) \{ d\.st = 'err'/.test(tick), 'העבודה נכשלה / בוטלה — הכוונה נופלת');
+    ok(/const wait = !!\(d && d\.lib && d\.st === 'wait'\)/.test(s3) && /if \(st === 'wait'\) \{ b\.disabled = true; b\.textContent = pair \? T\('studioLibWaitS'\) : T\('studioLibWaitB'\); \}/.test(s3),
+      'הכפתור: "יתווסף כשהעיבוד יסתיים" כבוי, בזוג ובכפתור המלא');
+    ok(/rec\.up\.dx\.lib && \(rec\.up\.dx\.st === 'run' \|\| rec\.up\.dx\.st === 'wait'\)\)\) return;/.test(s3), 'לחיצה חוזרת בזמן ההמתנה לא שולחת שוב');
+    ok(/case 'state': return T\('studioErrState'\);/.test(s3), 'errText: state — הודעה אמיתית במקום "משהו השתבש (state)"');
+    ok(['studioLibWait', 'studioLibWaitB', 'studioLibWaitS', 'studioErrState'].every((k) => (appS.match(new RegExp(k + ': "', 'g')) || []).length === 2), 'המחרוזות החדשות בעברית ובאנגלית');
+  }
   console.log(n + ' בדיקות עברו');
 })().catch((e) => { console.error('✗', e); process.exit(1); });
