@@ -18512,31 +18512,33 @@ function kvGridHTML(p, m) {
   return kvHTML(t('kvShares'), ltrNum(fmtQty(p.shares)), '', shSub) +
     kvHTML(t('kvAvg'), fmtPx(p.avg, sym)) +
     kvHTML(t('kvValue'), dot + (m.value === null ? '—' : money(toCur(m.value), cur))) +
+    kvHTML(t('kvWeight'), (pxOvrSyms().length ? PX_DEP : '') + weightTxt(sym)) +   // המשקל של כל מניה זז כשמחיר אחת שונה
     kvHTML(t('kvGL'),
       dot + (m.gl === null ? '—' : fmtSignedMoney(toCur(m.gl), cur)),
       m.gl === null ? '' : m.gl >= 0 ? 'pos' : 'neg',
       m.gl === null || !(p.avg > 0) ? KV_SUB_HOLD : dot + fmtPct((m.price / p.avg - 1) * 100, true),
       m.gl === null ? '' : m.gl >= 0 ? 'pos' : 'neg') +
-    // 18/12/2026 (בקשת המשתמש — "שיהיה ברור לכל אדם גם מי שלא מבין שפה פיננסית"): שלושת המספרים ברצף,
-    // באותה שורה — "רווח/הפסד" (המניות שבידך עכשיו) + "רווח ממומש" (ממה שכבר מכרת) = "תשואה כוללת".
-    // כשהם יושבים יחד החשבון מסביר את עצמו, בלי מונח פיננסי ובלי שורת הסבר.
-    // הממומש נגזר מההפרש בין הכולל לרווח על האחזקה — ולא מ־mtPosition, שעובד רק על עסקאות ידניות.
-    // כך הוא קיים גם למניית IBKR, ושלושת המספרים תמיד מסתדרים במסך (815 + 549 = 1,364).
+    // 18/12/2026 (בקשת המשתמש — "שיהיה ברור לכל אדם גם מי שלא מבין שפה פיננסית"): שלושת המספרים ברצף
+    // ובאותה שורה — "רווח/הפסד" (המניות שבידך עכשיו) + "רווח ממומש" (ממה שכבר מכרת) = "תשואה כוללת".
+    // כשהם יושבים יחד, בסדר הקריאה, החשבון מסביר את עצמו: 815 + 549 = 1,364. בלי מונח ובלי שורת הסבר.
+    // שניהם או אף אחד — כך הרשת היא תמיד 6 או 8 אריחים, ולעולם לא 7 (שורה אחרונה עם אריח בודד).
+    // רק כשבאמת נמכר משהו: בלי מכירה "תשואה כוללת" שווה לרווח/הפסד פחות העמלות — שני אריחים כמעט זהים,
+    // ו"רווח ממומש" היה מראה את העמלות לבדן כאילו הן הפסד ממכירה.
+    // הממומש נגזר מההפרש ולא מ־mtPosition, שעובד רק על עסקאות ידניות: כך הוא קיים גם למניית IBKR,
+    // ושלושת המספרים תמיד מסתדרים במסך.
     (() => {
       try {
+        const rows = (txRowsBySym().get(sym) || []).filter((r) => !r.shadow);
+        if (!rows.some((r) => r.side === 'SELL')) return '';
         const r = txRetFor(sym);
         const tot = r ? nativeToUSD(r.pl, sym) : null;
+        if (tot === null || m.gl === null) return '';
         const sgn = (v) => (Math.abs(v) < 0.005 ? '' : v > 0 ? 'pos' : 'neg');
-        let rz = (tot !== null && m.gl !== null) ? tot - m.gl : null;
-        if (rz === null && (p.fromTrades || p.mtSh > 0)) {   // בלי תשואה כוללת — הממומש של עסקאות ידניות
-          const v = mtPosition(mtActiveTrades(), sym).realized;
-          rz = Math.abs(v) > 0.005 ? nativeToUSD(v, sym) : null;
-        }
-        return (rz !== null && Math.abs(rz) > 0.005 ? kvHTML(t('kvRealized'), fmtSignedMoney(toCur(rz), cur), sgn(rz)) : '') +
-          (tot !== null ? kvHTML(t('kvTotRet'), fmtSignedMoney(toCur(tot), cur), sgn(tot), fmtPct(r.pct, true), sgn(tot)) : '');
+        const rz = tot - m.gl;
+        return kvHTML(t('kvRealized'), fmtSignedMoney(toCur(rz), cur), sgn(rz)) +
+          kvHTML(t('kvTotRet'), fmtSignedMoney(toCur(tot), cur), sgn(tot), fmtPct(r.pct, true), sgn(tot));
       } catch (e) { return ''; }   // שורה אחת לא מפילה את הכרטיס
     })() +
-    kvHTML(t('kvWeight'), (pxOvrSyms().length ? PX_DEP : '') + weightTxt(sym)) +   // המשקל של כל מניה זז כשמחיר אחת שונה
     // v219 (בקשת המשתמש): ATH — המחיר, ומתחת המרחק ממנו באחוזים (במקום התאריך)
     kvHTML('ATH',
       m.ath ? fmtPx(m.ath.price, sym) : (state.hist[sym] ? '—' : '…'), '',

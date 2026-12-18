@@ -1043,6 +1043,16 @@ html.drag-active .tabpage { transform: none !important; }   /* v324: בלי anim
 .stock.open .stock-sub > .buy-chg, .stock.open .stock-sub > .buy-amt { display: none; }
 .stock-body-in { padding: 4px 16px 8px; }   /* 28/10/2026: הגרף גבוה יותר — פחות ריווח סביב הנתונים */
 .stock-body .kv-grid { margin: 0 0 6px; }
+/* 18/12/2026 (בקשת המשתמש — "שהגודל של הכרטיסיה שהיא פתוחה יהיה במקסימום הגודל של המסך"): שמונה אריחים
+   ב־4 עמודות = שתי שורות, בדיוק כמו ששה ב־3 — הכרטיס הפתוח לא גדל ולא נוצרת גלילה. שאר הרשתות ב־3. */
+.stock-body .kv-grid:has(.kv:nth-child(8)) { grid-template-columns: repeat(4, 1fr); }
+.stock-body .kv-grid:has(.kv:nth-child(8)) .kv .k { font-size: 11px; }
+/* המפרידים למעלה נגזרים מ־3 עמודות (3n+1, n+4) — ב־4 עמודות הם נופלים באמצע השורה: קו אופקי מעל
+   האריח הרביעי, ואריח בלי קו אנכי באמצע השורה השנייה. אותו עיצוב בדיוק, נגזר מ־4. */
+.stock-body .kv-grid:has(.kv:nth-child(8)) .kv::before { display: block; }
+.stock-body .kv-grid:has(.kv:nth-child(8)) .kv:nth-child(4n+1)::before { display: none; }
+.stock-body .kv-grid:has(.kv:nth-child(8)) .kv:nth-child(n+4) { border-top: 0; }
+.stock-body .kv-grid:has(.kv:nth-child(8)) .kv:nth-child(n+5) { border-top: .5px solid var(--outline); }
 .stock-body .kv { padding: 3px 4px 4px; gap: 1px; }
 .stock-body .chart-wrap canvas { height: 170px; }
 .stock-body .chip-row.stock-chips { margin-top: 6px; padding-bottom: 0; }

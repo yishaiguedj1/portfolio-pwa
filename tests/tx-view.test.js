@@ -117,6 +117,34 @@ const rdn = T.txReturn(done, 0, null, null, '2026-06-01');
 ok(Math.abs(rdn.cap - 1000) < 1e-9 && Math.abs(rdn.pct - 10) < 1e-9, 'נמכרה כולה: ‎+10%‎ — התקופה נגמרת במכירה, לא היום');
 ok(/function txRetFor\(sym\)[\s\S]{0,300}txReturnOf\(sym, rows, txHeld\(sym\)/.test(app) && /kvHTML\(t\('kvTotRet'\)/.test(app), 'כרטיס המניה: שורת התשואה הכוללת מאותו חישוב');
 
+// 18/12/2026: שלושת המספרים ברצף — שניהם יחד או אף אחד, כך שהרשת היא 6 או 8 אריחים ולעולם לא 7
+// (שורה אחרונה עם אריח בודד). ורק כשבאמת נמכר: בלי מכירה "תשואה כוללת" = רווח/הפסד פחות העמלות.
+{
+  const blk = (app.match(/const rows = \(txRowsBySym\(\)\.get\(sym\)[\s\S]{0,900}?kvHTML\(t\('kvTotRet'\)[^\n]*\n/) || [''])[0];
+  ok(/r\.side === 'SELL'\)\) return ''/.test(blk), 'כרטיס המניה: בלי מכירות — אין ממומש ואין תשואה כוללת');
+  ok(/tot === null \|\| m\.gl === null\) return ''/.test(blk), 'כרטיס המניה: בלי מחיר — שניהם יורדים יחד, לא 7 אריחים');
+  ok(blk.indexOf("kvHTML(t('kvRealized')") >= 0 && blk.indexOf("kvHTML(t('kvRealized')") < blk.indexOf("kvHTML(t('kvTotRet')"),
+    'כרטיס המניה: רווח ממומש לפני תשואה כוללת — רווח/הפסד + ממומש = כולל בסדר הקריאה');
+  ok(!/Math\.abs\(rz\) > 0\.005 \?/.test(blk), 'כרטיס המניה: הממומש אינו מותנה בגודלו — אחרת 7 אריחים');
+}
+// המשקל עולה לשורה הראשונה: "כמה יש לי" (מניות·ממוצע·שווי·משקל), ואז "איך אני עומד" (רווח/הפסד·ממומש·כולל·ATH)
+{
+  const g = (app.match(/function kvGridHTML\(p, m\)[\s\S]*?\n\}/) || [''])[0];
+  const at = (k) => g.indexOf(k);
+  ok(at("t('kvWeight')") > at("t('kvValue')") && at("t('kvWeight')") < at("t('kvGL')"),
+    'כרטיס המניה: משקל בתיק רביעי — סוף השורה הראשונה');
+}
+// הקווים המפרידים נגזרים מ־3 עמודות; ב־4 הם נופלים באמצע השורה — ולכן מוגדרים מחדש
+{
+  const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  const has8 = ':has(.kv:nth-child(8))';
+  ok(css.includes(has8 + ' { grid-template-columns: repeat(4, 1fr); }'), 'הרשת: שמונה אריחים ב־4 עמודות = שתי שורות');
+  ok(css.includes(has8 + ' .kv:nth-child(4n+1)::before { display: none; }'), 'הקווים: בלי קו אנכי בתחילת כל שורה של 4');
+  ok(css.includes(has8 + ' .kv:nth-child(n+4) { border-top: 0; }') && css.includes(has8 + ' .kv:nth-child(n+5) { border-top: .5px solid var(--outline); }'),
+    'הקווים: הקו האופקי בין השורות — מעל החמישי, לא מעל הרביעי');
+}
+
+
 // --- מניה מ־IBKR: החישוב במנוע מרכז המס (tiFifo), רק בשדות הדולריים ---
 const fx1 = () => 1;
 const ibT = (o) => Object.assign({ symbol: 'HE', currency: 'USD' }, o);
