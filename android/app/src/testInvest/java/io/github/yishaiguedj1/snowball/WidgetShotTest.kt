@@ -68,14 +68,17 @@ class WidgetShotTest {
             .commit()
     }
 
+    /** גובה הטאב/החץ בווידג׳ט המעקב, כולל שוליי הצל: 48 (גוף) + 1 (עליון) + 4 (תחתון). 18/12/2026. */
+    private val TAB_H = 48 + 1 + 4
+
     /** 17/12/2026: מאמת שהגוון שהעברנו ב־rippleOverride באמת מגיע לתצוגה שאנדרואיד מצייר — במקום ריבוע הסימון
      *  (`glance_ripple` = selectableItemBackground). את הלחיצה עצמה אי אפשר לצייר כאן: RippleDrawable צריך פריים חי. */
     private fun assertTabRipple(host: View, d: Float) {
         var tabs = 0
         var ours = 0
         fun find(x: View) {
-            // הטאבים והחצים: הרכיבים הלחיצים בגובה 49dp (44 + שוליי הצל 1 ו־4)
-            if (x.isClickable && Math.abs(x.height - 49 * d) < 2 * d) {
+            // הטאבים והחצים: הרכיבים הלחיצים בגובה TAB_H (גוף הטאב + שוליי הצל 1 ו־4) — חייב להתאים ל־TabChip/TabArrow
+            if (x.isClickable && Math.abs(x.height - TAB_H * d) < 2 * d) {
                 tabs++
                 // הגוון שלנו: <inset> סביב <ripple> (ripple_*.xml). ברירת המחדל של Glance היא layer-list
                 // עם selectableItemBackground — ריבוע, ולא InsetDrawable.

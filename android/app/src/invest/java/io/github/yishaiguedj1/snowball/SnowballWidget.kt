@@ -489,7 +489,8 @@ private fun WatchTabs(d: Dirn, lang: String, lists: List<WatchList>, sel: WatchL
 private fun RowScope.TabChip(l: WatchList, on: Boolean) {
     Box(
         // 30/09/2026 (בקשת המשתמש): טאבים גדולים ונוחים ללחיצה — 44dp (היה 32), טקסט 15 (היה 13)
-        GlanceModifier.defaultWeight().height((44 + G.T + G.B4).dp).background(ImageProvider(if (on) R.drawable.glass_tab_on else R.drawable.glass_tab))
+        // 18/12/2026 (בקשת המשתמש): 48dp — עוד קצת שטח לאצבע. הגובה והרדיוס (24) חייבים להתאים ל־tools/widget-glass.js ול־ripple_tab.xml.
+        GlanceModifier.defaultWeight().height((48 + G.T + G.B4).dp).background(ImageProvider(if (on) R.drawable.glass_tab_on else R.drawable.glass_tab))
             .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to l.id)), R.drawable.ripple_tab),
         contentAlignment = Alignment.Center,
     ) {
@@ -501,7 +502,7 @@ private fun RowScope.TabChip(l: WatchList, on: Boolean) {
 @Composable
 private fun TabArrow(glyph: String, target: String) {
     Box(
-        GlanceModifier.width((44 + 2 * G.S).dp).height((44 + G.T + G.B4).dp).background(ImageProvider(R.drawable.glass_arrow))
+        GlanceModifier.width((48 + 2 * G.S).dp).height((48 + G.T + G.B4).dp).background(ImageProvider(R.drawable.glass_arrow))
             .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to target)), R.drawable.ripple_arrow),
         contentAlignment = Alignment.Center,
     ) {
