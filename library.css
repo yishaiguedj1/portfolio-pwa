@@ -2,7 +2,12 @@
 @font-face { font-family: "SNB Noto UI"; src: url("fonts/NotoSansHebrew-VF.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62.5% 100%; font-display: swap; }
 html.lib-open, html.lib-open body { overflow: hidden; }
 .lib-root { position: fixed; inset: 0; z-index: 900; background: var(--bg); color: var(--on-surface); overflow-y: auto; overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch; padding-bottom: env(safe-area-inset-bottom); view-transition-name: lib-root; animation: libRootIn .3s cubic-bezier(.2,.9,.25,1); }
+  -webkit-overflow-scrolling: touch; padding-bottom: env(safe-area-inset-bottom); animation: libRootIn .3s cubic-bezier(.2,.9,.25,1); }
+/* 18/12/2026 (בקשת המשתמש — "האקדמיה הפסיקה להסתובב בקובייה"): השם ניתן רק למעבר של עמודי המשנה (libTransition, ברמת
+   המסמך). במעבר הממוקד של הקובייה (root.startViewTransition — core: cubeVTPre) השכבה היא שורש המעבר עצמו, ושם מפורש
+   הפך את קבוצת המעבר ל־lib-root במקום root: ‎::view-transition-old(root)‎ לא נוצר, המנוע לא תפס את הפאות, וכללי
+   ‎.cube-vt‎ (styles.css) לא חלו — ולכן הדפדפן עשה הצלבה (cross-fade) במקום סיבוב. נמדד 18/12/2026 */
+html[data-lib-vt] .lib-root { view-transition-name: lib-root; }
 .lib-root.leaving { animation: libRootOut .24s cubic-bezier(.4,0,1,1) forwards; pointer-events: none; }
 .lib-root.restored { animation: none; }   /* אחרי רענון — בלי כניסה */
 @keyframes libRootIn { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
@@ -612,6 +617,9 @@ textarea.ed-in { min-height: 130px; resize: vertical; line-height: 1.55; }
 /* v327: בועת מצב הגיבוי בשורת הכותרת (תואם ל־Google Photos, בשפת Apple של הפרויקט): ענן + ✓ בירוק של הכפתורים */
 .lib-hrow { display: flex; align-items: center; gap: 10px; }
 .lib-hrow .lib-large { flex: 1; min-width: 0; }
+/* 18/12/2026: שורת כותרת מתחת להדר המשותף ("מה למדתי") — הכותרת והכפתורים בשורה אחת, בתוך שולי הדף */
+.lib-hrow.lib-pad { padding-inline: 16px; }
+.lib-hrow.lib-pad > .lib-large { padding-inline: 0; }
 .lib-bkpill { flex: none; margin-inline-end: 16px; margin-top: -6px; display: inline-flex; align-items: center; gap: 6px; height: 34px;
   padding-inline: 10px 14px; border-radius: var(--pill); font-size: 14.5px; font-weight: 600; white-space: nowrap;
   background: var(--primary-container) !important; color: var(--on-primary-container) !important;

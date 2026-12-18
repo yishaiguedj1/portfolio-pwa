@@ -178,7 +178,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     'פתיחה ראשונה בלי מטמון: הסטטוס הראשון מעביר מהתרגום לניתוח — פעם אחת, רק אם לא זזו, בלי רשומת היסטוריה');
   ok(/if \(ui\.view === 'home' \|\| ui\.view === 'vi' \|\| ui\.view === 'act'\) \{ refreshStatus\(\); refreshJobs\(\); \}/.test(stj) && /r2: src\.st\.r2 === true/.test(stj), 'עמוד הבית החדש מרענן כמו הבית; R2 במטמון — הניתוח כבר בפתיחה');
   ok(/const viTabOk = \(\) => !!\(ui\.api && ui\.api\.vi && ui\.api\.servers > 0 && ui\.r2\);/.test(stj) && /const viOk = \(f\) => viTabOk\(\) && /.test(stj), 'הלשונית — כמו הקריוקי (שרת ואחסון) + המתג st_vi');
-  ok(/\{ k: 'vi', ico: ST_DIAL_ICO\.vi, lbl: T\('studioDialVi'\) \}/.test(stj) && /if \(vb\) vb\.hidden = !stDialKeys\(\)\.includes\('vi'\);/.test(stj), 'פריט בחוגה, מוסתר בלי הרשאה');
+  ok(/\{ k: 'vi', ico: ST_DIAL_ICO\.vi, lbl: T\('studioDialVi'\) \}/.test(stj) && /for \(const b of dialNav\.querySelectorAll\('\.tab'\)\) \{ const on = keys\.includes\(b\.dataset\.tab\);/.test(stj)
+    && /const keys = stDialKeys\(\);/.test(stj), 'פריט בחוגה, מוסתר בלי הרשאה (לולאה אחת לכל פריט שאינו ברשימה)');
   ok(/\(x === 'new' && y === 'vi'\) \|\| \(x === 'job' && viJob\(y\)\) \? \['vi', null\]/.test(stj) && /ch\.slice\(\)\.reverse\(\)\.find\(\(x\) => x\.v === 'ka' \|\| x\.v === 'vi' \|\| x\.v === 'home'\)/.test(stj), 'הטופס ועבודת ניתוח — תחת לשונית הניתוח');
   ok(/!rec\.spec\.ka === !kaTab && !rec\.spec\.vi === !viTab/.test(stj) && /function pageViL\(p\) \{ pageHome\(p, false, true\); \}/.test(stj) && /ui\.view === 'vi' && viTabOk\(\)\) pageViL\(p\)/.test(stj), 'רשימה משלה — ניתוחים רק בלשונית הניתוח');
   ok(/const stDialJob|function stDialJob\(\) \{[\s\S]{0,200}store\.jobs\.find\(\(r\) => r && r\.srv && !FINAL/.test(stj), '"העבודה" — הפעילה מכל הסוגים (גם ניתוח)');

@@ -53,13 +53,40 @@ ok(/רענון שקט במגדל/.test(qa) && /הבועה בהדר נבנתה מ
 const app = R('app.js'), core = R('core.js'), css = R('studio.css');
 ok(/function scrollFlat\(root, from\)/.test(app) && /function scrollFlat\(root, from\)/.test(core), 'scrollFlat קיים (app.js ו־core.js שנוצר)');
 ok(/scrollFlat\(c, el\);/.test(app), 'cubeClone: ההעתק — הגלילות הפנימיות במקום של המקור');
-ok(/const unflat = scrollFlat\(root\);/.test(app) && /unflat\(\);\n    root\.classList\.remove\('cube-vt', 'cube-vt-pin'\);/.test(app), 'cubeVTPre: מוקפא לפני הצילום, משוחזר ב־clean');
+ok(/const unflat = scrollFlat\(root\);/.test(app) && /unflat\(\);\n    root\.classList\.remove\('cube-vt', 'cube-vt-pin', 'cube-hdr'\);/.test(app), 'cubeVTPre: מוקפא לפני הצילום, משוחזר ב־clean');
 ok(/el\.style\.overflow = 'clip';/.test(app) && /k\.style\.translate = \(-x\) \+ 'px ' \+ \(-y\) \+ 'px'/.test(app), 'חיתוך + הזזה דו־ממדית (בלי שכבה), גם ב־RTL (scrollLeft שלילי)');
 ok(/if \(l\._flat\) return; ui\.jobsY = l\.scrollTop;/.test(st), 'כרטיס העבודות לא שומר את ה־0 של ההקפאה');
 
 // 4. כותרת כפולה במגדל — הקטנה רק בגלילה
-ok(/title: T\('studioTwT'\), coll: true \}\), large\(T\('studioTwT'\)\)/.test(st), 'המגדל: coll בסרגל');
+/* 18/12/2026 (בקשת המשתמש): המגדל, מנהל העבודות וספריית הסרטונים עברו ל־stHead — ההדר המשותף של THE SNOWBALL
+   (כמו ב־Invest ובבית), וכותרת העמוד פעם אחת מתחתיו. אין יותר סרגל ניווט עם כותרת + large, ולכן אין כותרת כפולה.
+   ה־coll נשאר בנתיב שבלי ההדר המשותף (stHead) ובעמוד התור — ושם הכלל ב־CSS עדיין נבדק למטה */
+ok(/function stHead\(p, title, end\)/.test(st) && /coll: true, end \}\), large\(title\)\);/.test(st), 'stHead: ההדר המשותף, ובנתיב החלופי coll בסרגל');
+ok(/stHead\(p, T\('studioTwT'\)\);/.test(st) && /stHead\(p, T\('studioActT'\), sb\);/.test(st) && /stHead\(p, T\('studioLibT'\)\);/.test(st), 'המגדל, מנהל העבודות והספרייה — ההדר המשותף');
 ok(/@supports \(animation-timeline: scroll\(\)\) \{\s*\.st-nav-t\.coll \{ animation: stNavT/.test(css) && /@keyframes stNavT \{ from \{ color: transparent; \}/.test(css), 'מונע בגלילה, על הצבע (לא opacity — בלי שכבה)');
+
+/* 18/12/2026 (בקשת המשתמש): ההדר לא נכנס לקובייה — שם מעבר משלו מוציא אותו מקבוצת ה־root, כמו ב־Invest
+   (שם הקובייה מסובבת רק את .tabpage). cube-hdr נוסף לפני הצילום של היוצא, ויורד ב־clean (נבדק למעלה) */
+const base = R('styles.css');
+/* 18/12/2026 — "למה הצבע של הרקע של ההדר משתנה בזמן הגלילה של העמודים": הפאות נחתכות באזור ההדר, ומבעד לזכוכית
+   השקופה נחשף הרקע של ‎::view-transition. בלי ‎--gl-ambient הגוון קפץ באמצע התנועה (Studio 13, Academy 15 יחידות;
+   Invest 1). עם הזוהר — Studio 1, Academy 4. וזכוכית ההדר אחת לשלוש האפליקציות (הייתה רק ב‎-invest-glass). */
+ok(/\.cube-vt::view-transition \{ background: var\(--gl-ambient\), var\(--bg\); \}/.test(base),
+  'רקע המעבר נושא את הזוהר בגוון האפליקציה — הגוון מאחורי ההדר לא קופץ');
+ok(/\.appbar::before \{[\s\S]{0,700}?background: color-mix\(in srgb, var\(--bg\) 72%, transparent\);[\s\S]{0,80}?backdrop-filter: blur\(14px\) saturate\(1\.5\)/.test(base),
+  'זכוכית ההדר בבסיס — 72% וטשטוש 14px, זהה לשלוש האפליקציות');
+ok(!/\.appbar::before \{[^}]*backdrop-filter/.test(R('invest-glass.css')),
+  'invest-glass כבר לא דורס את זכוכית ההדר (מקור אמת אחד)');
+ok(/root\.classList\.add\('cube-hdr'\);[\s\S]{0,420}?g\.vt = root\.startViewTransition/.test(app)
+  && /--cube-hdr-h[\s\S]{0,420}?g\.vt = root\.startViewTransition/.test(app), 'cube-hdr ו־--cube-hdr-h נוספים לפני הצילום של היוצא');
+ok(/\.cube-hdr \.appbar \{ view-transition-name: snb-hdr; \}/.test(base), 'ההדר מקבל שם מעבר משלו');
+ok(/\.cube-ghost \.appbar, html\[data-lib-vt\] \.appbar \{ view-transition-name: none; \}/.test(base), 'ההעתק ומעבר עמודי המשנה — בלי השם (שם כפול מבטל מעבר)');
+ok(/\.cube-vt::view-transition-group\(snb-hdr\) \{ animation: cube-vt-keep 20s linear; transform: none !important; \}/.test(base), 'קבוצת ההדר — בלי אנימציה ובלי תזוזה');
+ok(!/view-transition-name: lib-root;[^\n]*\n/.test(R('library.css').split('html[data-lib-vt] .lib-root')[0]), 'lib-root: השם רק תחת data-lib-vt (אחרת הקובייה הופכת להצלבה)');
+ok(/html\[data-lib-vt\] \.lib-root \{ view-transition-name: lib-root; \}/.test(R('library.css')), 'lib-root: השם נשמר למעבר של עמודי המשנה');
+
+/* 18/12/2026: כל פריט שיצא מרשימת החוגה — מוסתר. בלי זה dialPaint לא נוגע בו והוא נשאר במרכז, מעל הפריט הפעיל */
+ok(/for \(const b of dialNav\.querySelectorAll\('\.tab'\)\) \{ const on = keys\.includes\(b\.dataset\.tab\); if \(b\.hidden !== !on\) b\.hidden = !on; \}/.test(st), 'החוגה: פריט שאינו ברשימה — מוסתר');
 
 
 // 5. אנדרואיד — פתיחה מהתפריט: מסך פתיחה אחד בגודל אחד, וה־TWA נכנס בלי אנימציה

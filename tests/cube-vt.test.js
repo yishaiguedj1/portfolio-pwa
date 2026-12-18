@@ -20,7 +20,7 @@ ok(/st-root/.test(okSrc) && /lib-root/.test(okSrc) && /startViewTransition/.test
 ok(!/cubeVTBar\(\)/.test(okSrc), 'הדפדפן לא נדחה מהמעבר הממוקד (לא חוזרים להעתק — דפים ריקים בחוגה)');
 ok(/\(display-mode: browser\)/.test(fn(app, 'cubeVTBar')) && /\(pointer: coarse\)/.test(fn(app, 'cubeVTBar'))
   && /if \(cubeVTBar\(\)\) root\.classList\.add\('cube-vt-pin'\)/.test(fn(app, 'cubeVTPre'))
-  && /root\.classList\.remove\('cube-vt', 'cube-vt-pin'\)/.test(fn(app, 'cubeVTPre')), 'לשונית בדפדפן עם מגע — cube-vt-pin על השכבה בזמן המעבר, ויורד בסופו');
+  && /root\.classList\.remove\('cube-vt', 'cube-vt-pin', 'cube-hdr'\)/.test(fn(app, 'cubeVTPre')), 'לשונית בדפדפן עם מגע — cube-vt-pin על השכבה בזמן המעבר, ויורד בסופו');
 ok(/\.cube-vt-pin::view-transition-group\(root\) \{ transform: none !important; \}/.test(css), 'styles.css: הקבוצה במקומה (מטריצת יחידה — הערך הנכון לשכבה עצמה)');
 {
   const mk = (mm, flag) => {
@@ -41,7 +41,7 @@ ok(/if \(f && f\.pe\)/.test(fn(app, 'cubeFaceOff')) && /f\.pe\) return;/.test(fn
 ok(/if \(el && \(el\._cubeVT \|\| cubeVTOk\(el\)\)\) return \{ remove\(\) \{\} \};/.test(fn(app, 'cubeBackdrop')), 'בלי ‎.cube-bd במעבר ממוקד (הרקע של ‎::view-transition)');
 ok(/document\.addEventListener\('touchstart', cubeVTTouch, \{ capture: true, passive: true \}\)/.test(app) && /g\.root\._snbStart\(e, tg\)/.test(fn(app, 'cubeVTTouch')), 'נגיעה בזמן המעבר (מגיעה ל־body) — מסיימים, וההחלקה מתחילה מהאלמנט האמיתי');
 ok(/root\._snbStart = start;/.test(fn(app, 'snbSwipe')) && /const tg = real \|\| e\.target;/.test(fn(app, 'snbSwipe')), 'snbSwipe: התחלה גם מנגיעה שנותבה');
-ok(/\.cube-vt::view-transition-old\(root\), \.cube-vt::view-transition-new\(root\) \{ animation: none; mix-blend-mode: normal;/.test(css) && /\.cube-vt::view-transition \{ background: var\(--bg\); \}/.test(css) && /\.cube-vt::view-transition-group\(root\) \{ animation: cube-vt-keep 20s linear; \}/.test(css),
+ok(/\.cube-vt::view-transition-old\(root\), \.cube-vt::view-transition-new\(root\) \{ animation: none; mix-blend-mode: normal;/.test(css) && /\.cube-vt::view-transition \{ background: var\(--gl-ambient\), var\(--bg\); \}/.test(css) && /\.cube-vt::view-transition-group\(root\) \{ animation: cube-vt-keep 20s linear; \}/.test(css),
   'styles.css: בלי הדהייה והמיזוג של הדפדפן, רקע מאחורי הפאות, והמעבר חי עד שהמנוע מסיים');
 ok(/root\._cubeVT \|\|/.test(fn(st, 'render')) && /root\._cubeVT \|\|/.test(lib), 'Studio / Academy: באמצע מעבר ממוקד החוגה לא מסונכרנת מחדש (כמו כשההעתק על המסך)');
 

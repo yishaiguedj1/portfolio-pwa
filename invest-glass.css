@@ -85,8 +85,7 @@ html:not(.dk) .appbar :is(#sourceLabel .st-pill, #fxPill).pf1 :is(.sub-cap, .fx-
 html:not(.dk) .appbar #fxPill.pf1 .fx-pill-label > :not(.ext-dot) { display: none !important; }
 html:not(.dk) .appbar #sourceLabel .st-pill.pf2 .sub-val small { display: none !important; }
 html:not(.dk) .appbar :is(#sourceLabel .st-pill, #fxPill).pf3 :is(.sub-val, .fx-pill-value) { font-size: 13px !important; }
-.appbar::before { -webkit-backdrop-filter: blur(14px) saturate(1.5) !important; backdrop-filter: blur(14px) saturate(1.5) !important;
-  background: color-mix(in srgb, var(--bg) 72%, transparent) !important; }
+/* זכוכית ההדר — עברה לבסיס ב־styles.css (.appbar::before), זהה לשלוש האפליקציות */
 
 /* גלילה: הלוגו מתכווץ, הבועות מתקפלות למעלה ונעלמות, והרצועה שמתחת להדר עולה — ההדר נעשה נמוך ורואים יותר תוכן.
    מונע בגלילה עצמה (ציר גלילה ב־CSS, בלי JS); בדפדפן בלי ציר גלילה ההדר פשוט נשאר מלא. השטח שהתפנה לא חוסם הקשות. */

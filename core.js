@@ -409,8 +409,8 @@ function askConfirmP(msg, opts) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.233.0';
-const APP_VERSION = 'v935';
+const APP_RELEASE = '2.233.1';
+const APP_VERSION = 'v936';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -1887,7 +1887,8 @@ function cubeVTPre(root, go) {
     done = true; g.dead = true; g.faced();
     for (const f of g.faces) { f.off = true; if (f.hold) { try { f.hold.cancel(); } catch (e) {} f.hold = null; } }
     unflat();
-    root.classList.remove('cube-vt', 'cube-vt-pin');
+    root.classList.remove('cube-vt', 'cube-vt-pin', 'cube-hdr');
+    if (root.style) root.style.removeProperty('--cube-hdr-h');
     if (root._cubeVT === g) root._cubeVT = null;
     if (_cubeVTOn === g) _cubeVTOn = null;
     const w = g.wait; g.wait = [];
@@ -1904,6 +1905,14 @@ function cubeVTPre(root, go) {
     },
   };
   const unflat = scrollFlat(root);       // סבב קפיצות 10: הגלילות הפנימיות — בתוך הצילום של היוצא (בדף שנשאר — שחזור ב־clean)
+  /* 18/12/2026 (בקשת המשתמש): ההדר מחוץ לקובייה — שם מעבר משלו (styles.css: ‎.cube-hdr .appbar‎ → snb-hdr) מוציא אותו
+     מקבוצת ה־root, כך שהוא נשאר סטטי בזמן שהדף מסתובב מתחתיו, כמו ב־Invest. חייב להיקבע לפני הצילום של היוצא */
+  root.classList.add('cube-hdr');
+  // גובה ההדר -> ‎--cube-hdr-h: הפאות נחתכות מתחתיו (styles.css), כדי שקווי הקיפול לא ייראו מבעד לזכוכית
+  try {
+    const _hb = root.querySelector && root.querySelector('.appbar');
+    if (root.style) root.style.setProperty('--cube-hdr-h', (_hb ? Math.round(_hb.getBoundingClientRect().height) : 0) + 'px');
+  } catch (e) {}
   try {
     g.vt = root.startViewTransition(() => {
       if (called) return;

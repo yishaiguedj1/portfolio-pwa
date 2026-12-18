@@ -2715,11 +2715,13 @@ function stDialSync(instant) {
   dialNav.hidden = !show;
   document.documentElement.classList.toggle('st-dock', show);
   const dj = stDialJob(), jb = dialNav.querySelector('.tab[data-tab="job"]');
-  const kb = dialNav.querySelector('.tab[data-tab="ka"]');
-  if (kb) kb.hidden = !stDialKeys().includes('ka');
-  const vb = dialNav.querySelector('.tab[data-tab="vi"]');
-  if (vb) vb.hidden = !stDialKeys().includes('vi');
-  if (jb) { jb.hidden = !stDialKeys().includes('job'); dialLabel(jb, T('studioDialOn')); }   // 19/11/2026 (בקשת המשתמש): תמיד "מנהל עבודות" — בלי "אחרונה"
+  /* 18/12/2026 (בקשת המשתמש, מהתצוגה המקדימה: "הטאבים בחלק התחתון דורסים אחד את השני"): כל פריט שיצא מהרשימה —
+     מוסתר. עד כה ההסתרה הייתה ברשימה ידנית (ka, vi, job) ו"ספריית הסרטונים" נשכחה: כש־Drive לא מחובר היא יצאה
+     מ־stDialKeys, ולכן dialPaint (core: dialEls עובד רק על המפתחות) לא נגע בה — היא נשארה בלי transform, כלומר
+     במרכז החוגה ובדיוק מעל הפריט הפעיל. נמדד: lib@149 וגם home@149, שניהם ב־opacity 1 */
+  const keys = stDialKeys();
+  for (const b of dialNav.querySelectorAll('.tab')) { const on = keys.includes(b.dataset.tab); if (b.hidden !== !on) b.hidden = !on; }
+  if (jb) dialLabel(jb, T('studioDialOn'));   // 19/11/2026 (בקשת המשתמש): תמיד "מנהל עבודות" — בלי "אחרונה"
   if (show && !stDialC) dialSync(instant);
 }
 function segAfter() { const seg = root && root.querySelector('.st-page > .st-seg'); const out = []; for (let e = seg && seg.nextElementSibling; e; e = e.nextElementSibling) out.push(e); return out; }
@@ -2857,6 +2859,30 @@ function navBar(o) {
   return bar;
 }
 const large = (txt) => h('h1', 'st-large', txt);
+/* 18/12/2026 (בקשת המשתמש, הקלטה מהטלפון): קפסולת מצב החיבור — אותה בועה בכל טאב של החוגה, כדי שההדר לא ישתנה במעבר */
+function stPill() {
+  const pon = apiMode() ? ui.api.online > 0 : !!store.conn;
+  const pill = btn('st-cpill' + (pon ? ' on' : ''), null, () => go('eng'), 'cpill');
+  const lbl = apiMode() ? T('studioConnApiOn') : store.conn ? T('studioConnOn') : T('studioConnPill');
+  // 29/10/2026 (בקשת המשתמש — אותו עיצוב של בועות ההדר, לפי ת־עיצוב): בהדר — כיתוב קטן (נקודה + השרת/Claude) והמצב מודגש מתחתיו
+  if (SA && SA.shell) {
+    const cap = h('span', 'sub-cap'); cap.append(h('i'), document.createTextNode(apiMode() ? T('studioCapSrv') : T('studioCapClaude')));
+    pill.append(cap, h('b', 'sub-val', pon ? T('studioVOn') : apiMode() ? T('studioVOff') : T('studioVConnect')));
+    pill.setAttribute('aria-label', lbl);
+  } else pill.append(h('i'), h('span', null, lbl));
+  return pill;
+}
+/* 18/12/2026 (בקשת המשתמש): ההדר העליון של THE SNOWBALL — קיים וסטטי בכל הטאבים של החוגה, בדיוק כמו ב־Invest.
+   אותו אלמנט (SA.shell.el) עובר בין הטאבים, נשאר במקומו בציור מחדש (shellKeep.hdr) ומתכווץ בגלילה (studio-glass.css).
+   מתחתיו כותרת העמוד, ולצדה הפעולה של העמוד (end) — שהייתה קודם בשורת הניווט. בלי shell — שורת הניווט הישנה */
+function stHead(p, title, end) {
+  if (SA && SA.shell) {
+    SA.shell.setStatus(stPill());
+    p.append(shellKeep && shellKeep.hdr ? (shellKeep.ph = h('i')) : SA.shell.el);
+    const hr = h('div', 'st-hrow'); hr.append(large(title)); if (end) hr.append(end);
+    p.append(hr);
+  } else p.append(navBar({ back: T('studioShort'), title, coll: true, end }), large(title));
+}
 function secT(txt) { const d = h('div', 'st-sec-t'); d.append(h('span', null, txt)); return d; }
 function list(...rows) { const l = h('div', 'st-list'); l.append(...rows.filter(Boolean)); return l; }
 const note = (txt) => h('p', 'st-note', txt);
@@ -4247,7 +4273,7 @@ function pageAct(p) {
   if (actSel && !shown.length && !drOnly.length) actSel = null;
   // 20/11/2026 (בקשת המשתמש): "לבחור" — בחירה מרובה (עבודות, או פרויקט שלם) ומחיקה
   const sb = shown.length || drOnly.length ? btn('st-txt', actSel ? T('studioSelDone') : T('studioSelBtn'), () => { actSel = actSel ? null : new Set(); actDr = actSel ? new Set() : null; render('none'); }, 'act-sel') : null;
-  p.append(navBar({ back: T('studioShort'), title: T('studioActT'), coll: true, end: sb }), large(T('studioActT')));
+  stHead(p, T('studioActT'), sb);
   if (actSel) { pageActSel(p, gs, now, q, fin, shown, drOnly); return; }
   const ab = accessBanner(); if (ab) p.append(ab);
   const hb = haltBanner(); if (hb) p.append(hb);
@@ -4776,17 +4802,8 @@ async function dpAll(f, id) {   // כל הסרטונים בתיקייה — גם
   dpPaint();
 }
 function pageHome(p, kaTab, viTab) {   // 10/11/2026: viTab — לשונית הניתוח (רשימה משלה, כמו הקריוקי)
-  const pon = apiMode() ? ui.api.online > 0 : !!store.conn;
-  const pill = btn('st-cpill' + (pon ? ' on' : ''), null, () => go('eng'), 'cpill');
-  const lbl = apiMode() ? T('studioConnApiOn') : store.conn ? T('studioConnOn') : T('studioConnPill');
-  // 29/10/2026 (בקשת המשתמש — אותו עיצוב של בועות ההדר, לפי ת־עיצוב): בהדר — כיתוב קטן (נקודה + השרת/Claude) והמצב מודגש מתחתיו
-  if (SA && SA.shell) {
-    const cap = h('span', 'sub-cap'); cap.append(h('i'), document.createTextNode(apiMode() ? T('studioCapSrv') : T('studioCapClaude')));
-    pill.append(cap, h('b', 'sub-val', pon ? T('studioVOn') : apiMode() ? T('studioVOff') : T('studioVConnect')));
-    pill.setAttribute('aria-label', lbl);
-  } else pill.append(h('i'), h('span', null, lbl));
-  if (SA && SA.shell) { SA.shell.setStatus(pill); p.append(shellKeep && shellKeep.hdr ? (shellKeep.ph = h('i')) : SA.shell.el); }   // עצמאי: ההדר המשותף — הלוגו של Studio במקום הכותרת, הקפסולה בהדר
-  else p.append(navBar({ back: 'THE SNOWBALL', end: pill, go: SA ? () => { appGo(SA.home || './'); } : null }), large(T('studioTitle')));
+  if (SA && SA.shell) { SA.shell.setStatus(stPill()); p.append(shellKeep && shellKeep.hdr ? (shellKeep.ph = h('i')) : SA.shell.el); }   // עצמאי: ההדר המשותף — הלוגו של Studio במקום הכותרת, הקפסולה בהדר
+  else p.append(navBar({ back: 'THE SNOWBALL', end: stPill(), go: SA ? () => { appGo(SA.home || './'); } : null }), large(T('studioTitle')));
   const ab = accessBanner(); if (ab) p.append(ab);
   const hb = haltBanner(); if (hb) p.append(hb);   // v367: מתג החירום פעיל — כאן רואים למה עבודות לא מתחילות
   const mb = majorBanner(); if (mb) p.append(mb);   // v371: תקלה רחבה — במקום הבאנר של ההתראות (היא כבר אומרת את החשוב)
@@ -7846,7 +7863,7 @@ function lbSkel() {
   return g;
 }
 function pageLib(p) {
-  p.append(navBar({ back: T('studioBack'), title: T('studioLibT'), coll: true }), large(T('studioLibT')));
+  stHead(p, T('studioLibT'));
   if (!driveOk()) { p.append(h('div', 'st-empty st-empty-sm', T('studioDriveNoCfg'))); return; }
   if (!store.drive || !store.drive.connected || lb.st === 'conn') {
     p.append(h('div', 'st-empty st-empty-sm', T('studioLibConnT')));
@@ -9503,8 +9520,8 @@ function pageTower(p) {
       : last ? T('studioUtLast', { a: opsAgo(last.srv.ended) }) : T('studioUtHelloS')));
   hero.append(hi, ht);
   const dt = new Date();
-  p.append(navBar({ back: T('studioBack'), title: T('studioTwT'), coll: true }), large(T('studioTwT')),
-    h('p', 'st-ut-date', dt.toLocaleDateString(uiLang() === 'en' ? 'en-US' : 'he-IL', { weekday: 'long', day: 'numeric', month: 'long' })));
+  stHead(p, T('studioTwT'));
+  p.append(h('p', 'st-ut-date', dt.toLocaleDateString(uiLang() === 'en' ? 'en-US' : 'he-IL', { weekday: 'long', day: 'numeric', month: 'long' })));
   if (ui.access === 'ok') p.append(hero);   // לא מחובר — הבאנר שמתחת מסביר; בלי "הכל עובד" שסותר אותו
   const ab = accessBanner(); if (ab) p.append(ab);
   const hb = haltBanner(); if (hb) p.append(hb);
@@ -12980,7 +12997,8 @@ function render(kind, still, pre) {     // kind: none (ציור מחדש במק�
   p.dataset.v = ui.view;   // תצוגת מחשב (11/11/2026): הרוחב לפי סוג הדף — לוחות רחבים, טפסים ופרטים בעמודת קריאה (desktop.css)
   /* 03/11/2026 (סבב קפיצות 10): ציור במקום — בכל הדפים, לא רק בבית. ראו pageKeep */
   const oldPg = kind === 'none' ? root.querySelector(':scope > .st-page') : null;
-  const homeV = ui.view === 'home' || ui.view === 'ka' || ui.view === 'vi';
+  // 18/12/2026: ששת טאבי החוגה חולקים את אותו הדר — בציור מחדש הוא נשאר במקומו (בלי קפיצה ובלי איפוס ההתכווצות)
+  const homeV = ui.view === 'home' || ui.view === 'ka' || ui.view === 'vi' || ui.view === 'act' || ui.view === 'lib' || ui.view === 'tower';
   shellKeep = oldPg ? { ph: null, old: oldPg, map: new Map(), hdr: !!(homeV && SA && SA.shell && oldPg.contains(SA.shell.el)) } : null;
   if (ui.view === 'new') pageForm(p, false);
   else if (ui.view === 'edit') pageForm(p, true);

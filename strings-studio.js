@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2763 מפתחות מתוך 7418) */
+/* המחרוזות של studio (2762 מפתחות מתוך 7418) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -410,7 +410,6 @@ he: {
   "studioBStuck": "נעצרה",
   "studioBUp": "מעלה",
   "studioBViRun": "בניתוח",
-  "studioBack": "חזרה",
   "studioBenchCopied": "נתוני המדידה הועתקו — אפשר להדביק בסשן הפיתוח",
   "studioBenchCopy": "העתקת נתוני המדידה",
   "studioBgNote": "ממשיך גם כשסוגרים את Studio",
@@ -3175,7 +3174,6 @@ en: {
   "studioBStuck": "Stopped",
   "studioBUp": "Uploading",
   "studioBViRun": "Analyzing",
-  "studioBack": "Back",
   "studioBenchCopied": "Measurement data copied — paste it in the dev session",
   "studioBenchCopy": "Copy measurement data",
   "studioBgNote": "continues even if you close Studio",
