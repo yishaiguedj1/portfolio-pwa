@@ -128,7 +128,7 @@ html[data-lib-vt="fade"]::view-transition-new(lib-root) { animation: vtFadeIn .2
 .rd-acts { display: flex; gap: 4px; }
 .rd-ic { width: 40px; height: 40px; display: grid; place-items: center; color: var(--rd-ink) !important; }
 .rd-ic svg { width: 24px; height: 24px; }
-.rd-aa { width: auto; padding: 0 8px; display: inline-flex; align-items: baseline; justify-content: center; font: 700 19px/1 -apple-system, system-ui, sans-serif !important; letter-spacing: -.5px; }
+.rd-aa { font: 700 19px/1 -apple-system, system-ui, sans-serif !important; letter-spacing: -.5px; }   /* v354: ה-Aa עטוף ב-span — פריט grid יחיד, כך ש-place-items של .rd-ic ממרכז אותו ו-A/a על קו בסיס אחד */
 .rd-aa small { font-size: 14px; }
 .rd-chap { font-size: 13px; color: var(--rd-ink2); text-align: center; margin-bottom: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* v331: ציר ההתקדמות (Apple + קינדל): מסילה דקה שמתמלאת בכיוון הספר, אגודל לבן עגול; סימניות על הציר; תצוגה מקדימה מעל האגודל */
