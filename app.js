@@ -1896,6 +1896,8 @@ he: {
   mtTotal: 'סה״כ',
   mtShadowed: 'לא נספר — {sym} מוזנת לפי מחיר ממוצע',
   kvRealized: 'רווח ממומש',
+  kvFromSells: 'מ־{n} מכירות',
+  kvFromSell: 'ממכירה אחת',
   kvTotRet: 'תשואה כוללת',
   mtManageHint: 'המניה מנוהלת לפי עסקאות — הכמות והמחיר הממוצע מחושבים מהן.',
   btnManageTrades: 'עסקאות',
@@ -3805,6 +3807,8 @@ en: {
   mtTotal: 'Total',
   mtShadowed: 'Not counted — {sym} is entered by average price',
   kvRealized: 'Realized P&L',
+  kvFromSells: 'from {n} sales',
+  kvFromSell: 'from 1 sale',
   kvTotRet: 'Total return',
   mtManageHint: 'This stock is tracked by trades — quantity and average price are computed from them.',
   btnManageTrades: 'Trades',
@@ -8277,8 +8281,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.233.0';
-const APP_VERSION = 'v935';
+const APP_RELEASE = '2.233.1';
+const APP_VERSION = 'v936';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -18537,7 +18541,9 @@ function kvGridHTML(p, m) {
         if (tot === null || m.gl === null) return '';
         const sgn = (v) => (Math.abs(v) < 0.005 ? '' : v > 0 ? 'pos' : 'neg');
         const rz = tot - m.gl;
-        return kvHTML(t('kvRealized'), fmtSignedMoney(toCur(rz), cur), sgn(rz)) +
+        const ns = rows.filter((x) => x.side === 'SELL').length;
+        return kvHTML(t('kvRealized'), fmtSignedMoney(toCur(rz), cur), sgn(rz),
+          ns === 1 ? t('kvFromSell') : t('kvFromSells').replace('{n}', ltrNum(String(ns)))) +
           kvHTML(t('kvTotRet'), fmtSignedMoney(toCur(tot), cur), sgn(tot), fmtPct(r.pct, true), sgn(tot));
       } catch (e) { return ''; }   // שורה אחת לא מפילה את הכרטיס
     })() +

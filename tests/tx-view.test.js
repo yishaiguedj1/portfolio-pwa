@@ -141,6 +141,13 @@ ok(/function txRetFor\(sym\)[\s\S]{0,300}txReturnOf\(sym, rows, txHeld\(sym\)/.t
   const css2 = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   ok(!/:not\(:has\(\.v2\)\) \{ justify-content: center/.test(css2),
     'אריח בלי שורת אחוז — נשאר מיושר לשכניו (המרכוז הוציא אותו מהמרכז)');
+  // 18/12/2026: ובמקום להזיז אותו — השורה השלישית מתמלאת במספר המכירות, כך שארבע התיבות
+  // בשורה זהות במבנה והנתון נשאר על אותו פיקסל כמו שכניו.
+  {
+    const blk = (app.match(/const ns = rows\.filter[\s\S]{0,400}?kvHTML\(t\('kvTotRet'\)/) || [''])[0];
+    ok(/x\.side === 'SELL'\)\.length/.test(blk), 'רווח ממומש: מספר המכירות נספר מהעסקאות');
+    ok(/ns === 1 \? t\('kvFromSell'\) : t\('kvFromSells'\)/.test(blk), 'רווח ממומש: לשון יחיד למכירה אחת');
+  }
 }
 // הקווים המפרידים נגזרים מ־3 עמודות; ב־4 הם נופלים באמצע השורה — ולכן מוגדרים מחדש
 {
@@ -178,7 +185,7 @@ ok(/function openTradeSheet\(opts\)[\s\S]{0,400}modalPush\(closeTradeSheet\)/.te
 ok(/data-mt="' \+ esc\(r\.id\)/.test(app) && /const ed = r\.src === 'manual'/.test(app), 'רק עסקה ידנית נלחצת לעריכה (IBKR לקריאה בלבד)');
 ok(/.mt-del[\s\S]{0,200}color: var\(--loss\)/.test(css) && /\.tx-co-list \{[^}]*var\(--gl-card\)/.test(css), 'CSS: זכוכית, מחיקה באדום');
 ok(!/\.tx-[\w-]+[^{}]*\{[^}]*(margin|padding)-(left|right)|\.tx-[\w-]+[^{}]*\{[^}]*text-align: (left|right)/.test(css), 'CSS: יישור לוגי בלבד');
-for (const k of ['txByCo', 'txByYr', 'txAll', 'txCount', 'txCount1', 'txCos', 'txCos1', 'txShares', 'txSoldOut', 'txBuys', 'txSells', 'txFees', 'txAfter', 'txNewest', 'txOldest', 'txAddFor', 'txReturn', 'kvTotRet', 'txSince', 'txWithDiv', 'txSearchPh', 'txNoMatch', 'mtDelBtn', 'mtTotal', 'txViewAria', 'txYearAria'])
+for (const k of ['txByCo', 'txByYr', 'txAll', 'txCount', 'txCount1', 'txCos', 'txCos1', 'txShares', 'txSoldOut', 'txBuys', 'txSells', 'txFees', 'txAfter', 'txNewest', 'txOldest', 'txAddFor', 'txReturn', 'kvTotRet', 'txSince', 'txWithDiv', 'txSearchPh', 'txNoMatch', 'mtDelBtn', 'mtTotal', 'txViewAria', 'txYearAria', 'kvFromSells', 'kvFromSell'])
   ok((app.match(new RegExp('\\n  ' + k + ': \'', 'g')) || []).length === 2, 'מחרוזת בעברית ובאנגלית: ' + k);
 
 console.log('\n' + n + ' בדיקות עברו');
