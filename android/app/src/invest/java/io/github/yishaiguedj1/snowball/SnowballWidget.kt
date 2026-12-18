@@ -228,7 +228,7 @@ private fun Content(context: Context, model: WidgetModel?, logos: Map<String, Bi
         Box(GlanceModifier.fillMaxWidth().padding(top = ng.p.dp), contentAlignment = Alignment.TopCenter) {
             Image(
                 ImageProvider(R.drawable.widget_logo), contentDescription = lc.getString(R.string.app_name),
-                modifier = GlanceModifier.size(ng.L.dp).clickable(actionStartActivity(tabIntent(context, "stocks"))),
+                modifier = GlanceModifier.size(ng.L.dp).clickable(actionStartActivity(tabIntent(context, "stocks")), R.drawable.ripple_logo),
             )
         }
     }
@@ -251,7 +251,7 @@ private fun Header(lc: Context, d: Dirn, fx: Fx?, updated: Long, logo: (@Composa
                 // עיגול זכוכית, הסמל בצבע הטקסט — כמו כפתורי ההדר ב־Invest
                 Box(
                     GlanceModifier.width((36 + 2 * G.S).dp).height((36 + G.T + G.B3).dp).background(ImageProvider(R.drawable.glass_circle))
-                        .padding(top = G.T.dp, bottom = G.B3.dp).clickable(actionRunCallback<RefreshAction>()),
+                        .padding(top = G.T.dp, bottom = G.B3.dp).clickable(actionRunCallback<RefreshAction>(), R.drawable.ripple_circle),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(ImageProvider(R.drawable.ic_widget_refresh), contentDescription = lc.getString(R.string.wRefresh),
@@ -292,7 +292,7 @@ private fun Card(context: Context, lc: Context, d: Dirn, r: WidgetRow, logo: Bit
     DRow(
         d,
         GlanceModifier.fillMaxWidth().height((74 + G.CARD_T + G.CARD_B).dp).background(ImageProvider(notch?.res ?: R.drawable.glass_card))
-            .padding(start = (11 + G.CARD_S).dp, end = (11 + G.CARD_S).dp, top = G.CARD_T.dp, bottom = G.CARD_B.dp).clickable(actionStartActivity(stockIntent(context, r.sym, extra))),
+            .padding(start = (11 + G.CARD_S).dp, end = (11 + G.CARD_S).dp, top = G.CARD_T.dp, bottom = G.CARD_B.dp).clickable(actionStartActivity(stockIntent(context, r.sym, extra)), R.drawable.ripple_card),
         listOf(
             {
                 // לוגו עגול (‎.stock-logo) — דיסק לבן; התמונה בתוך העיגול (ת"א — מלאה, נחתכת לעיגול באנדרואיד 12+)
@@ -417,6 +417,7 @@ class SelectListAction : ActionCallback {
         updateAppWidgetState(context, glanceId) { it[SnowballWatchWidget.KEY_LIST] = id; it[SnowballWidget.KEY_STAMP] = System.nanoTime() }
         SnowballWatchWidget().update(context, glanceId)
         if (WidgetStore.watchModel(context, id) == null) WidgetRefresh.now(context)
+        WidgetRefresh.holdForDraw()
     }
 }
 
@@ -431,7 +432,7 @@ private fun WatchContent(context: Context, lists: List<WatchList>, sel: WatchLis
             Header(lc, d, model?.fx, updated) {
                 Image(
                     ImageProvider(R.drawable.widget_logo), contentDescription = lc.getString(R.string.app_name),
-                    modifier = GlanceModifier.size(80.dp).clickable(actionStartActivity(tabIntent(context, "wishlist", sel?.id))),
+                    modifier = GlanceModifier.size(80.dp).clickable(actionStartActivity(tabIntent(context, "wishlist", sel?.id)), R.drawable.ripple_logo),
                 )
             }
             if (lists.isNotEmpty()) WatchTabs(d, lang, lists, sel)
@@ -481,12 +482,15 @@ private fun WatchTabs(d: Dirn, lang: String, lists: List<WatchList>, sel: WatchL
     DRow(d, GlanceModifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 0.dp, bottom = 4.dp), parts)
 }
 
+/* 17/12/2026 (בקשת המשתמש): אנדרואיד מצייר לכל clickable את selectableItemBackground — ריבוע אפור
+   שנמרח סביב הטאב (ונשאר רגע גם אחרי שהחלון זז, על הטאב שתפס את המקום). rippleOverride מחליף אותו
+   בגוון בצורת הזכוכית עצמה (res/drawable/ripple_*.xml — אותם שוליי צל כמו ב־tools/widget-glass.js). */
 @Composable
 private fun RowScope.TabChip(l: WatchList, on: Boolean) {
     Box(
         // 30/09/2026 (בקשת המשתמש): טאבים גדולים ונוחים ללחיצה — 44dp (היה 32), טקסט 15 (היה 13)
         GlanceModifier.defaultWeight().height((44 + G.T + G.B4).dp).background(ImageProvider(if (on) R.drawable.glass_tab_on else R.drawable.glass_tab))
-            .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to l.id))),
+            .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to l.id)), R.drawable.ripple_tab),
         contentAlignment = Alignment.Center,
     ) {
         Text(l.name, modifier = GlanceModifier.padding(start = 8.dp, end = 8.dp),
@@ -498,7 +502,7 @@ private fun RowScope.TabChip(l: WatchList, on: Boolean) {
 private fun TabArrow(glyph: String, target: String) {
     Box(
         GlanceModifier.width((44 + 2 * G.S).dp).height((44 + G.T + G.B4).dp).background(ImageProvider(R.drawable.glass_arrow))
-            .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to target))),
+            .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to target)), R.drawable.ripple_arrow),
         contentAlignment = Alignment.Center,
     ) {
         Text(glyph, style = TextStyle(color = C.on, fontSize = 22.sp, fontWeight = FontWeight.Bold), maxLines = 1)

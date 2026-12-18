@@ -229,6 +229,32 @@ R("DB.wishlist.length = 0; DB.wishlist.push({ sym: 'TSLA', name: 'Tesla' }, { sy
   ok(/R\.drawable\.glass_tab_on else R\.drawable\.glass_tab/.test(kt) && /color = if \(on\) C\.onPrimary else C\.on/.test(kt) && /val onPrimary = ColorProvider\(Color\(0xFF06281A\)/.test(kt), 'ווידג׳ט: טאבים — הנבחר טיפה ירוקה, השאר זכוכית');
   ok(/private fun FxPill[\s\S]{0,1200}?R\.drawable\.glass_pill/.test(kt), 'ווידג׳ט: שער הדולר בקפסולת זכוכית בשורה אחת');
   ok(/Header\(lc, d, model\?\.fx, updated\) \{[\s\S]{0,200}?size\(80\.dp\)/.test(kt) && /top = 0\.dp, bottom = 4\.dp\), parts\)/.test(kt), 'ווידג׳ט המעקב: הלוגו בתוך הכותרת — לא חופף לטאבים');
+
+  // 17/12/2026 (בקשת המשתמש): בלי ריבוע הסימון של אנדרואיד — לכל clickable גוון לחיצה בצורת הרכיב
+  const ripples = { ripple_tab: [2, 1, 4], ripple_arrow: [2, 1, 4], ripple_circle: [2, 1, 3], ripple_card: [3, 1, 6] };
+  const shadows = { ripple_tab: 'glass_tab', ripple_arrow: 'glass_arrow', ripple_circle: 'glass_circle', ripple_card: 'glass_card' };
+  const badRip = [];
+  for (const [n2, [sx, t, b]] of Object.entries(ripples)) {
+    const f = path2.join(res, 'drawable', n2 + '.xml');
+    if (!fs2.existsSync(f)) { badRip.push(n2 + ':חסר'); continue; }
+    const x = fs2.readFileSync(f, 'utf8');
+    // אותם שוליי צל כמו התמונה המקבילה ב־tools/widget-glass.js — אחרת הגוון יוצא מהזכוכית
+    const m2 = gtool.match(new RegExp("\\['" + shadows[n2] + "', \\d+, \\d+, \\d+, \\{ t: (\\d+), s: (\\d+), b: (\\d+) \\}"));
+    if (!m2 || +m2[2] !== sx || +m2[1] !== t || +m2[3] !== b) badRip.push(n2 + ':שוליים');
+    if (!x.includes('insetLeft="' + sx + 'dp"') || !x.includes('insetTop="' + t + 'dp"') || !x.includes('insetBottom="' + b + 'dp"')) badRip.push(n2 + ':inset');
+    if (!/<ripple[\s\S]*@android:id\/mask/.test(x)) badRip.push(n2 + ':mask');
+  }
+  ok(!badRip.length, 'ווידג׳ט: גוון הלחיצה בצורת הזכוכית, באותם שוליי צל' + (badRip.length ? ' — ' + badRip.join(' ') : ''));
+  const noRipple = (kt.match(/\.clickable\(actionRunCallback<SelectListAction>\([^)]*\)\)(?!,)/g) || []).length;
+  ok(!noRipple && /LIST_PARAM to l\.id\)\), R\.drawable\.ripple_tab\)/.test(kt) && /LIST_PARAM to target\)\), R\.drawable\.ripple_arrow\)/.test(kt),
+    'ווידג׳ט המעקב: לטאב ולחץ יש rippleOverride — בלי ריבוע הסימון');
+  ok(/R\.drawable\.ripple_card\)/.test(kt) && /R\.drawable\.ripple_circle\)/.test(kt) && (kt.match(/R\.drawable\.ripple_logo\)/g) || []).length === 2,
+    'ווידג׳ט: גם הכרטיס, כפתור הרענון והלוגו — בלי ריבוע');
+  // 17/12/2026: update() לא ממתין לציור — בלי החזקה הלחיצה הראשונה (אחרי שהווידג'ט ישן) נבלעת
+  const wr = fs2.readFileSync(path2.join(__dirname, '..', 'android/app/src/invest/java/io/github/yishaiguedj1/snowball/WidgetRefresh.kt'), 'utf8');
+  ok(/suspend fun holdForDraw\(\) = delay\(DRAW_MS\)/.test(wr) && /SnowballWatchWidget\(\)\.update\(c, id\)\s*\n\s*\}\s*\n\s*holdForDraw\(\)/.test(wr)
+    && /SnowballWatchWidget\(\)\.update\(context, glanceId\)[\s\S]{0,200}?WidgetRefresh\.holdForDraw\(\)/.test(kt),
+    'ווידג׳ט: אחרי update מחזיקים את התהליך עד שהציור נשלח');
 }
 
 // v278: סימבול התצוגה בווידג׳ט = באפליקציה לכל נכס בקטלוג (BRENT, SPX, BTC, USD/ILS…)

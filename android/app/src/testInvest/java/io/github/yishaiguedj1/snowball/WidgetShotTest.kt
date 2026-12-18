@@ -68,7 +68,33 @@ class WidgetShotTest {
             .commit()
     }
 
-    private fun shoot(c: Context, w: GlanceAppWidget, name: String, wDp: Int, hDp: Int) = runBlocking {
+    /** 17/12/2026: מאמת שהגוון שהעברנו ב־rippleOverride באמת מגיע לתצוגה שאנדרואיד מצייר — במקום ריבוע הסימון
+     *  (`glance_ripple` = selectableItemBackground). את הלחיצה עצמה אי אפשר לצייר כאן: RippleDrawable צריך פריים חי. */
+    private fun assertTabRipple(host: View, d: Float) {
+        var tabs = 0
+        var ours = 0
+        fun find(x: View) {
+            // הטאבים והחצים: הרכיבים הלחיצים בגובה 49dp (44 + שוליי הצל 1 ו־4)
+            if (x.isClickable && Math.abs(x.height - 49 * d) < 2 * d) {
+                tabs++
+                // הגוון שלנו: <inset> סביב <ripple> (ripple_*.xml). ברירת המחדל של Glance היא layer-list
+                // עם selectableItemBackground — ריבוע, ולא InsetDrawable.
+                fun ripple(y: View) {
+                    val dr = (y as? android.widget.ImageView)?.drawable
+                    if (dr is android.graphics.drawable.InsetDrawable && dr.drawable is android.graphics.drawable.RippleDrawable) ours++
+                    if (y is android.view.ViewGroup) for (i in 0 until y.childCount) ripple(y.getChildAt(i))
+                }
+                ripple(x)
+            }
+            if (x is android.view.ViewGroup) for (i in 0 until x.childCount) find(x.getChildAt(i))
+        }
+        find(host)
+        println("WidgetShot ripple: לחיצים=$tabs גוונים=$ours")
+        org.junit.Assert.assertTrue("אין טאבים לבדיקה", tabs >= 3)
+        org.junit.Assert.assertEquals("לכל טאב/חץ גוון לחיצה בצורתו, לא ריבוע הסימון", tabs, ours)
+    }
+
+    private fun shoot(c: Context, w: GlanceAppWidget, name: String, wDp: Int, hDp: Int, ripple: Boolean = false) = runBlocking {
         val rv = w.compose(c, size = DpSize(wDp.dp, hDp.dp))
         val d = c.resources.displayMetrics.density
         val wPx = (wDp * d).toInt(); val hPx = (hDp * d).toInt()
@@ -102,6 +128,7 @@ class WidgetShotTest {
                 host.layout(0, 0, wPx, hPx)
             }
         }
+        if (ripple) assertTabRipple(host, d)
         val pad = (16 * d).toInt()
         val bmp = Bitmap.createBitmap(wPx + 2 * pad, hPx + 2 * pad, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
@@ -147,6 +174,8 @@ class WidgetShotTest {
             seed(c, wl[0].replace("Advanced Micro Devices", "Taiwan Semiconductor Manufacturing").replace("\"AMD\"", "\"TSM\"")); shoot(c, SnowballWidget(), "pf-$t-long", 358, 588)
             seed(c)
             shoot(c, SnowballWatchWidget(), "wl-$t", 358, 588)
+            // 17/12/2026 (בקשת המשתמש): הגוון בצורת הקפסולה במקום ריבוע הסימון — מאומת על התצוגות עצמן
+            shoot(c, SnowballWatchWidget(), "wl-$t-ripple", 358, 588, ripple = true)
             shoot(c, SnowballWidget(), "pf-$t-narrow", 300, 520)
         }
     }
