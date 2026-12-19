@@ -4,7 +4,7 @@
  * הגרסה הקודמת נשארת, והדפדפן מנסה שוב בבדיקת העדכון הבאה. לכן תוכן ו־sw.js עולים יחד, ב־PR אחד.
  */
 /* <swgen> נוצר ב־node tools/swgen.js — לא לערוך ביד. הבדיקות ושומר הפריסה משווים לקבצים */
-const CACHE_NAME = 'portfolio-pwa-v944';
+const CACHE_NAME = 'portfolio-pwa-v945';
 const HASHES = {
   "./": "fb4582c0d4ab496a68c00cc75290db4a",
   "./index.html": "fb4582c0d4ab496a68c00cc75290db4a",
@@ -14,7 +14,7 @@ const HASHES = {
   "./academy-glass.css": "689d316e8872779cdf9808f3cf285272",
   "./studio-glass.css": "fe1f16b58384c8591cea880a3724ee72",
   "./desktop.css": "22dcb3bea6e645027d3146b31d66712a",
-  "./app.js": "2cedf9dcc9d1eccc07a17ca3e04694d8",
+  "./app.js": "9c0d6b10f76d8ee8cce4c11f83b3fa2a",
   "./returns.js": "afe0d262348852fd10982ef2d0239545",
   "./cloud.js": "5c54d11deac10fb388956f5e1e47f452",
   "./firebase-config.js": "d3b306c873affbff8b97e6b8d60195fc",
@@ -45,12 +45,12 @@ const HASHES = {
   "./chartlib.js": "5c00c490dac1b09329fa1ce657350a9b",
   "./chart.css": "387ad0f1447575176c3ab6eb38c41479",
   "./vendor/klinecharts/klinecharts.min.js": "4202d8661b8302175751d8d072bf6d2f",
-  "./library.js": "0f7ae616ba9c80321fd6392ed9228ddc",
+  "./library.js": "60354b867a0e1e3e3c3739030c6d6d07",
   "./library.css": "fcb8e1d67018bf74ce03e53a5cb2f966",
   "./academy-data.js": "5a761be316a12e64ddb5427c02b642df",
   "./libbackup.js": "a238c4cf7877166ba8eba5cdcf6eadb8",
   "./ribbon3d.js": "0004ce220226fadce8918b975fa43282",
-  "./pagecurl.js": "0c089b75615f03f8d13a2d76725a35f6",
+  "./pagecurl.js": "0b00a678e941982d37a31719792a6055",
   "./pagetex.js": "f38ae4d98d0e1a35f14cf48cc8be9373",
   "./libadmin.js": "7fa14ea952a3a1a6ae275e6bfb7b3073",
   "./epubkit.js": "ac988e8a671a15d10b29d8d0bb6df86a",
@@ -80,7 +80,7 @@ const HASHES = {
   "./academy.html": "9c6de2f5fd2634d07d9c0e0a6dc9ebe7",
   "./academy-app.js": "8f943cfa4b1bbb60bc8d83d4304d9978",
   "./strings-academy.js": "e51b056860c4bb27ed235119549bb3b8",
-  "./core.js": "3dc45807e17e9758de45bef6aec583e2",
+  "./core.js": "3fa390a2a23535add1fb19668aaaf6a4",
   "./auth.js": "79a20d2f197b870f17eeaa23b3331620",
   "./shell.js": "767e3742dc336965f8809b930cbfbaef",
   "./logo-academy.webp": "1861cb325f7ac8b9a82f90ef41e2b940",

@@ -3818,6 +3818,9 @@ async function curlSetup(box) {
     canTurn: (dir) => { const r = rd && rd.view.renderer; return !!r && (dir > 0 ? !r.atEnd : !r.atStart); },
     renderer: () => rd && rd.view.renderer,
     bookCss: () => bookCSS(),
+    // v945: השכפול של הפרק השכן נבנה מה-URL מאפס — שחרור החיתוך חייב לחול גם עליו, אחרת האנימציה
+    // מציירת פריסה אחרת מזו שתוצג בסוף (נמדד: 2 עמודים במקום 3).
+    unclip: (doc) => { try { return readerUnclip(doc); } catch (e) { return 0; } },
     adjacent: (dir) => {                      // הפרק השכן בסדר הקריאה (מדלג על פרקים לא־לינאריים, כמו המנוע)
       const r = rd && rd.view.renderer, secs = rd && rd.book && rd.book.sections; if (!r || !secs) return null;
       const c = r.getContents()[0]; if (!c) return null;

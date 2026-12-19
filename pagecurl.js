@@ -403,6 +403,12 @@ export function createCurl(env) {
       for (const el of d.body.querySelectorAll('img, svg, video')) Object.assign(el.style, { maxHeight: (rr.height - 88) + 'px', maxWidth: '100%', objectFit: 'contain', breakInside: 'avoid' });
       Object.assign(c.fr.style, { width: size + 'px', height: rr.height + 'px' });
       try { await d.fonts.ready; } catch (e) {}
+      /* v945 (סרטון המשתמש 19/12/2026, "עדיין אותו דבר לא עובד טוב"): השכפול הזה הוא מה שהאנימציה
+         מציירת, והוא נבנה מה-URL מאפס — ולכן שחרור החיתוך (readerUnclip) לא חל עליו, גם כשהוא חל על
+         המסמך האמיתי. ה-CSS לבדו אינו מספיק: בועה מונוליטית (inline-block) נשארת כזו. נמדד: השכפול
+         חישב 2 עמודים במקום 3, כלומר האנימציה הציגה פריסה אחרת מזו שתוצג בסוף — וזו הקפיצה.
+         חייב לרוץ *לפני* חישוב n.pages, שנגזר מהטווח. */
+      if (env.unclip) { try { env.unclip(d); } catch (e) {} }
       const cs = d.defaultView.getComputedStyle(d.body);
       n.rtl = d.body.dir === 'rtl' || d.documentElement.dir === 'rtl' || cs.direction === 'rtl';
       const rg = d.createRange(); rg.selectNodeContents(d.body);
