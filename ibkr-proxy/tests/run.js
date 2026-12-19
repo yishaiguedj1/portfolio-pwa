@@ -2669,6 +2669,69 @@ function stubFetch(text, status = 200) {
         ok(rr.payload.ok && !vlOf() && !rr.payload.job.lib && SR.libSwap(SR.fromFields(db.get('studioJobs/' + LP).fields)) === null,
           'ספרייה: libDrop — העבודה כבר לא בספרייה, ובפקיעה לא תעבור לקבצים שבפח');
       }
+      /* 19/12/2026 (בקשת המשתמש: "שדברים צריכים לעבוד תמיד ברמת השרת... מהדפדפן בפלאפון ואז להמשיך מול הסטודיו במחשב"):
+         "שמירה לספרייה" בחלון ההשלמה ברקע (rdy) — נשמרת על העבודה עצמה (vlq), והשרתון יוצר את ההעתקה לבד בדיווח הסיום,
+         עם המקור הארוז ועותקי הקול שנוצרו בינתיים (כך הפריט בספרייה מקבל את הנגן המהיר) */
+      {
+        const QP = 'jLIBqueueAAAAAAAAAAAA', QF = 'R2_' + QP;
+        const qV = QF + '_aaaaaaaaaaaa', qS = QF + '_bbbbbbbbbbbb', qR = QF + '_ssssssssssss', qA = QF + '_a1aaaaaaaaaa', qB = QF + '_a2aaaaaaaaaa';
+        const jobOf = (x) => Object.assign({ id: QP, uid: 'ownerUid0001', kind: 'tr', state: 'running', created: now - 9e5, updated: now - 1e4, folder: QF, eng: 'api', rdy: now - 6e5,
+          spec: { name: 'Talk.mp4', size: 900, type: 'video/mp4', dur: 600, from: 'en', to: ['he'], mode: 'haiku-high', out: ['compact', 'srt'], eng: 'api', cap: 5 },
+          fv: { id: qR, name: 'Talk.mp4', size: 900 },
+          fo: [{ id: qV, name: 'Talk.he.compact.mp4', size: 800, k: 'compact' }, { id: qS, name: 'Talk.he.srt', size: 30, k: 'srt' }] }, x);
+        const qIt = [{ id: qV, n: 'Talk — מתורגם.mp4' }, { id: qS, n: 'Talk.he.srt' }, { id: qR, n: 'Talk (מקור).mp4' }];
+        const qM = { t: 'Talk', k: 'tr', fr: 'en', to: ['he'], d: 600, ch: [] };
+        const qDx = { f: 'libProj1234567', n: 'Talk', lib: 1, m: qM, it: qIt, a: { b: 'Talk', w: 'קול' } };
+        // המבנה: מה שנשמר בלחיצה, ומה שנבנה בסוף
+        ok(SR.normLibQ(qDx, jobOf({}), now) && SR.normLibQ(Object.assign({}, qDx, { a: null }), jobOf({}), now) === null
+          && SR.normLibQ(Object.assign({}, qDx, { a: { b: '', w: 'קול' } }), jobOf({}), now) === null, 'המתנה לספרייה: בלי תבנית שם לעותקי הקול — לא נשמרת');
+        const q0 = SR.normLibQ(qDx, jobOf({}), now);
+        ok(SR.libQDx(jobOf({ vlq: q0 })).it.map((x) => x.r).join() === 'b,s,v' && !SR.libQDx(jobOf({ vlq: q0 })).m.pl,
+          'המתנה לספרייה: בלי איכויות צפייה — נשמרים התוצרים והמקור, בלי נגן מהיר');
+        const hl = [{ id: qR, size: 700, c: 'avc1.640028', w: 1920, h: 1080 }], hla = [{ id: qA, c: 'opus', bw: 330000, abw: 300000, ch: 6, size: 9e6, d: 1 }, { id: qB, c: 'opus', bw: 140000, abw: 128000, ch: 2, size: 4e6, l: 'heb' }];
+        const full = SR.libQDx(jobOf({ vlq: q0, hl, hla, fv: { id: qR, name: 'Talk.mp4', size: 700 } }));
+        ok(full.it.map((x) => x.r).join() === 'b,s,v,a,a' && full.it[2].s === 700 && full.it[3].n === 'Talk (קול 1).mp4' && full.it[4].n === 'Talk (קול 2).mp4',
+          'המתנה לספרייה: עותקי הקול נכנסים מיד אחרי המקור, בשם מהתבנית, והמקור בגודל הארוז');
+        ok(full.m.pl && full.m.pl.a.length === 2 && full.m.pl.a[0].d === 1 && full.m.pl.a[1].l === 'heb' && !full.m.pl.a[0].l,
+          'המתנה לספרייה: pl במניפסט — שפה וברירת מחדל לכל עותק קול, בסדר של קבצי ה־a');
+        const one = SR.libQDx(jobOf({ vlq: q0, hl, hla: [hla[0]], fv: { id: qR, name: 'Talk.mp4', size: 700 } }));
+        ok(one.it[3].n === 'Talk (קול).mp4', 'המתנה לספרייה: עותק קול אחד — בלי מספר בשם (= libItems בטלפון)');
+        ok(!SR.libQDx(jobOf({ vlq: q0, hl: [{ id: qV, size: 700, c: 'avc1.640028', w: 1920, h: 1080 }], hla })).m.pl
+          && !SR.libQDx(jobOf({ vlq: q0, hl, hla, sx: now })).m.pl, 'המתנה לספרייה: המקור לא ארוז / נמחק — בלי נגן מהיר');
+        ok(SR.libQDx(jobOf({ vlq: Object.assign({}, q0, { it: [{ id: QF + '_zzzzzzzzzzzz', n: 'x' }] }) })) === null
+          && SR.libQDx(jobOf({ vlq: Object.assign({}, q0, { it: [{ id: qS, n: 'Talk.he.srt' }, { id: qS, n: 'שוב' }] }) })).it.length === 1,
+          'המתנה לספרייה: מזהה שכבר לא בעבודה יורד, כפילות יורדת');
+        ok(SR.libQView(q0).j === '' && SR.libQView(Object.assign({}, q0, { j: 'jDXchildAAAAAAAAAAAAA', e: 'bad code!' })).j === 'jDXchildAAAAAAAAAAAAA'
+          && SR.libQView(Object.assign({}, q0, { e: 'bad code!' })).e === '' && !JSON.stringify(SR.libQView(q0)).includes('Talk.he.srt'),
+          'המתנה לספרייה: הטלפון רואה רק את התיקייה, העבודה שנוצרה והשגיאה (בלי רשימת הקבצים)');
+        // המסלול המלא: לחיצה בחלון הרקע → vlq → דיווח done → עבודת ההעתקה נוצרת לבד
+        db.set('studioJobs/' + QP, { fields: SR.toFields(jobOf({})) });
+        const QW = (b) => run(Object.assign({ op: 'libWait', idToken: OWNER, job: QP }, b));
+        const qOf = () => SR.fromFields(db.get('studioJobs/' + QP).fields).vlq;
+        ok((await QW({ dx: Object.assign({}, qDx, { it: [{ id: QF + '_zzzzzzzzzzzz', n: 'x' }] }) })).statusCode === 400, 'המתנה לספרייה: רק קבצים של העבודה');
+        ok((await QW({ dx: qDx, idToken: READER })).statusCode !== 200 || !(await QW({ dx: qDx, idToken: READER })).payload.ok, 'המתנה לספרייה: רק הבעלים');
+        rr = await QW({ dx: qDx });
+        ok(rr.payload.ok && rr.payload.job.lq && rr.payload.job.lq.f === 'libProj1234567' && !rr.payload.job.lq.j && qOf() && qOf().it.length === 3,
+          'המתנה לספרייה: נשמרת על העבודה, והטלפון (כל מכשיר) רואה אותה');
+        rr = await QW({ off: true });
+        ok(rr.payload.ok && !qOf() && !rr.payload.job.lq, 'המתנה לספרייה: ביטול לפני שההעתקה יצאה לדרך');
+        await patchJobRaw(QP, { rdy: 0, state: 'done', ended: now - 1e4 });
+        ok((await QW({ dx: qDx })).statusCode === 409, 'המתנה לספרייה: העבודה כבר נגמרה — דרך "שמירה לספרייה" הרגילה (dxRun)');
+        await patchJobRaw(QP, { rdy: now - 6e5, state: 'running', ended: 0 });
+        await QW({ dx: qDx });
+        const qKey = SR.newKey();
+        await patchJobRaw(QP, { kh: SR.keyHash(qKey), kx: now + 3600e3, claimed: now, hl, hla, fv: { id: qR, name: 'Talk.mp4', size: 700 } });
+        rr = await wrk({ op: 'report', job: QP, key: qKey, done: true });
+        const kid = [...db.keys()].filter((k) => k.startsWith('studioJobs/')).map((k) => Object.assign(SR.fromFields(db.get(k).fields), { id: k.slice(11) })).find((j) => j.kind === 'dx' && j.rp === QP);
+        ok(rr.payload.ok && kid && kid.state === 'queued' && kid.spec.dx.lib === 1 && kid.spec.dx.it.length === 5 && kid.spec.dx.m.pl && qOf() && qOf().j === kid.id,
+          'המתנה לספרייה: בדיווח הסיום השרתון יוצר את ההעתקה לבד — בתור, עם עותקי הקול והנגן המהיר');
+        rr = await run({ op: 'job', idToken: OWNER, job: QP });
+        ok(rr.payload.job.lq && rr.payload.job.lq.j === kid.id, 'המתנה לספרייה: הטלפון מוצא את עבודת ההעתקה (גם ממכשיר אחר)');
+        db.delete('studioJobs/' + kid.id);
+        await patchJobRaw(QP, { vlq: Object.assign({}, qOf(), { j: '' }), state: 'running', rdy: now - 6e5, ended: 0, fo: [], fv: null, hl: null, hla: null });
+        rr = await wrk({ op: 'report', job: QP, key: qKey, done: true });
+        ok(rr.payload.ok && qOf() && qOf().e === 'lib_gone' && !qOf().j, 'המתנה לספרייה: לא נשאר קובץ לשמור — ההמתנה נסגרת עם סיבה, בלי להפיל את הדיווח');
+      }
       // 6/12/2026: שדרוג פריטי ספרייה ישנים לנגן המהיר (libFix) — עבודת dx עם fix ישר לתור; רק מניפסטים בתיקייה שלהם
       {
         driveFiles.set('oldMan12345678', { id: 'oldMan12345678', name: 'project.snb.json', size: '900', parents: ['libProj1234567'], trashed: false });

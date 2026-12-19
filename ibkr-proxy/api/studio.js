@@ -2462,6 +2462,39 @@ async function autoRecover(deps, uid, jobs, now) {
   return n;
 }
 
+/* 19/12/2026: תיקיית היעד ב־Drive — נבדקת בגישה של הסטודיו (drive.file: רק תיקייה שהאפליקציה יצרה או שנבחרה בה).
+   מחזיר את שם התיקייה כמו שהוא עכשיו, או קוד שגיאה. אותה בדיקה בשני המסלולים: dxRun מהטלפון ו־libQFire מהשרתון */
+async function dxFolder(deps, uid, fid, fallback) {
+  const t = await gdrive.accessToken(deps, uid);
+  if (!t.ok) return { error: t.error || 'gd_failed' };
+  const r = await (deps.fetch || fetch)(DRIVE + fid + '?fields=id,name,mimeType,trashed,capabilities(canAddChildren)', { headers: { Authorization: 'Bearer ' + t.token } });
+  let fm = null; try { fm = await r.json(); } catch (e) {}
+  if (r.status !== 200 || !fm || fm.trashed || fm.mimeType !== 'application/vnd.google-apps.folder' || !(fm.capabilities && fm.capabilities.canAddChildren)) return { error: 'dx_folder' };
+  return { n: S.dxName(fm.name || fallback).slice(0, 120) };
+}
+/* 19/12/2026 (בקשת המשתמש): "שמירה לספרייה" שנלחצה בחלון ההשלמה ברקע — העובד סיים עכשיו, והשרתון יוצר את עבודת ההעתקה
+   לבד. רק כאן יש את המקור הארוז ואת עותקי הקול (hl/hla מ־ladder_finish), ולכן הפריט נשמר עם הנגן המהיר. עבודת ההעתקה
+   נכנסת לתור כמו "התחל" מהטלפון (queueApi). תקלה כאן לא מפילה את הדיווח של העובד */
+async function libQFire(deps, job, now) {
+  const q = job.vlq;
+  if (!q || q.j) return false;
+  const stop = async (why) => { await patchJob(deps, job.id, { vlq: why ? Object.assign({}, q, { e: why }) : null, updated: now }); return false; };
+  if (!SR.isFolder(job.folder) || !apiJob(job) || (job.vlib && job.vlib.home)) return stop('state');
+  const dx = S.libQDx(job);
+  if (!dx) return stop('lib_gone');
+  const fol = await dxFolder(deps, job.uid, dx.f, dx.n);
+  if (fol.error) return stop(fol.error);
+  dx.n = fol.n;
+  const mine = (await listJobs(deps, job.uid)).filter((j) => j.kind === 'dx' && j.rp === job.id);
+  if (mine.some((j) => S.ACTIVE.includes(S.effState(j, now).state))) return stop(null);   // כבר רצה העתקה — ההמתנה מיותרת
+  for (const old of mine) await delDoc(deps, 'studioJobs', old.id).catch(() => null);
+  const d = S.dxJob(job, dx, S.newJobId(), job.uid, now);
+  await patchJob(deps, d.id, d);
+  const r = await queueApi(deps, job.uid, d, now);
+  if (!r.ok) { await delDoc(deps, 'studioJobs', d.id).catch(() => null); return stop(r.error || 'cap'); }
+  await patchJob(deps, job.id, { vlq: Object.assign({}, q, { j: d.id, e: '' }), updated: now });
+  return true;
+}
 /* קובץ שהעובד העלה — קיים, לא בפח, ובתיקיית העבודה ב־Drive (הלקוח של הסטודיו רואה רק מה שהאפליקציה יצרה). מחזיר את הגודל, או null */
 async function driveFileInFolder(deps, uid, folder, fid) {
   if (SR.isFolder(folder)) {   // ת4: עבודה שהקבצים שלה ב־R2 — אותה בדיקה (קיים, בתיקייה, הגודל)
@@ -3387,7 +3420,13 @@ async function worker(req, res, body, deps) {
     await patchJob(deps, id, up);
     if (libDone) {   // ההורה: "נשמר בספרייה" — כשהעותק ב־R2 יפוג, העבודה תעבור לקבצים ב־Drive (jobGc → libHome)
       const par = await readJob(deps, job.rp).catch(() => null);
-      if (par && par.uid === job.uid && par.kind === 'tr') await patchJob(deps, par.id, { vlib: Object.assign({}, libDone, { at: now }), updated: now });
+      if (par && par.uid === job.uid && par.kind === 'tr') await patchJob(deps, par.id, { vlib: Object.assign({}, libDone, { at: now }), vlq: null, updated: now });
+    }
+    // 19/12/2026 (בקשת המשתמש): "שמירה לספרייה" שנלחצה בחלון ההשלמה ברקע — העובד סיים, ועכשיו (עם המקור הארוז ועותקי
+    // הקול) השרתון יוצר את ההעתקה לבד. עבודה שנכשלה סופית — ההמתנה יורדת, שלא תישאר "ממתין" לנצח בכל המכשירים
+    if (job.kind === 'tr' && job.vlq && !job.vlq.j) {
+      if (up.state === 'done') await libQFire(deps, Object.assign({}, job, up), now).catch(() => false);
+      else if (up.state === 'failed' && !up.rw) await patchJob(deps, id, { vlq: null, updated: now }).catch(() => {});
     }
     if (up.state === 'done' || up.state === 'failed') await learnSave(deps, Object.assign({}, job, up), now);
     if (spent > 0) await monthSpend(deps, job.uid, spent, now);   // מצב API: העלות נספרת בתקציב החודשי של המשתמש
@@ -4910,6 +4949,27 @@ async function handler(req, res, deps = {}) {
       await patchJob(deps, r.id, r);
       return res.status(200).json({ ok: true, job: view(r) });
     }
+    if (op === 'libWait') {
+      // 19/12/2026 (בקשת המשתמש): "שמירה לספרייה" בזמן שהעובד משלים ברקע (rdy — בטלפון כתוב "התרגום מוכן!"). הכוונה
+      // נשמרת על העבודה עצמה (vlq) והשרתון יוצר את ההעתקה לבד בסיום (libQFire) — גם כשהסטודיו סגור, וגם כשממשיכים
+      // ממכשיר אחר (הטלפון קורא srv.lq). התוצרים והמניפסט נבנים כאן; עותקי הקול ו־pl מתווספים בסוף, כשהם קיימים.
+      // off: ביטול ההמתנה (בחרת תיקייה לא נכונה) — רק לפני שההעתקה יצאה לדרך
+      if (job.kind !== 'tr' || !SR.isFolder(job.folder) || !apiJob(job)) return res.status(409).json({ ok: false, error: 'state' });
+      if (body.off === true) {
+        if (job.vlq && !job.vlq.j) { await patchJob(deps, job.id, { vlq: null, updated: now }); return res.status(200).json({ ok: true, job: view(Object.assign({}, job, { vlq: null })) }); }
+        return res.status(200).json({ ok: true, job: view(job) });
+      }
+      if (!(job.rdy && st === 'running')) return res.status(409).json({ ok: false, error: 'state' });   // כבר נגמר (או עוד רץ) — "שמירה לספרייה" הרגילה (dxRun)
+      if (job.vlib) return res.status(409).json({ ok: false, error: job.vlib.home ? 'lib_home' : 'lib_have' });
+      if ((await readStats(deps, uid)).halt) return res.status(409).json({ ok: false, error: 'halted' });
+      const q = S.normLibQ(body.dx, job, now);
+      if (!q) return res.status(400).json({ ok: false, error: 'bad_params' });
+      const fq = await dxFolder(deps, uid, q.f, q.n);   // התיקייה נבדקת עכשיו — התשובה בטלפון אמיתית, לא הבטחה שתיכשל בסוף
+      if (fq.error) return res.status(200).json({ ok: false, error: fq.error });
+      q.n = fq.n;
+      await patchJob(deps, job.id, { vlq: q, updated: now });
+      return res.status(200).json({ ok: true, job: view(Object.assign({}, job, { vlq: q })) });
+    }
     if (op === 'dxRun') {
       // 26/10/2026 (בקשת המשתמש): התוצרים מ־R2 לתיקייה שבחרת ב"הסרטונים שלי" ב־Drive — העובד בשרת מעתיק, הסרטון לא עובר
       // בטלפון. התיקייה נבדקת בגישה של הסטודיו (drive.file — רק תיקייה שהאפליקציה יצרה / שנבחרה בה)
@@ -4919,17 +4979,15 @@ async function handler(req, res, deps = {}) {
       if (isLib && job.vlib && job.vlib.home) return res.status(409).json({ ok: false, error: 'lib_home' });
       const dx = isLib ? S.normLibDx(body.dx, job) : S.normDx(body.dx, job.fo);
       if (!dx) return res.status(400).json({ ok: false, error: 'bad_params' });
-      const t = await gdrive.accessToken(deps, uid);
-      if (!t.ok) return res.status(200).json({ ok: false, error: t.error || 'gd_failed' });
-      const r = await (deps.fetch || fetch)(DRIVE + dx.f + '?fields=id,name,mimeType,trashed,capabilities(canAddChildren)', { headers: { Authorization: 'Bearer ' + t.token } });
-      let fm = null; try { fm = await r.json(); } catch (e) {}
-      if (r.status !== 200 || !fm || fm.trashed || fm.mimeType !== 'application/vnd.google-apps.folder' || !(fm.capabilities && fm.capabilities.canAddChildren)) return res.status(200).json({ ok: false, error: 'dx_folder' });
-      dx.n = S.dxName(fm.name || dx.n).slice(0, 120);
+      const fol = await dxFolder(deps, uid, dx.f, dx.n);
+      if (fol.error) return res.status(200).json({ ok: false, error: fol.error });
+      dx.n = fol.n;
       const all = (await listJobs(deps, uid)).filter(userJob);
       if (all.some((j) => j.kind === 'dx' && j.rp === job.id && S.ACTIVE.includes(S.effState(j, now).state))) return res.status(409).json({ ok: false, error: 'dx_busy' });
       for (const old of all.filter((j) => j.kind === 'dx' && j.rp === job.id && S.FINAL.includes(S.effState(j, now).state))) await delDoc(deps, 'studioJobs', old.id);
       const d = S.dxJob(job, dx, S.newJobId(), uid, now);
       await patchJob(deps, d.id, d);
+      if (job.vlq) await patchJob(deps, job.id, { vlq: null, updated: now }).catch(() => {});   // 19/12/2026: העתקה שיוצאת עכשיו מבטלת המתנה של השרתון (libQFire)
       return res.status(200).json({ ok: true, job: view(d) });
     }
     if (op === 'libDrop') {
