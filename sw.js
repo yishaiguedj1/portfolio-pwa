@@ -4,7 +4,7 @@
  * הגרסה הקודמת נשארת, והדפדפן מנסה שוב בבדיקת העדכון הבאה. לכן תוכן ו־sw.js עולים יחד, ב־PR אחד.
  */
 /* <swgen> נוצר ב־node tools/swgen.js — לא לערוך ביד. הבדיקות ושומר הפריסה משווים לקבצים */
-const CACHE_NAME = 'portfolio-pwa-v945';
+const CACHE_NAME = 'portfolio-pwa-v946';
 const HASHES = {
   "./": "fb4582c0d4ab496a68c00cc75290db4a",
   "./index.html": "fb4582c0d4ab496a68c00cc75290db4a",
@@ -14,7 +14,7 @@ const HASHES = {
   "./academy-glass.css": "689d316e8872779cdf9808f3cf285272",
   "./studio-glass.css": "fe1f16b58384c8591cea880a3724ee72",
   "./desktop.css": "22dcb3bea6e645027d3146b31d66712a",
-  "./app.js": "9c0d6b10f76d8ee8cce4c11f83b3fa2a",
+  "./app.js": "c02f00b920636fb0795356bfe2267412",
   "./returns.js": "afe0d262348852fd10982ef2d0239545",
   "./cloud.js": "5c54d11deac10fb388956f5e1e47f452",
   "./firebase-config.js": "d3b306c873affbff8b97e6b8d60195fc",
@@ -80,7 +80,7 @@ const HASHES = {
   "./academy.html": "9c6de2f5fd2634d07d9c0e0a6dc9ebe7",
   "./academy-app.js": "8f943cfa4b1bbb60bc8d83d4304d9978",
   "./strings-academy.js": "e51b056860c4bb27ed235119549bb3b8",
-  "./core.js": "3fa390a2a23535add1fb19668aaaf6a4",
+  "./core.js": "9213903ab95745235f1e479947d417cd",
   "./auth.js": "79a20d2f197b870f17eeaa23b3331620",
   "./shell.js": "767e3742dc336965f8809b930cbfbaef",
   "./logo-academy.webp": "1861cb325f7ac8b9a82f90ef41e2b940",
@@ -90,9 +90,9 @@ const HASHES = {
   "./apple-touch-academy.png": "75c0b94a544390ed9ae20cc3f86f0ead",
   "./favicon-academy-48.png": "f6cbfb6ef0edd6cb50bfd3ab8cb69ce2",
   "./studio.js": "6d56b9140e7f9ea47e02b1678d283dd0",
-  "./studio.css": "3a0dbe0ba1786beba8cdd095a7a1afd8",
+  "./studio.css": "fc9ccf5a7bd2cfe1751d0d27270f9642",
   "./studionet.js": "45ac39bcc1c0432636f7a1396cf8bb66",
-  "./studioplay.js": "fa13dec4bee26a2430fdc6605a0a6fd3",
+  "./studioplay.js": "37cd1d255e5735c2174cf9853ff305fb",
   "./studiovi.js": "6543f44c9027953030efd525f36aa887",
   "./studiospk.js": "d2da9bbef05bf9bfcd5b14bfd24b476a",
   "./studiosubs.js": "1eeb2f09271dd3288b3144bbf466e128",

@@ -1053,7 +1053,7 @@ export function createPlayer(opts) {
   const curLang = () => { const i = audNow(), L = audList(); return i >= 0 && L[i] ? L[i].l || '' : ''; };
   const ccAuto = () => (orig ? (cues.length ? 'he' : 'off') : autoCc(curLang(), cues.length > 0, !!opts.burned, opts.subLang));
   const savePref = (p) => { pref = normTrackPref(Object.assign({}, pref, p)); if (opts.onPref) opts.onPref(pref); };
-  let cc = orig ? ccAuto() : resolveCc(pref.cc, autoCc('', (opts.cues || []).length > 0, !!opts.burned, opts.subLang), (opts.cues || []).some((c) => c.en), !!opts.burned), hideT = 0, lastTap = 0, tapT = 0, dragging = false, destroyed = false, seekP = -1, seekT = 0;
+  let cc = orig ? ccAuto() : resolveCc(pref.cc, autoCc('', (opts.cues || []).length > 0, !!opts.burned, opts.subLang), (opts.cues || []).some((c) => c.en), !!opts.burned), hideT = 0, lastTap = 0, tapT = 0, dragging = false, destroyed = false, seekP = -1, seekT = 0, revealAt = 0;
   const wrap = el('div', 'st-pl' + (opts.burned ? ' burned' : '')); wrap.dir = 'ltr';
   const v = el('video', 'st-pl-v'); v.playsInline = true; v.preload = 'metadata'; v.setAttribute('playsinline', '');
   // 21/10/2026 (בקשת המשתמש — לפי ת־נגן): תמונה לפני הניגון. קפיצה לנקודה (seek) מורידה אותה ומציגה את הפריים של הנקודה
@@ -1070,8 +1070,15 @@ export function createPlayer(opts) {
   const hdB = el('span', 'st-pl-hd', 'HD'); hdB.hidden = true; gearB.append(hdB);
   const menu = el('div', 'st-pl-menu'); menu.hidden = true; menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-label', T('studioPlSettings'));
   menu.addEventListener('click', (e) => { e.stopPropagation(); if (e.target === menu) closeMenu(); });
+  // 19/12/2026 (בקשת המשתמש — לפי ת־נגן): הגדלה = מסך מלא אופקי תמיד; הקטנה = חזרה לעמוד האנכי הרגיל (oriLock/oriBack)
   const fsB = ib('fs', 'full', T('studioPlFull'), () => {
-    try { if (document.fullscreenElement) document.exitFullscreen(); else wrap.requestFullscreen && wrap.requestFullscreen(); } catch (e) {}
+    try {
+      if (document.fullscreenElement) { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); return; }
+      if (!wrap.requestFullscreen) return;
+      oriWas = winTall();   // העמוד היה אנכי לפני ההגדלה — אליו חוזרים ביציאה
+      const p = wrap.requestFullscreen({ navigationUI: 'hide' });
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
   });
   // 25/10/2026: סימון כתובית (המשוב שלך) — רק כשהדף ביקש (opts.onFlag); נשמר רק מזהה הכתובית, בלי טקסט
   let flags = new Set(Array.isArray(opts.flags) ? opts.flags : []), ftT = 0;
@@ -1665,7 +1672,30 @@ export function createPlayer(opts) {
   }
   function uiLang() { return (typeof document !== 'undefined' && document.documentElement.lang) || 'he'; }
   function closeMenu() { menu.hidden = true; wrap.classList.remove('menu'); poke(); }
-  wrap.addEventListener('fullscreenchange', () => { if (!menu.hidden) closeMenu(); });
+  // 19/12/2026 (בקשת המשתמש — לפי ת־נגן): מסך מלא = אופקי. הנעילה חייבת לקרות כשכבר במסך מלא, לכן היא על האירוע עצמו
+  // (גם כשיוצאים ב"חזור" של המערכת). סרטון לאורך נשאר לאורך. בדפדפן שלא תומך — ה־lock נכשל בשקט והכול כמו קודם.
+  let oriWas = false, oriHeld = false, oriT = 0;
+  const scrOri = () => { try { return (typeof screen !== 'undefined' && screen.orientation) || null; } catch (e) { return null; } };
+  const winTall = () => typeof window !== 'undefined' && window.innerHeight >= window.innerWidth;
+  function oriLock() {
+    const o = scrOri(); if (!o || !o.lock) return;
+    const tall = v.videoWidth > 0 && v.videoHeight > v.videoWidth;
+    oriHeld = true;
+    try { const p = o.lock(tall ? 'portrait' : 'landscape'); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  }
+  function oriBack() {
+    const o = scrOri(); clearTimeout(oriT);
+    if (!o || !oriHeld) return;
+    oriHeld = false;
+    const free = () => { try { if (o.unlock) o.unlock(); } catch (e) {} };
+    if (!oriWas || !o.lock) { free(); return; }   // העמוד לא היה אנכי לפני ההגדלה (טאבלט/מחשב) — לא כופים
+    try { const p = o.lock('portrait'); if (p && p.catch) p.catch(() => {}); } catch (e) { free(); return; }
+    oriT = setTimeout(free, 900);   // רגע אחרי החזרה — שוב חופשי לסיבוב ידני
+  }
+  wrap.addEventListener('fullscreenchange', () => {
+    if (!menu.hidden) closeMenu();
+    if (typeof document !== 'undefined' && document.fullscreenElement === wrap) oriLock(); else oriBack();
+  });
 
   function paintCc() {
     ccB.classList.toggle('on', cc !== 'off');
@@ -1772,6 +1802,7 @@ export function createPlayer(opts) {
   }
   function poke() {
     if (holding) return;   // בלחיצה ארוכה הפקדים מוסתרים (לפי ת־נגן) — גם כשהניגון מתחיל
+    if (wrap.classList.contains('hide')) revealAt = Date.now();   // 19/12/2026: הרגע שבו הפקדים חזרו — ראו את המגן ב־capture
     wrap.classList.remove('hide');
     clearTimeout(hideT);
     if (!v.paused) hideT = setTimeout(() => { if (!dragging && menu.hidden) wrap.classList.add('hide'); }, 2800);
@@ -1813,8 +1844,15 @@ export function createPlayer(opts) {
     if (now - lastTap < 300 && side) { clearTimeout(tapT); lastTap = 0; tapSeek(side); return; }
     lastTap = now;
     clearTimeout(tapT);
-    tapT = setTimeout(() => { if (wrap.classList.contains('hide')) poke(); else if (!v.paused) wrap.classList.add('hide'); }, 280);
+    // 19/12/2026 (בקשת המשתמש): הקשה על המסך בזמן ניגון = הפקדים מופיעים מיד (בלי להשהות את הסרטון ובלי השהיית ההמתנה להקשה כפולה)
+    if (wrap.classList.contains('hide')) { poke(); return; }
+    tapT = setTimeout(() => { if (!v.paused) wrap.classList.add('hide'); }, 280);
   });
+  // הקשה שנחתה בדיוק כשהפקדים חזרו לא מפעילה כפתור (אחרת "נגעתי במסך והסרטון נעצר"); הקשה כפולה לדילוג אינה כפתור ואינה נחסמת
+  wrap.addEventListener('click', (e) => {
+    if (!revealAt || Date.now() - revealAt > 350) return;
+    if (e.target.closest && e.target.closest('.st-pl-b')) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
   // לחיצה ארוכה על התמונה = מהירות ×2 עד שהאצבע עוזבת (לפי ת־נגן); זזה — זו גלילה, לא לחיצה
   let holdT = 0, held = false, holding = false, holdX = 0, holdY = 0, rate0 = 1;
   const holdOn = (e) => !(e.target.closest && e.target.closest('.st-pl-b, .st-pl-bar, .st-pl-chb, .st-pl-menu, .st-pl-ftoast, .st-pl-rsm'));
@@ -1954,7 +1992,7 @@ export function createPlayer(opts) {
     audioBridge: () => (bridge ? bridge.state() : fBridge ? fBridge.state() : null),   // QA ובדיקות
     audio: () => ({ list: audList().map((a) => a.l || ''), now: audNow() }),             // QA ובדיקות
     destroy() {
-      if (destroyed) return; destroyed = true; document.removeEventListener('keydown', deskKeys); clearTimeout(stallT); clearTimeout(hideT); clearTimeout(tapT); clearTimeout(ftT); clearTimeout(holdT); clearTimeout(runT); clearTimeout(ripT);
+      if (destroyed) return; destroyed = true; document.removeEventListener('keydown', deskKeys); clearTimeout(stallT); clearTimeout(hideT); clearTimeout(tapT); clearTimeout(ftT); clearTimeout(holdT); clearTimeout(runT); clearTimeout(ripT); clearTimeout(oriT); oriBack();
       if (bridge) { bridge.destroy(); bridge = null; }
       if (fBridge) { fBridge.destroy(); fBridge = null; }
       if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
