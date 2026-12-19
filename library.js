@@ -3717,7 +3717,11 @@ function readerUnclip(doc) {
 function readerUnclipAll() {
   const r = rd && rd.view && rd.view.renderer;
   if (!r || !r.getContents) return;
-  try { for (const c of r.getContents()) if (c && c.doc) readerUnclip(c.doc); } catch (e) {}
+  /* v943: אותו עיקרון כמו ב-wireDoc — שחרור בפועל מחייב עימוד מחדש מיד, לא frame אחרי ה-paint. */
+  try { let freed = 0;
+    for (const c of r.getContents()) if (c && c.doc) freed += readerUnclip(c.doc);
+    if (freed && r.render) r.render();
+  } catch (e) {}
 }
 
 function wireDoc(doc, setChrome, index) {
@@ -3758,7 +3762,13 @@ function wireDoc(doc, setChrome, index) {
   doc.addEventListener('contextmenu', (e) => e.preventDefault());   // v337: בלי תפריט/בחירה של המכשיר בלחיצה ארוכה
   doc.__idx = index;
   // v353/v354: שחרור התוכן שנחתך — אחרי שהעימוד מוכן (rAF כפול), ושוב אחרי שהגופן נטען (הגבהים משתנים)
-  const unclip = () => { try { readerUnclip(doc); } catch (e) {} };
+  const unclip = () => { try {
+    /* v943: אחרי שחרור בפועל — לכפות על המנוע לעמד מחדש *מיד*, באותו frame. בלי זה הוא מודד את
+       המסמך פעם אחת (render/expand), אנחנו משנים את הפריסה אחריו, והוא מתקן רק כשה-ResizeObserver
+       שלו נורה — כלומר frame אחרי ה-paint. נמדד בהאטת מעבד ×10: 4 מתוך 10 מעברים הציגו את העמוד
+       חלקית (5 פסקאות) ואז קפצו למלא (12/10/11/9); עם render() סינכרוני — 0 מתוך 10. */
+    if (readerUnclip(doc)) { const r = rd && rd.view && rd.view.renderer; if (r && r.render) r.render(); }
+  } catch (e) {} };
   /* v940 (סרטון המשתמש 18/12/2026: "כל מעבר גורם לתיבה של הדובר השני להיטען מחדש"): העיתוי הוא הכל.
      ב-requestAnimationFrame הסריקה רצה *אחרי* ה-paint הראשון — נמדד: הבועה מוצגת שני frames בצורתה
      החתוכה ורק ב-frame 2 משתנה, וזו קפיצה שהעין קולטת (בניתוח הסרטון: קפיצה חדה של 25–31% בפריים בודד,
