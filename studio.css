@@ -747,6 +747,9 @@ button.st-fnd:active { background: var(--st-fill); }
 .st-pl:fullscreen .st-pl-sub { font-size: clamp(18px, 3.4cqw, 44px); }
 .st-pl-ui { position: absolute; inset: 0; z-index: 3; background: rgba(0, 0, 0, .38); transition: opacity .2s ease; }
 .st-pl.hide .st-pl-ui { opacity: 0; pointer-events: none; }
+/* 19/12/2026 (בקשת המשתמש — לפי ת־נגן): pointer-events: auto על כפתורי האמצע גובר על ה־none של השכבה,
+   ולכן כפתור ההשהיה הגדול נשאר לחיץ גם כשהוא שקוף — נגיעה במרכז המסך השהתה את הסרטון במקום להציג פקדים. */
+.st-pl.hide .st-pl-mid .st-pl-b { pointer-events: none; }
 .st-pl:not(.hide) .st-pl-sub { bottom: calc(24% + var(--sub-lift, 0%)); }
 .st-pl.hide .st-pl-sub { bottom: calc(6% + var(--sub-lift, 0%)); }
 /* 25/10/2026: סרטון צרוב — העברית כבר בתחתית התמונה, המקור באנגלית מעל (בראש) */
