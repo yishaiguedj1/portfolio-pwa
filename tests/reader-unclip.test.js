@@ -22,7 +22,7 @@ ok(!/\bhtml[^{]*\{[^}]*overflow:\s*visible/.test(css),
 const iU = lib.indexOf('const UNCLIP_SKIP');
 const src = lib.slice(iU, lib.indexOf('\n}\n', lib.indexOf('function readerUnclip')) + 2);
 ok(iU > 0 && /function readerUnclip\(doc\)/.test(src), 'readerUnclip קיימת');
-ok(/const unclip = \(\) => \{ try \{ readerUnclip\(doc\); \} catch \(e\) \{\} \};/.test(lib),
+ok(/const unclip = \(\) => \{ try \{[\s\S]{0,900}?readerUnclip\(doc\)/.test(lib),
   'wireDoc קורא ל־readerUnclip אחרי שהעימוד מוכן');
 // v354: סריקה אחת לא מספיקה — הגופן נטען אחרי העימוד הראשון, והגדרות משנות גבהים בלי אירוע load
 ok(/doc\.fonts\.ready\.then\(\(\) => setTimeout\(unclip, 0\)\)/.test(lib), 'סריקה חוזרת אחרי טעינת הגופן');
@@ -33,6 +33,19 @@ ok(/Promise\.resolve\(\)\.then\(unclip\)/.test(lib),
 const iMicro = lib.indexOf('Promise.resolve().then(unclip)');
 const iRaf = lib.indexOf('requestAnimationFrame(unclip)');
 ok(iMicro > 0 && iRaf > iMicro, 'ה-rAF נשאר *אחרי* ה-microtask — רשת ביטחון בלבד, לא המסלול הראשי');
+
+// v943 (סרטון המשתמש 19/12/2026, "עדיין יש את הקפיצה במעברים"): שחרור בלי עימוד מחדש = קפיצה.
+// המנוע מודד את המסמך פעם אחת, אנחנו משנים את הפריסה אחריו, והוא מתקן רק כשה-ResizeObserver שלו
+// נורה — frame אחרי ה-paint. נמדד בהאטת מעבד ×10: 4/10 מעברים הציגו עמוד חלקי ואז קפצו; עם
+// render() סינכרוני — 0/10. לכן כל נתיב שמשחרר חייב לקרוא ל-render() מיד, באותו frame.
+ok(/if \(readerUnclip\(doc\)\) \{[^}]*r\.render\(\)/.test(lib),
+  'wireDoc: אחרי שחרור בפועל — render() מיד, באותו frame');
+ok(/freed \+= readerUnclip\(c\.doc\)[\s\S]{0,120}if \(freed && r\.render\) r\.render\(\)/.test(lib),
+  'readerUnclipAll (שינוי הגדרות): אותו עימוד מחדש, רק כששוחרר משהו');
+{
+  const m = lib.match(/function readerUnclipAll\(\)[\s\S]*?\n\}/);
+  ok(m && /if \(freed/.test(m[0]), 'העימוד מחדש מותנה בשחרור — ספר תקין לא משלם על זה');
+}
 ok(/function readerUnclipAll\(\)/.test(lib) && /requestAnimationFrame\(readerUnclipAll\)/.test(lib),
   'applyReaderStyle (גודל גופן / ריווח / ערכה) מפעיל סריקה חוזרת');
 
