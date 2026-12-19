@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2766 מפתחות מתוך 7424) */
+/* המחרוזות של studio (2768 מפתחות מתוך 7426) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -1267,6 +1267,8 @@ he: {
   "studioLibT": "ספרייה",
   "studioLibWait": "התרגום עוד מסיים ברקע — נוסיף לספרייה מיד כשיסתיים",
   "studioLibWaitB": "יתווסף כשהעיבוד יסתיים",
+  "studioLibWaitOff": "לא להוסיף",
+  "studioLibWaitQ": "לבטל את ההוספה לספרייה? הסרטון עוד מסיים עיבוד ברקע, והוא יתווסף כשיסתיים.",
   "studioLibWaitS": "ממתין לסיום",
   "studioLinkAdd": "הוספה",
   "studioLinkAll": "כל האיכויות",
@@ -4035,6 +4037,8 @@ en: {
   "studioLibT": "Library",
   "studioLibWait": "The translation is still finishing in the background — we'll add it to your library as soon as it's done",
   "studioLibWaitB": "Will be added when it's done",
+  "studioLibWaitOff": "Don't add",
+  "studioLibWaitQ": "Cancel adding to the library? The video is still finishing in the background and will be added when it's done.",
   "studioLibWaitS": "Waiting to finish",
   "studioLinkAdd": "Add",
   "studioLinkAll": "All qualities",
