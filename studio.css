@@ -742,6 +742,8 @@ button.st-fnd:active { background: var(--st-fill); }
 .st-pl-sub { position: absolute; inset-inline: 4%; bottom: 8%; text-align: center; color: #fff; pointer-events: none; z-index: 2;
   font-family: "Arimo", "Noto Sans Hebrew", Arial, sans-serif; font-weight: 700; font-size: clamp(13px, 4.2cqw, 26px); line-height: 1.24;
   text-shadow: 0 0 1px #000, 1.5px 1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px -1.5px 0 #000, 0 0 5px rgba(0, 0, 0, .9); }
+/* 19/12/2026 (בקשת המשתמש): במסך מלא הנגן ממלא את כל המסך — בלי יחס 16/9 שמשאיר שוליים שחורים מסביב */
+.st-pl:fullscreen { aspect-ratio: auto; width: 100%; height: 100%; }
 .st-pl:fullscreen .st-pl-sub { font-size: clamp(18px, 3.4cqw, 44px); }
 .st-pl-ui { position: absolute; inset: 0; z-index: 3; background: rgba(0, 0, 0, .38); transition: opacity .2s ease; }
 .st-pl.hide .st-pl-ui { opacity: 0; pointer-events: none; }
