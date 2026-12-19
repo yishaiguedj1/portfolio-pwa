@@ -46,6 +46,20 @@ ok(/freed \+= readerUnclip\(c\.doc\)[\s\S]{0,120}if \(freed && r\.render\) r\.re
   const m = lib.match(/function readerUnclipAll\(\)[\s\S]*?\n\}/);
   ok(m && /if \(freed/.test(m[0]), 'העימוד מחדש מותנה בשחרור — ספר תקין לא משלם על זה');
 }
+
+// v945 (סרטון המשתמש 19/12/2026, "עדיין אותו דבר לא עובד טוב"): השכפול שאנימציית הדפדוף מציירת
+// (ensureNeighbor ב-pagecurl.js) נבנה מה-URL מאפס, ולכן שחרור החיתוך לא חל עליו. ה-CSS לבדו אינו
+// מספיק — בועה מונוליטית נשארת כזו. נמדד: השכפול חישב 2 עמודים במקום 3, כלומר האנימציה הציגה
+// פריסה אחרת מזו שתוצג בסוף. חייב לרוץ לפני n.pages, שנגזר מהטווח.
+{
+  const curl = fs.readFileSync(path.join(__dirname, '..', 'pagecurl.js'), 'utf8');
+  ok(/env\.unclip/.test(curl), 'pagecurl: השכפול של הפרק השכן משחרר גם הוא את החיתוך');
+  const iU = curl.indexOf('env.unclip'), iP = curl.indexOf('n.pages = Math.max');
+  ok(iU > 0 && iP > iU, 'השחרור קודם לחישוב n.pages — אחרת מספר העמודים נגזר מפריסה לא נכונה');
+  const iF = curl.indexOf('await d.fonts.ready');
+  ok(iF > 0 && iU > iF, 'השחרור אחרי fonts.ready — הגבהים כבר סופיים');
+  ok(/unclip: \(doc\) =>[^\n]*readerUnclip\(doc\)/.test(lib), 'library מספק את unclip ל-pagecurl דרך env');
+}
 ok(/function readerUnclipAll\(\)/.test(lib) && /requestAnimationFrame\(readerUnclipAll\)/.test(lib),
   'applyReaderStyle (גודל גופן / ריווח / ערכה) מפעיל סריקה חוזרת');
 
