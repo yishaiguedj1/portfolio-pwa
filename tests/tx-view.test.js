@@ -26,7 +26,7 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(root, 'taxil.js'), 'utf8'), sandbox, { filename: 'taxil.js' });
-vm.runInContext(app + '\n;globalThis.__t = { txUnify, txYearsOf, txTotals, txCompanies, txRunning, txReturn, txReturnHTML, txReturnFifo, txAmt, txQty, renderTrades, TX_UI, POSITIONS };', sandbox, { filename: 'app.js' });
+vm.runInContext(app + '\n;globalThis.__t = { txUnify, txYearsOf, txTotals, txCompanies, txRunning, txReturn, txReturnHTML, txReturnFifo, txAmt, txQty, renderTrades, TX_UI, POSITIONS, txDivTotals, txDivQty, txDivEmptyKind, txCoTabsHTML, txDivRowHTML, txCompanyHTML, _txDivPut: (r) => { _txDiv = { d: 1, m: new Map(), rows: r }; } };', sandbox, { filename: 'app.js' });
 const T = sandbox.__t;
 
 // --- איחוד: IBKR + ידני, מהחדשה לישנה, צד/כמות/עמלה מוחלטים ---
@@ -117,7 +117,62 @@ ok(/function openTradeSheet\(opts\)[\s\S]{0,400}modalPush\(closeTradeSheet\)/.te
 ok(/data-mt="' \+ esc\(r\.id\)/.test(app) && /const ed = r\.src === 'manual'/.test(app), 'רק עסקה ידנית נלחצת לעריכה (IBKR לקריאה בלבד)');
 ok(/.mt-del[\s\S]{0,200}color: var\(--loss\)/.test(css) && /\.tx-co-list \{[^}]*var\(--gl-card\)/.test(css), 'CSS: זכוכית, מחיקה באדום');
 ok(!/\.tx-[\w-]+[^{}]*\{[^}]*(margin|padding)-(left|right)|\.tx-[\w-]+[^{}]*\{[^}]*text-align: (left|right)/.test(css), 'CSS: יישור לוגי בלבד');
-for (const k of ['txByCo', 'txByYr', 'txAll', 'txCount', 'txCount1', 'txCos', 'txCos1', 'txShares', 'txSoldOut', 'txBuys', 'txSells', 'txFees', 'txAfter', 'txNewest', 'txOldest', 'txAddFor', 'txReturn', 'txSince', 'txWithDiv', 'txSearchPh', 'txNoMatch', 'mtDelBtn', 'mtTotal', 'txViewAria', 'txYearAria'])
+for (const k of ['txByCo', 'txByYr', 'txAll', 'txCount', 'txCount1', 'txCos', 'txCos1', 'txShares', 'txSoldOut', 'txBuys', 'txSells', 'txFees', 'txAfter', 'txNewest', 'txOldest', 'txAddFor', 'txReturn', 'txSince', 'txWithDiv', 'txSearchPh', 'txNoMatch', 'mtDelBtn', 'mtTotal', 'txViewAria', 'txYearAria', 'txTabTrades', 'txTabDivs', 'txDiv', 'txDivNet', 'txDivGrossWh', 'txDivGrossT', 'txDivWhT', 'txDivNetT', 'txDivEmptyNoneH', 'txDivEmptyManualH', 'txDivEmptyManual'])
   ok((app.match(new RegExp('\\n  ' + k + ': \'', 'g')) || []).length === 2, 'מחרוזת בעברית ובאנגלית: ' + k);
+
+
+/* ---------- 19/12/2026: דיבידנדים בכרטיס החברה ---------- */
+{
+  const dv = [
+    { date: '2026-12-15', sym: 'GOOG', kind: 'dividend', cur: 'USD', gross: 12.50, wh: 3.13, per: 0.25 },
+    { date: '2026-09-15', sym: 'GOOG', kind: 'dividend', cur: 'USD', gross: 8.40, wh: 2.10, per: 0.21 },
+    { date: '2025-12-16', sym: 'GOOG', kind: 'dividend', cur: 'USD', gross: 6.00, wh: 1.50, per: 0.20 },
+  ];
+  const tt = T.txDivTotals(dv);
+  ok(tt.n === 3 && Math.abs(tt.gross.USD - 26.90) < 1e-9, 'סכום הדיבידנדים: ברוטו לפי מטבע');
+  ok(Math.abs(tt.wh.USD - 6.73) < 1e-9 && Math.abs(tt.net.USD - 20.17) < 1e-9, 'ניכוי במקור ונטו');
+  const mix = T.txDivTotals([{ cur: 'USD', gross: 10, wh: 2.5 }, { cur: 'ILS', gross: 40, wh: 10 }]);
+  ok(mix.net.USD === 7.5 && mix.net.ILS === 30, 'שני מטבעות נשארים בנפרד — בלי המרה');
+  ok(T.txDivTotals([]).n === 0 && T.txDivTotals(null).n === 0, 'בלי שורות — סיכום ריק');
+
+  ok(T.txDivQty({ gross: 12.50, per: 0.25 }) === 50, 'כמות מחושבת מברוטו חלקי הסכום למניה');
+  ok(T.txDivQty({ gross: 12.50, per: 0.25, qty: 48 }) === 48, 'כמות מפורשת גוברת על החישוב');
+  ok(T.txDivQty({ gross: 12.50, per: 0 }) === 0 && T.txDivQty(null) === 0, 'בלי סכום למניה — בלי כמות (ולא NaN)');
+
+  ok(T.txDivEmptyKind([{ src: 'manual' }]) === 'manual', 'מניה ידנית בלבד — אין מקור לדיבידנדים');
+  ok(T.txDivEmptyKind([]) === 'manual' && T.txDivEmptyKind(null) === 'manual', 'בלי עסקאות — אין מקור');
+
+  const segTx = T.txCoTabsHTML('GOOG', 4, 6, true, 'tx');
+  ok(/data-on="tx"/.test(segTx) && /data-txtab="dv"/.test(segTx), 'סגמנט: הטאב הפעיל מסומן ושניהם לחיצים');
+  ok(/<i>6<\/i>/.test(segTx) && /data-txadd="GOOG"/.test(segTx), 'מונה הדיבידנדים וכפתור ההוספה');
+  ok(!/data-txadd/.test(T.txCoTabsHTML('GOOG', 4, 6, false, 'dv')), 'בטאב הדיבידנדים אין כפתור הוספת עסקה');
+  ok((T.txCoTabsHTML('ADBE', 3, 0, true, 'tx').match(/<i>/g) || []).length === 1, 'מניה בלי דיבידנדים — מונה רק לעסקאות');
+
+  const rh = T.txDivRowHTML(dv[0]);
+  ok(/\+\$9\.37/.test(rh), 'שורת דיבידנד: הסכום הראשי הוא הנטו');
+  ok(/50 × \$0\.25/.test(rh), 'כמות × סכום למניה');
+  ok(/\$12\.50/.test(rh) && /\$3\.13/.test(rh), 'ברוטו והמס שנוכה בשורת המשנה');
+  ok(!/\+\$12\.50/.test(rh), 'הברוטו לא מוצג כסכום שהתקבל');
+
+  const ibD = [{ symbol: 'GOOG', date: '2025-03-11', side: 'BUY', qty: 50, price: 142.9, commission: -1, currency: 'USD', tradeId: 'd1' }];
+  const rD = T.txUnify(ibD, [], null);
+  const cD = T.txCompanies(rD)[0];
+  T._txDivPut(dv);
+  T.TX_UI.coTab = 'tx';
+  const hTx = T.txCompanyHTML(cD, rD, true);
+  ok(/data-on="tx"/.test(hTx) && /tx-tiles/.test(hTx) && !/tx-side d/.test(hTx), 'טאב עסקאות: האריחים והעסקאות, בלי שורות דיבידנד');
+  ok(!/tx-tools/.test(hTx) && /data-txsort/.test(hTx), 'שורת הכלים ירדה, המיון עבר לשורת השנה');
+  T.TX_UI.coTab = 'dv';
+  const hDv = T.txCompanyHTML(cD, rD, true);
+  ok(/data-on="dv"/.test(hDv) && /tx-side d/.test(hDv), 'טאב דיבידנדים: שורות הדיבידנד');
+  ok(/מס שנוכה/.test(hDv) && !/מכירות/.test(hDv), 'האריחים מתחלפים לברוטו/מס/נטו');
+  ok((hDv.match(/tx-side d/g) || []).length === 3, 'כל שלושת התשלומים מוצגים');
+  ok(/>2026</.test(hDv) && />2025</.test(hDv), 'השנים מופרדות גם בדיבידנדים');
+  T._txDivPut([]);
+  const hEmpty = T.txCompanyHTML(cD, rD, true);
+  ok(/tx-empty/.test(hEmpty) && !/tx-tiles/.test(hEmpty), 'בלי דיבידנדים — מצב ריק מוסבר, בלי אריחים ריקים');
+  ok(!/לא נמצאו|אין מידע|0 דיבידנד/.test(hEmpty), 'הניסוח לא מרמז על תקלה או על נתון חסר');
+  T.TX_UI.coTab = 'tx';
+}
 
 console.log('\n' + n + ' בדיקות עברו');

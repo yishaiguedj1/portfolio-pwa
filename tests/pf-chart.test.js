@@ -178,6 +178,35 @@ function dailyRows(nDays, endISO) {
   const sp5 = await T.getBenchHist('^SP500TR', base5);
   ok(T.benchRowsForDates(sp5, [base5, today]) !== null, '5Y: יש ערך גם ליום הבסיס');
 
+  /* ---------- 19/12/2026: קו מדד שנגמר לא נמתח על שאר הטווח ---------- */
+  {
+    const hOld = [{ date: '2026-11-18', close: 100 }, { date: '2026-11-19', close: 101 }, { date: '2026-11-20', close: 102 }];
+    const r = T.benchRowsForDates(hOld, ['2026-11-18', '2026-11-19', '2026-11-20', '2026-12-01', '2026-12-16']);
+    ok(r && r.length === 3 && r[r.length - 1].date === '2026-11-20', 'נתון בן חודש — הקו נעצר בו ולא נמתח קדימה');
+    const hWk = [{ date: '2026-12-14', close: 100 }, { date: '2026-12-17', close: 103 }];
+    const r2 = T.benchRowsForDates(hWk, ['2026-12-14', '2026-12-17', '2026-12-18', '2026-12-19']);
+    ok(r2 && r2.length === 4 && r2[3].value === 103, 'פער סוף־שבוע/חג — הקו ממשיך בהצמדה לאחור');
+  }
+
+  /* ---------- 19/12/2026: סימבול שנחתך מהבקשה המשותפת מקבל בקשה משלו ---------- */
+  {
+    delete T.benchStore()['^XNDX'];
+    const solo0 = histReqs.length;
+    histApi = (b) => {
+      const data = {};
+      for (const s of b.syms) {
+        if (s === '^XNDX' && b.syms.length > 1) continue;   // תקציב הזמן המשותף נגמר לפני שהגיע אליו
+        const from = b.range === 'max' ? startOf[s] : T.addDaysISO(today, b.range === '10y' ? -3653 : -1826);
+        data[s] = series(from > startOf[s] ? from : startOf[s]);
+      }
+      return { ok: true, data };
+    };
+    const nd = await T.getBenchHist('^XNDX', T.addDaysISO(today, -400));
+    const solo = histReqs.slice(solo0).filter((q) => q.syms.join() === '^XNDX');
+    ok(solo.length === 1, 'המדד שחסר בתשובה המשותפת נמשך בבקשה נפרדת משלו');
+    ok(nd && nd.length > 200, 'והבקשה הנפרדת מחזירה היסטוריה מלאה (לא נקודה בודדת מ־Yahoo)');
+  }
+
   // השרתון נופל ביום חדש — נשאר המטמון הארוך, לא נדרס
   histApi = (b) => ({ ok: false, error: 'down' });
   T.benchStore()['^SP500TR'].updated = '2000-01-01';
