@@ -59,6 +59,9 @@ html[data-app="studio"] .st-root:not(.leaving) { animation: none; }   /* 14/10/2
 .st-txt:disabled { color: var(--st-ter); }
 .st-back:active, .st-txt:not(:disabled):active { opacity: .55; }
 .st-large { margin: 2px 0 10px; padding-inline: 16px; font-size: 32px; font-weight: 800; letter-spacing: -.5px; line-height: 1.15; }
+/* 18/12/2026 (בקשת המשתמש): שורת הכותרת של טאב בחוגה — הכותרת, ולצדה הפעולה של העמוד (קודם בשורת הניווט) */
+.st-hrow { display: flex; align-items: center; gap: 10px; padding-inline: 16px; }
+.st-hrow > .st-large { flex: 1; min-width: 0; padding-inline: 0; }
 .st-large.clamp { font-size: 26px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .st-sec-t { margin: 22px 16px 7px; font-size: 13px; font-weight: 600; color: var(--on-surface-var); }
 .st-note { margin: 8px 18px 0; color: var(--on-surface-var); font-size: 13px; line-height: 1.45; }
@@ -739,9 +742,14 @@ button.st-fnd:active { background: var(--st-fill); }
 .st-pl-sub { position: absolute; inset-inline: 4%; bottom: 8%; text-align: center; color: #fff; pointer-events: none; z-index: 2;
   font-family: "Arimo", "Noto Sans Hebrew", Arial, sans-serif; font-weight: 700; font-size: clamp(13px, 4.2cqw, 26px); line-height: 1.24;
   text-shadow: 0 0 1px #000, 1.5px 1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px -1.5px 0 #000, 0 0 5px rgba(0, 0, 0, .9); }
+/* 19/12/2026 (בקשת המשתמש): במסך מלא הנגן ממלא את כל המסך — בלי יחס 16/9 שמשאיר שוליים שחורים מסביב */
+.st-pl:fullscreen { aspect-ratio: auto; width: 100%; height: 100%; }
 .st-pl:fullscreen .st-pl-sub { font-size: clamp(18px, 3.4cqw, 44px); }
 .st-pl-ui { position: absolute; inset: 0; z-index: 3; background: rgba(0, 0, 0, .38); transition: opacity .2s ease; }
 .st-pl.hide .st-pl-ui { opacity: 0; pointer-events: none; }
+/* 19/12/2026 (בקשת המשתמש — לפי ת־נגן): pointer-events: auto על כפתורי האמצע גובר על ה־none של השכבה,
+   ולכן כפתור ההשהיה הגדול נשאר לחיץ גם כשהוא שקוף — נגיעה במרכז המסך השהתה את הסרטון במקום להציג פקדים. */
+.st-pl.hide .st-pl-mid .st-pl-b { pointer-events: none; }
 .st-pl:not(.hide) .st-pl-sub { bottom: calc(24% + var(--sub-lift, 0%)); }
 .st-pl.hide .st-pl-sub { bottom: calc(6% + var(--sub-lift, 0%)); }
 /* 25/10/2026: סרטון צרוב — העברית כבר בתחתית התמונה, המקור באנגלית מעל (בראש) */

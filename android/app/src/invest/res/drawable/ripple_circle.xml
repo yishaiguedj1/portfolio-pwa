@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- כפתור הרענון (glass_circle: 36×36, שוליי צל s2 t1 b3) — גוון הלחיצה בצורת הזכוכית עצמה. בלי זה אנדרואיד מצייר את
+     selectableItemBackground: ריבוע אפור סביב הרכיב (בקשת המשתמש 17/12/2026). -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="2dp" android:insetRight="2dp" android:insetTop="1dp" android:insetBottom="3dp">
+    <ripple android:color="@color/widget_ripple">
+        <item android:id="@android:id/mask">
+            <shape android:shape="oval">
+                <solid android:color="#FFFFFFFF" />
+            </shape>
+        </item>
+    </ripple>
+</inset>

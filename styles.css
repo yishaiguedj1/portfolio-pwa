@@ -206,8 +206,11 @@ a { color: var(--link); }
   /* 29/10/2026 (בקשת המשתמש — ראש הכרטיס הפתוח "נבלע" בטשטוש שמתחת ללוגו): השכבה נמשכת רק 20px מתחת להדר (במקום 110),
      והמעבר הרך מתחיל בתחתית ההדר עצמו — כרטיס שעולה לראש המסך (topCover + 10) נראה נקי וחד מהשורה הראשונה */
   content: ''; position: absolute; inset: 0 0 -20px 0; z-index: -1; pointer-events: none;
-  background: var(--bg);
-  -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2);
+  /* 18/12/2026 (בקשת המשתמש — "למה צבע הרקע של ההדר משתנה בגלילה ולא כמו ב־Invest"): זכוכית אחת לשלוש
+     האפליקציות. קודם הבסיס היה אטום (var(--bg)) עם טשטוש 10px, ורק Invest דרס ל־72% + 14px; הטשטוש החלש
+     השאיר את התוכן הנגלל מזוהה מבעד לשכבה, והגוון התחלף עם כל כרטיס שעבר. */
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5);
   --scrim: linear-gradient(#000 0, #000 calc(100% - 56px), rgba(0, 0, 0, .78) calc(100% - 40px), rgba(0, 0, 0, .45) calc(100% - 24px),
     rgba(0, 0, 0, .16) calc(100% - 10px), transparent 100%);
   -webkit-mask-image: var(--scrim); mask-image: var(--scrim);
@@ -791,7 +794,11 @@ main .tabpage :is(.ranges, .chip-row, .stock-sort-row, .wl-tabs, .tx-years, .st-
    (Web Animations על הפסאודו־אלמנטים). בלי האנימציות של הדפדפן (דהייה, מיזוג plus-lighter); הקבוצה "חיה" עד שהמנוע מסיים
    (skipTransition) — רשת ביטחון של 20 שנ׳. הנכנס מתחיל בלתי נראה (p = 0), כמו בקובייה */
 @keyframes cube-vt-keep { from { opacity: 1; } to { opacity: 1; } }
-.cube-vt::view-transition { background: var(--bg); }   /* מאחורי הפאות (במקום ‎.cube-bd) */
+/* 18/12/2026 (בקשת המשתמש — "למה הצבע של הרקע של ההדר משתנה בזמן הגלילה של העמודים"): מאחורי הפאות (במקום ‎.cube-bd).
+   היה ‎var(--bg) בלבד — רקע נקי בלי הזוהר בגוון האפליקציה. מרגע שהפאות נחתכות באזור ההדר (--cube-hdr-h) נחשף הרקע הזה
+   מבעד לזכוכית השקופה, והגוון קפץ באמצע התנועה (נמדד: Studio ‎#ede1e9 -> ‎#eceef5, Academy ‎#e0e8f6 -> ‎#edeff5).
+   עכשיו אותו ‎--gl-ambient שנושאים ‎body::before (Invest), ‎.st-root ו‎-.lib-root — הגוון זהה לפני, בזמן ואחרי. */
+.cube-vt::view-transition { background: var(--gl-ambient), var(--bg); }
 .cube-vt::view-transition-group(root) { animation: cube-vt-keep 20s linear; }
 /* 2.142.1 (Chrome בטלפון, לשונית בדפדפן): ה־transform שהדפדפן מחשב לקבוצה כולל את גובה סרגל הכתובת — כל הדף ירד ~60px.
    הקבוצה = השכבה עצמה, והערך הנכון הוא תמיד מטריצת יחידה (core: cubeVTBar) */
@@ -800,6 +807,20 @@ main .tabpage :is(.ranges, .chip-row, .stock-sort-row, .wl-tabs, .tx-years, .st-
 .cube-vt::view-transition-old(root), .cube-vt::view-transition-new(root) { animation: none; mix-blend-mode: normal; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
 .cube-vt::view-transition-new(root) { opacity: 0; }
 .cube-vt::view-transition-group-children(root) { animation: none; }
+/* 18/12/2026 (בקשת המשתמש, אחרי התצוגה המקדימה: "החלק העליון של ההדר יהיה סטטי כמו ב־Invest"): ההדר לא נכנס לקובייה.
+   ב־Invest הקובייה מסובבת רק את ‎.tabpage‎, וההדר אח שלו — ולכן הוא לא זז. ב־Studio וב־Academy המעבר הוא על השכבה כולה,
+   שההדר בתוכה. שם מעבר משלו מוציא אותו מקבוצת ה־root: הצילום של הפאות הוא התוכן בלבד, וההדר קבוצה שלא מונפשת —
+   נשאר במקומו, חד, בזמן שהדף מסתובב מתחתיו. ‎cube-hdr‎ (core: cubeVTPre) נוסף לפני הצילום ויורד בנחיתה */
+.cube-hdr .appbar { view-transition-name: snb-hdr; }
+.cube-ghost .appbar, html[data-lib-vt] .appbar { view-transition-name: none; }   /* ההעתק ומעבר עמודי המשנה — ההדר בתוך הצילום */
+.cube-vt::view-transition-group(snb-hdr) { animation: cube-vt-keep 20s linear; transform: none !important; }
+.cube-vt::view-transition-image-pair(snb-hdr) { isolation: auto; }
+.cube-vt::view-transition-old(snb-hdr) { animation: none; opacity: 0; }
+.cube-vt::view-transition-new(snb-hdr) { animation: none; opacity: 1; mix-blend-mode: normal; }
+/* ...ועוד: הפאות נחתכות מתחת להדר, כמו ב־Invest שבו הקובייה מתחילה מתחת לשורת ההדר. בלי זה הדף המסתובב נראה
+   מבעד להדר (זכוכית — רקע שקוף למחצה), והעין קוראת את זה כאילו ההדר עצמו מסתובב. החיתוך במרחב של הפאה,
+   לפני ה־transform — בדיוק כמו cubeClipTop בנתיב ההעתק. הגובה נמדד ב־cubeVTPre (‎--cube-hdr-h‎) */
+.cube-vt::view-transition-old(root), .cube-vt::view-transition-new(root) { clip-path: inset(var(--cube-hdr-h, 0px) 0 0 0); }
 /* 14/10/2026: פאה בראש הגלילה — בלי טשטוש בהדר בזמן הסיבוב (מאחוריו רק רקע אחיד, אז אין הבדל נראה; עם הטשטוש — 50ms לפריים) */
 .cube-flat .appbar { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
@@ -1043,6 +1064,16 @@ html.drag-active .tabpage { transform: none !important; }   /* v324: בלי anim
 .stock.open .stock-sub > .buy-chg, .stock.open .stock-sub > .buy-amt { display: none; }
 .stock-body-in { padding: 4px 16px 8px; }   /* 28/10/2026: הגרף גבוה יותר — פחות ריווח סביב הנתונים */
 .stock-body .kv-grid { margin: 0 0 6px; }
+/* 18/12/2026 (בקשת המשתמש — "שהגודל של הכרטיסיה שהיא פתוחה יהיה במקסימום הגודל של המסך"): שמונה אריחים
+   ב־4 עמודות = שתי שורות, בדיוק כמו ששה ב־3 — הכרטיס הפתוח לא גדל ולא נוצרת גלילה. שאר הרשתות ב־3. */
+.stock-body .kv-grid:has(.kv:nth-child(8)) { grid-template-columns: repeat(4, 1fr); }
+.stock-body .kv-grid:has(.kv:nth-child(8)) .kv .k { font-size: 11px; }
+/* המפרידים למעלה נגזרים מ־3 עמודות (3n+1, n+4) — ב־4 עמודות הם נופלים באמצע השורה: קו אופקי מעל
+   האריח הרביעי, ואריח בלי קו אנכי באמצע השורה השנייה. אותו עיצוב בדיוק, נגזר מ־4. */
+.stock-body .kv-grid:has(.kv:nth-child(8)) .kv::before { display: block; }
+.stock-body .kv-grid:has(.kv:nth-child(8)) .kv:nth-child(4n+1)::before { display: none; }
+.stock-body .kv-grid:has(.kv:nth-child(8)) .kv:nth-child(n+4) { border-top: 0; }
+.stock-body .kv-grid:has(.kv:nth-child(8)) .kv:nth-child(n+5) { border-top: .5px solid var(--outline); }
 .stock-body .kv { padding: 3px 4px 4px; gap: 1px; }
 .stock-body .chart-wrap canvas { height: 170px; }
 .stock-body .chip-row.stock-chips { margin-top: 6px; padding-bottom: 0; }

@@ -160,5 +160,48 @@ const R = 'R2_jLIBjobAAAAAAAAAAAAAA';
     ok(/lbCards\(\)\.slice\(0, LB_WARM\)/.test(s2) && /Date\.now\(\) - lb\.at > LB_SNAP_TTL\) lbLoad\(\)/.test(s2) && /connected\) lbWarmSoon\(\)/.test(s2), 'חימום: רק המסך הראשון, רשת רק כשתמונת המצב ישנה');
     ok(!/if \(!lb\.st\) \{ p\.append\(h\('div', 'st-empty st-empty-sm', T\('studioPlLoading'\)\)\)/.test(s2) && /lbSkel\(\)/.test(s2), 'בלי "טוען את הסרטון…" בספרייה — שלד');
   }
+  /* ---------- 19/12/2026: לחיצה בחלון ההשלמה ברקע (srv.bg) — ההמתנה יושבת בשרת, לא במכשיר ---------- */
+  {
+    const s3 = read('studio.js');
+    ok(/if \(rec\.srv && rec\.srv\.bg\) \{[\s\S]{0,200}net\.api\('libWait', \{ job: rec\.id, dx: \{ f: f\.id, n: f\.name, lib: 1, m: libMeta\(rec\), it, a: libAn\(rec\) \} \}\)/.test(s3),
+      'libAdd: בזמן bg — תיקייה נוצרת, והבקשה נשמרת על העבודה בשרת (libWait), לא ב-localStorage של מכשיר אחד');
+    ok(/if \(j\.job\) rec\.srv = normJob\(\{ id: rec\.id, srv: j\.job \}\)\.srv;\n      save\(\); uxAdd\(rec, 'o', 'dx'\); flashSafe\(T\('studioLibWait'\)\); dxKick\(\); return;/.test(s3),
+      'libAdd: המצב מהשרת נקלט מיד, והמשתמש מקבל הודעה — בלי בקשה שתידחה');
+    ok(/const libAn = \(rec\) => \(\{ b: fileTitle\(rec\.spec\.name\) \|\| 'video', w: T\('studioLibRa'\) \}\)/.test(s3),
+      'libAn: תבנית השם לעותקי הקול — התרגום נשאר בטלפון, השרתון רק מרכיב (בלי הכפלת מחרוזות)');
+    ok(/async function libGo\(rec, fid, fname\) \{[\s\S]{0,200}const it = libItems\(rec\);[\s\S]{0,260}m: libMeta\(rec\), it \}/.test(s3),
+      'libGo: המסלול הרגיל (העבודה כבר נגמרה) — התוצרים והמניפסט נבנים ברגע השליחה');
+    const tick = s3.slice(s3.indexOf('async function dxTick'), s3.indexOf('function dxRow'));
+    ok(/const lqOpen = \(r\) => r\.srv && r\.srv\.lq && !r\.srv\.lq\.e && !r\.srv\.lib;/.test(tick)
+      && /const qw = store\.jobs\.filter\(\(r\) => lqOpen\(r\) && !r\.srv\.lq\.j && !r\.srv\.bg && r\.srv\.state === 'done'\);/.test(tick),
+      'dxTick: שואלים את העבודה רק אחרי שהעובד סיים — כל עוד bg דולק הרענון הרגיל מביא את המצב');
+    ok(/if \(q && JOB_RE\.test\(String\(q\.j \|\| ''\)\)\) r\.up\.dx = \{ f: q\.f, n: q\.n, at: 0, j: q\.j, st: 'run'/.test(tick)
+      && /else if \(!q && r\.srv\.lib\) \{ lb\.live = false; flashSafe\(T\('studioLibDone'\)\); \}/.test(tick),
+      'dxTick: ההעתקה שהשרתון יצר נקלטת להצגת ההתקדמות, ואם היא כבר נגמרה — "נשמר בספרייה"');
+    ok(/const wait = !!\(lq && !lq\.j && !lq\.e\);/.test(s3) && /if \(st === 'wait'\) b\.textContent = pair \? T\('studioLibWaitS'\) : T\('studioLibWaitB'\);/.test(s3)
+      && /st === 'wait' \? libStop\(x\) : libAdd\(x\)/.test(s3),
+      'הכפתור: "יתווסף כשהעיבוד יסתיים" מכל מכשיר, ונגיעה מבטלת (לא לוכד מי שבחר תיקייה לא נכונה)');
+    ok(/\(lq && lq\.e\) \|\| \(d && d\.lib && d\.st === 'err'\) \? 'err'/.test(s3), 'הכפתור: סיבה מהשרת (lq.e) מוצגת ככישלון וחוזרים לנסות');
+    ok(/async function libStop\(rec\) \{[\s\S]{0,400}net\.api\('libWait', \{ job: rec\.id, off: true \}\)/.test(s3)
+      && /askConfirm\(T\('studioLibWaitQ'\), go, \{ ok: T\('studioLibWaitOff'\) \}\)/.test(s3), 'libStop: הביטול עובר דרך השרת, עם אישור');
+    ok(/\(rec\.srv && rec\.srv\.lq && !rec\.srv\.lq\.e\) \|\| \(rec\.up\.dx && rec\.up\.dx\.lib && rec\.up\.dx\.st === 'run'\)\) return;/.test(s3),
+      'לחיצה חוזרת בזמן ההמתנה לא שולחת שוב');
+    ok(/lq: s\.lq && FID_RE\.test\(String\(s\.lq\.f \|\| ''\)\)/.test(s3) && /j: JOB_RE\.test\(String\(s\.lq\.j \|\| ''\)\) \? s\.lq\.j : ''/.test(s3),
+      'normJob: srv.lq נקלט בצורה קשיחה (תיקייה, עבודת ההעתקה, סיבה)');
+    ok(/case 'state': return T\('studioErrState'\);/.test(s3), 'errText: state — הודעה אמיתית במקום "משהו השתבש (state)"');
+    ok(['studioLibWait', 'studioLibWaitB', 'studioLibWaitS', 'studioLibWaitQ', 'studioLibWaitOff', 'studioErrState'].every((k) => (appS.match(new RegExp(k + ': "', 'g')) || []).length === 2), 'המחרוזות החדשות בעברית ובאנגלית');
+    /* השרתון: הבקשה נשמרת על העבודה, וההעתקה נוצרת לבד בדיווח הסיום — גם כשהסטודיו סגור */
+    const api = read('ibkr-proxy/api/studio.js'), lib = read('ibkr-proxy/lib/studio.js');
+    ok(/if \(op === 'libWait'\) \{/.test(api) && /if \(!\(job\.rdy && st === 'running'\)\) return res\.status\(409\)\.json\(\{ ok: false, error: 'state' \}\);/.test(api),
+      'libWait: מתקבלת רק בחלון ההשלמה ברקע (rdy) — אחרת dxRun הרגיל');
+    ok(/if \(job\.kind === 'tr' && job\.vlq && !job\.vlq\.j\) \{\n      if \(up\.state === 'done'\) await libQFire/.test(api)
+      && /else if \(up\.state === 'failed' && !up\.rw\) await patchJob\(deps, id, \{ vlq: null/.test(api),
+      'דיווח הסיום: השרתון יוצר את ההעתקה לבד; כישלון סופי מוריד את ההמתנה');
+    ok(/const r = await queueApi\(deps, job\.uid, d, now\);/.test(api) && /if \(job\.vlq\) await patchJob\(deps, job\.id, \{ vlq: null, updated: now \}\)/.test(api),
+      'libQFire: ההעתקה נכנסת לתור כמו "התחל", והעתקה ידנית מבטלת המתנה פתוחה');
+    ok(/'hs', 'vlib', 'vlq', 'dsq'/.test(lib) && /lq: libQView\(job\.vlq\)/.test(lib), 'vlq נשמר כאובייקט ב־Firestore, ומגיע לטלפון מצונזר');
+    ok((api.match(/\?fields=id,name,mimeType,trashed,capabilities\(canAddChildren\)/g) || []).length === 1,
+      'בדיקת תיקיית היעד במקום אחד (dxFolder) — dxRun ו־libQFire משתמשים באותה בדיקה');
+  }
   console.log(n + ' בדיקות עברו');
 })().catch((e) => { console.error('✗', e); process.exit(1); });

@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
@@ -118,7 +119,17 @@ object WidgetRefresh {
             updateAppWidgetState(c, id) { it[SnowballWidget.KEY_STAMP] = stamp }
             SnowballWatchWidget().update(c, id)
         }
+        holdForDraw()
     }
+
+    /* 17/12/2026 — "לחיצה על טאב לא מעבירה בפעם הראשונה": GlanceAppWidget.update() לא ממתין לציור. הוא רק
+       מעיר את ההרכבה (שרצה בקורוטינה של Glance) וחוזר מיד; אם מי שקרא לו מסיים כאן — ברודקאסט של לחיצה
+       (ActionCallback) או עבודת רענון — לתהליך כבר אין רכיב פעיל, אנדרואיד רשאי להרוג אותו, וה־RemoteViews
+       לא מגיעים ללאנצ'ר: הלחיצה "נבלעת". זה קורה בעיקר כשהווידג'ט ישן ובלחיצה הראשונה. מחזיקים את הקורא
+       פתוח עוד רגע כדי שההרכבה והשליחה יספיקו (תקרת ברודקאסט אסינכרוני ~10 שניות — רחוק מזה). */
+    const val DRAW_MS = 700L
+
+    suspend fun holdForDraw() = delay(DRAW_MS)
 
     /** הראשי קודם; הגיבוי רק כשהראשי לא החזיר 200 (רשת / 5xx) */
     private fun fetch(s: String, l: String): String? =

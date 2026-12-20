@@ -1041,6 +1041,7 @@ function publicJob(job, now) {
     jd: normJudge(job.jd),                          // v375: שופט האיכות
     rvf: normRvf(job.rvf), fil: normFil(job.fil),   // סבב 4: סימונים מהביקורת, מילות מילוי
     lib: libView(job.vlib),                          // 17/11/2026: נשמר בספרייה ב־Drive (התיקייה, המניפסט, האם עברה הביתה)
+    lq: libQView(job.vlq),                           // 19/12/2026: "שמירה לספרייה" שנלחצה בחלון ההשלמה ברקע — השרתון שומר בסוף (כל מכשיר רואה)
     hs: normHs(job.hs),                             // 16/11/2026: כתוביות צרובות במקור (האזור, ואחרי ההסתרה — הבדיקה)
     ep: ETA.normEp(job.ep),                         // 10/10/2026: צפי הזמנים של העבודה (נקבע בלקיחה)
     gl: normGl(job.gl),                             // v380: מונחים מהמילון שלך שימשו + מונחים חדשים להצעה
@@ -1244,6 +1245,53 @@ function normLibDx(o, job) {
     seen.add(id); it.push({ id, n, s: Math.max(0, Math.floor(+h.s || 0)), k: h.k, r: libRole(h.k) });
   }
   return it.length ? { f: String(o.f), n: dxName(o.n).slice(0, 120), lib: 1, m: normLibMeta(o.m), it } : null;
+}
+/* 19/12/2026 (בקשת המשתמש: "שדברים צריכים לעבוד תמיד ברמת השרת... משתמשים שיכולים לעבוד מהדפדפן בפלאפון ואז להמשיך
+   את העבודה מול הסטודיו במחשב"): לחיצה על "שמירה לספרייה" בחלון ההשלמה ברקע (rdy — התוצרים אצלך, העובד משלים איכויות
+   צפייה ולמידה) נשמרת על העבודה עצמה (vlq), לא במכשיר. בדיווח ה־done השרתון יוצר את עבודת ההעתקה לבד (libQFire) —
+   גם כשהסטודיו סגור, וכל מכשיר רואה את ההמתנה (srv.lq) ואת ההתקדמות.
+   מה שלא קיים בלחיצה נבנה בסוף: עותקי הקול (hla — מזהים חדשים) לפי תבנית השם שהטלפון שלח (a), ו־pl במניפסט לפי hl/hla */
+function libAn(a) {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return null;
+  const b = dxName(a.b).slice(0, 80), w = dxName(a.w).slice(0, 24);
+  return b && w ? { b, w } : null;
+}
+function normLibQ(o, job, now) {
+  const dx = normLibDx(o, job), a = libAn(o && o.a);
+  return dx && a ? Object.assign(dx, { a, at: Math.max(0, Math.floor(+now || 0)) }) : null;
+}
+/* המקור ארוז ועותקי הקול שלו קיימים — רק אז הספרייה מקבלת את הנגן המהיר (= libPk בטלפון) */
+const libPkS = (job) => !!(job && Array.isArray(job.hl) && job.hl.length && job.fv && String(job.fv.id || '').startsWith('R2_')
+  && String(job.hl[0].id || '') === String(job.fv.id) && !(job.spec && job.spec.edl) && !job.fv.ext && !(job.sx > 0));
+function libQAlts(job) {
+  const a = libPkS(job) && Array.isArray(job.hla) ? job.hla : [];
+  return a.length && a.length <= LIB_A_MAX && a.every((x) => x && String(x.id || '').startsWith('R2_')) ? a : [];
+}
+/* מה באמת נשמר בסוף העבודה: מה שהטלפון ביקש (רק מזהים שעוד קיימים, בגודל ובתפקיד של עכשיו — המקור הוחלף בגרסה הארוזה),
+   ועותקי הקול מיד אחרי המקור — באותו סדר כמו libItems בטלפון, כי pl במניפסט הולך לפי סדר קבצי ה־a */
+function libQDx(job) {
+  const q = job && job.vlq;
+  if (!q || !Array.isArray(q.it) || !q.it.length || !libAn(q.a) || !FILE_ID_RE.test(String(q.f || '')) || String(q.f).startsWith('R2_')) return null;
+  const have = libIds(job), seen = new Set();
+  const base = q.it.map((x) => {
+    const id = String(x && x.id || ''), n = dxName(x && x.n), h = have.get(id);
+    if (!h || !n || seen.has(id)) return null;
+    seen.add(id); return { id, n: n.slice(0, 120), s: Math.max(0, Math.floor(+h.s || 0)), k: h.k, r: libRole(h.k) };
+  }).filter(Boolean);
+  if (!base.length) return null;
+  const al = libQAlts(job), k = al.length;
+  const add = al.map((x, i) => ({ id: String(x.id), n: dxName(q.a.b + ' (' + q.a.w + (k > 1 ? ' ' + (i + 1) : '') + ').mp4').slice(0, 120),
+    s: Math.max(0, Math.floor(+x.size || 0)), k: 'aud', r: libRole('aud') })).filter((x) => x.n && !seen.has(x.id));
+  const vi = base.findIndex((x) => x.r === 'v');
+  const it = (vi < 0 ? add.concat(base) : base.slice(0, vi + 1).concat(add, base.slice(vi + 1))).slice(0, LIB_MAX);
+  const pl = add.length ? libPl({ a: al.map((x) => ({ l: x.l, d: x.d === 1 ? 1 : 0 })) }) : null;
+  return { f: String(q.f), n: dxName(q.n).slice(0, 120), lib: 1, m: Object.assign({}, normLibMeta(q.m), pl ? { pl } : {}), it };
+}
+/* מה שהטלפון רואה: התיקייה, מתי נלחץ, עבודת ההעתקה שכבר נוצרה (j) ולמה היא לא יצאה לדרך (e) */
+function libQView(q) {
+  if (!q || typeof q !== 'object' || !FILE_ID_RE.test(String(q.f || ''))) return null;
+  return { f: String(q.f), n: dxName(q.n).slice(0, 120), at: Math.max(0, Math.floor(+q.at || 0)),
+    j: JOB_RE.test(String(q.j || '')) ? String(q.j) : '', e: ERR_RE.test(String(q.e || '')) ? String(q.e) : '' };
 }
 /* הדיווח של העובד בסוף שמירה לספרייה: המניפסט וזוגות R2 → Drive (רק מזהים מהרשימה של העבודה), עם md5 שנבדק */
 function normLibDone(o, dx) {
@@ -2334,7 +2382,7 @@ function normUtl(o) {
   for (const k of UTL_KEYS) { const v = Number(o[k]); if (Number.isFinite(v) && v >= 0 && v <= 1e11) out[k] = Math.round(v); }
   return Object.keys(out).length ? out : null;
 }
-const JSON_FIELDS = ['mon', 'qw', 'fairRun', 'bq', 'btx', 'uh', 'sto', 'upv', 'spec','fa', 'fv', 'fsu', 'fo', 'sess', 'prog', 'fh', 'use', 'qa', 'ck', 'use0', 'tw', 'ns', 'fb', 'ls', 'al', 'hb', 'rl', 'mu', 'fr', 'inc', 'mi', 'tr', 'pv', 'q', 'ij', 'jd', 'tg', 'sc', 'et', 'ep', 'wp', 'gl', 'nt', 'nh', 'thr', 'sh', 'rh', 'gd', 'gq', 'fc', 'vh', 'fq', 'hl', 'hla', 'rvf', 'fil', 'cp', 'lx', 'eh', 'lr', 'ux', 'utl', 'pbr', 'fph', 'pbn', 'fpw', 'ppr', 'urt', 'wpo', 'fsr', 'vst', 'vcp', 'vsm', 'fvi', 'vrf', 'vq', 'fvj', 'vjd', 'vref', 'vpd', 'hs', 'vlib', 'dsq', 'sqo', 'mcp'];   // 4/12/2026: טיוטות התור — dsq/sqo (מפתחות ב־sq/), mcp (העתקה בחלקים; mc תפוס — studioStats.mc)   // 17/11/2026: vlib = נשמר בספרייה ב־Drive (התיקייה, המניפסט, R2 → Drive)   // 16/11/2026: hs = כתוביות צרובות במקור   // PR 1.6: fvj = הזוגות של עבודת השופט, vjd = מה שהשופט מצא, vref = עותק הייחוס לשופט, vpd = טיוטת הייחוס (ה5); vrf = חבילת הייחוס של ניתוח בסט הזהב, vq = הציון מולה   // PR 1.2ג: fvi = ה־vi.json של ההורה לעבודת "אמת שוב"   // 9/11/2026: vsm = סיכום הניתוח (מספרים)   // 29/10/2026: vst = כמה מהסרטון ב־R2 בפעם האחרונה שזז (העלאה תקועה — upStallStep)   // 26/10/2026: fsr = רצועת הכתוביות שבקובץ, עזר להגהה   // 25/10/2026: ppr = ההתקדמות בטלפון לפני ההתחלה (שלב 2)   // 25/10/2026: fpw = המילים עם הזמנים מהטלפון (שלב 2)   // 24/10/2026: fph = קובץ המדידות מהטלפון, pbn = הצריבה בטלפון   // 22/10/2026: pbr = סיכום בדיקת קישור (studioProbe)   // 15/10/2026: מ׳3 — מה קרה אחרי העבודה (ux)   // 14/10/2026: מאגר הלמידה — עובדות מהעובד, היסטוריית הכשלים, הרשומה   // סבב 4: סימונים מהביקורת, מילות מילוי   // איכויות הצפייה   // v387: סט הזהב   // v384: מצב צל וזיהוי "המשך" חוזר   // v382: הערה לעובד   // v380: זיכרון המונחים   // שלב 4: מנויי התראות (Web Push)   // 10/10/2026: צפי הזמנים (דגימות + התוכנית של העבודה)   // v378: בדיקת המוכנות   // v377: יעדי השירות   // v375: שופט האיכות   // v374: מדד האיכות ושומר ההזרקות   // v373: עקיבה וגרסאות ההנחיות   // v371: תקלות ותקלה רחבה
+const JSON_FIELDS = ['mon', 'qw', 'fairRun', 'bq', 'btx', 'uh', 'sto', 'upv', 'spec','fa', 'fv', 'fsu', 'fo', 'sess', 'prog', 'fh', 'use', 'qa', 'ck', 'use0', 'tw', 'ns', 'fb', 'ls', 'al', 'hb', 'rl', 'mu', 'fr', 'inc', 'mi', 'tr', 'pv', 'q', 'ij', 'jd', 'tg', 'sc', 'et', 'ep', 'wp', 'gl', 'nt', 'nh', 'thr', 'sh', 'rh', 'gd', 'gq', 'fc', 'vh', 'fq', 'hl', 'hla', 'rvf', 'fil', 'cp', 'lx', 'eh', 'lr', 'ux', 'utl', 'pbr', 'fph', 'pbn', 'fpw', 'ppr', 'urt', 'wpo', 'fsr', 'vst', 'vcp', 'vsm', 'fvi', 'vrf', 'vq', 'fvj', 'vjd', 'vref', 'vpd', 'hs', 'vlib', 'vlq', 'dsq', 'sqo', 'mcp'];   // 4/12/2026: טיוטות התור — dsq/sqo (מפתחות ב־sq/), mcp (העתקה בחלקים; mc תפוס — studioStats.mc)   // 17/11/2026: vlib = נשמר בספרייה ב־Drive (התיקייה, המניפסט, R2 → Drive)   // 16/11/2026: hs = כתוביות צרובות במקור   // PR 1.6: fvj = הזוגות של עבודת השופט, vjd = מה שהשופט מצא, vref = עותק הייחוס לשופט, vpd = טיוטת הייחוס (ה5); vrf = חבילת הייחוס של ניתוח בסט הזהב, vq = הציון מולה   // PR 1.2ג: fvi = ה־vi.json של ההורה לעבודת "אמת שוב"   // 9/11/2026: vsm = סיכום הניתוח (מספרים)   // 29/10/2026: vst = כמה מהסרטון ב־R2 בפעם האחרונה שזז (העלאה תקועה — upStallStep)   // 26/10/2026: fsr = רצועת הכתוביות שבקובץ, עזר להגהה   // 25/10/2026: ppr = ההתקדמות בטלפון לפני ההתחלה (שלב 2)   // 25/10/2026: fpw = המילים עם הזמנים מהטלפון (שלב 2)   // 24/10/2026: fph = קובץ המדידות מהטלפון, pbn = הצריבה בטלפון   // 22/10/2026: pbr = סיכום בדיקת קישור (studioProbe)   // 15/10/2026: מ׳3 — מה קרה אחרי העבודה (ux)   // 14/10/2026: מאגר הלמידה — עובדות מהעובד, היסטוריית הכשלים, הרשומה   // סבב 4: סימונים מהביקורת, מילות מילוי   // איכויות הצפייה   // v387: סט הזהב   // v384: מצב צל וזיהוי "המשך" חוזר   // v382: הערה לעובד   // v380: זיכרון המונחים   // שלב 4: מנויי התראות (Web Push)   // 10/10/2026: צפי הזמנים (דגימות + התוכנית של העבודה)   // v378: בדיקת המוכנות   // v377: יעדי השירות   // v375: שופט האיכות   // v374: מדד האיכות ושומר ההזרקות   // v373: עקיבה וגרסאות ההנחיות   // v371: תקלות ותקלה רחבה
 function toFields(o) {
   const out = {};
   for (const [k, v] of Object.entries(o)) {
@@ -2364,7 +2412,7 @@ function fromFields(f) {
 module.exports = { GR_ERRS, grOk, smView, smEdit, smClean, smName, smNorm, smGlHe, SM_EDIT_MAX, SM_X, UP_STALL_MS, upStallStep, normVcp, bxOk, RATE_WHY, RATE_FLAG_MAX, normRate, normWpo, WPO_MAX_SEC, normRw, RW_K, START_RETRY, startDue, useAdd, PH_BURN, PH_META_MAX, PH_WORDS_MAX, PH_UP_MAX, MAX_SIZE, normPbn, normPpr, PPR_S, SUBS_MAX, SUBS_FPS, MAX_ACTIVE_ADMIN, maxActive, UTL_KEYS, normUtl, crashWhere, glKey, glParse, glFormat, GL_MAX, smKey, seriesOf, normSm, smParse, smMerge, smForWorker, smAlias, smResolve, smRowsMerge, smEvict, smIsName, chKey, jobSeries, SM_BYTES, SM_READ, SM_GL, SM_CH, SM_NEW, SM_DONE, SM_LOCK, SM_UNSURE, SM_FIX, SM_WORKER, dualAb, DUAL_AB_UNTIL, rvAb, RV_AB_UNTIL, JSON_FIELDS, normCpq, cpView, cpWorker, CP_ROLES, CP_N_MAX, CP_FILE_MAX,
   MODES, LEGACY_MODES, modeNow, legacyMode, PUBLIC_MODES, DEFAULT_MODE, modeOk, engOk, LANG_READY, langReady,
   SHADOW_N, SH_DIFF, RED_X, thStep, thView, LOOP_N, LOOP_WIN, loopRecent,
-  GOLD_MAX, GOLD_MAX_ADMIN, goldMax, GOLD_REF_MAX, normGd, normGq, goldSources, isWaveSrc, waveSources, trimOrder, isGold, isViGold, goldClone, normXe, XF_KEYS, XF_MAX, normXf, GOLD_ARMS, normArms, waveOrder, waveClone, XE_KEYS, XE_EFFORTS, smokeJob, SMOKE_S, VH_MAX, CUES_MAX, RR_OUTS, normEdl, edlPre, AI_Q_MAX, aiJob, DX_MAX, normDx, dxJob, dxName, LIB_MAX, libRole, libIds, normLibMeta, normLibDx, normLibDone, LIB_FIX_MAX, isLibFix, normLibFix, lfJob, libSwap, libView, burnSuspect, lbJob, cuesSwap, rrSpec, rrJob, VV_MAX, viOut, isVv, canViVerify, vvJob, vvAdopt, VT_X, vtJob, vtOn, isVj, VJ_USD, isVp, VP_MODES, VP_USD, vpJob, viWave, vjPairs, normVjp, vjJob, vjRows, vjDecide,
+  GOLD_MAX, GOLD_MAX_ADMIN, goldMax, GOLD_REF_MAX, normGd, normGq, goldSources, isWaveSrc, waveSources, trimOrder, isGold, isViGold, goldClone, normXe, XF_KEYS, XF_MAX, normXf, GOLD_ARMS, normArms, waveOrder, waveClone, XE_KEYS, XE_EFFORTS, smokeJob, SMOKE_S, VH_MAX, CUES_MAX, RR_OUTS, normEdl, edlPre, AI_Q_MAX, aiJob, DX_MAX, normDx, dxJob, dxName, LIB_MAX, libRole, libIds, normLibMeta, normLibDx, normLibDone, normLibQ, libQDx, libQView, libPkS, LIB_FIX_MAX, isLibFix, normLibFix, lfJob, libSwap, libView, burnSuspect, lbJob, cuesSwap, rrSpec, rrJob, VV_MAX, viOut, isVv, canViVerify, vvJob, vvAdopt, VT_X, vtJob, vtOn, isVj, VJ_USD, isVp, VP_MODES, VP_USD, vpJob, viWave, vjPairs, normVjp, vjJob, vjRows, vjDecide,
   normTrace, normPv, normQuality, normInj, Q_KEYS, INJ_CODES, normJudge, JG_CODES, normRvf, RVF_MAX, RVF_CODES, normHs, normFil, FIL_MAX, normSty, normOv, normGl, glClean, normNoteText, noteView, NOTE_MAX,
   ROUTINE_URL_RE, ROUTINE_KEY_RE, JOB_RE, KEY_RE, FILE_ID_RE, KEY_TTL, STAGES, FINAL, ACTIVE, KINDS, WORKER_KINDS,
   MAX_ACTIVE, MAX_STORED, FIRE_HOUR, TEST_GAP,
