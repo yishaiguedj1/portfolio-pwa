@@ -63,5 +63,7 @@ ok(/now - lastTap < 300 && side/.test(tap), 'הקשה כפולה בצד לדיל
 
 /* 4. עיצוב: במסך מלא הנגן ממלא את המסך */
 ok(/\.st-pl:fullscreen \{ aspect-ratio: auto; width: 100%; height: 100%; \}/.test(css), 'במסך מלא בלי יחס 16/9 — הנגן ממלא את המסך');
+ok(/\.st-pl\.hide \.st-pl-mid \.st-pl-b \{ pointer-events: none; \}/.test(css), 'פקדים מוסתרים — כפתור ההשהיה שבמרכז אינו לחיץ (אחרת נגיעה במרכז המסך משהה)');
+ok(/\.st-pl-mid \.st-pl-b \{ pointer-events: auto; \}/.test(css), 'וכשהם גלויים — הכפתור לחיץ כרגיל');
 
 console.log('\nכל ' + n + ' הבדיקות עברו');
