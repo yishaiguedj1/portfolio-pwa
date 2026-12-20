@@ -26,7 +26,7 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(root, 'taxil.js'), 'utf8'), sandbox, { filename: 'taxil.js' });
-vm.runInContext(app + '\n;globalThis.__t = { txUnify, txYearsOf, txTotals, txCompanies, txRunning, txReturn, txReturnHTML, txReturnFifo, txCapital, txAmt, txQty, renderTrades, TX_UI, POSITIONS, txDivTotals, txDivQty, txDivEmptyKind, txCoTabsHTML, txDivRowHTML, txCompanyHTML, _txDivPut: (r) => { _txDiv = { d: 1, m: new Map(), rows: r }; } };', sandbox, { filename: 'app.js' });
+vm.runInContext(app + '\n;globalThis.__t = { txUnify, txYearsOf, txTotals, txCompanies, txRunning, txReturn, txReturnHTML, txReturnFifo, txCapital, txAmt, txQty, renderTrades, TX_UI, POSITIONS, txDivTotals, txDivQty, txDivEmptyKind, txCoTabsHTML, txDivRowHTML, txCompanyHTML, txYearHTML, txDivEmptyHTML, txDivRows, divQtyAt, calcDivRows, divhPut, divhGet, divLastPay, divhTried, txDivTilesHTML, _txDivPut: (r) => { _txDiv = { d: 1, m: new Map(), rows: r }; } };', sandbox, { filename: 'app.js' });
 const T = sandbox.__t;
 
 // --- איחוד: IBKR + ידני, מהחדשה לישנה, צד/כמות/עמלה מוחלטים ---
@@ -239,7 +239,7 @@ ok(/function openTradeSheet\(opts\)[\s\S]{0,400}modalPush\(closeTradeSheet\)/.te
 ok(/data-mt="' \+ esc\(r\.id\)/.test(app) && /const ed = r\.src === 'manual'/.test(app), 'רק עסקה ידנית נלחצת לעריכה (IBKR לקריאה בלבד)');
 ok(/.mt-del[\s\S]{0,200}color: var\(--loss\)/.test(css) && /\.tx-co-list \{[^}]*var\(--gl-card\)/.test(css), 'CSS: זכוכית, מחיקה באדום');
 ok(!/\.tx-[\w-]+[^{}]*\{[^}]*(margin|padding)-(left|right)|\.tx-[\w-]+[^{}]*\{[^}]*text-align: (left|right)/.test(css), 'CSS: יישור לוגי בלבד');
-for (const k of ['txByCo', 'txByYr', 'txAll', 'txCount', 'txCount1', 'txCos', 'txCos1', 'txShares', 'txSoldOut', 'txBuys', 'txSells', 'txFees', 'txAfter', 'txNewest', 'txOldest', 'txAddFor', 'txReturn', 'kvTotRet', 'txSince', 'txWithDiv', 'txSearchPh', 'txNoMatch', 'mtDelBtn', 'mtTotal', 'txViewAria', 'txYearAria', 'kvFromSells', 'kvFromSell', 'txTabTrades', 'txTabDivs', 'txDiv', 'txDivNet', 'txDivGrossWh', 'txDivGrossT', 'txDivWhT', 'txDivNetT', 'txDivEmptyNoneH', 'txDivEmptyManualH', 'txDivEmptyManual'])
+for (const k of ['txByCo', 'txByYr', 'txAll', 'txCount', 'txCount1', 'txCos', 'txCos1', 'txShares', 'txSoldOut', 'txBuys', 'txSells', 'txFees', 'txAfter', 'txNewest', 'txOldest', 'txAddFor', 'txReturn', 'kvTotRet', 'txSince', 'txWithDiv', 'txSearchPh', 'txNoMatch', 'mtDelBtn', 'mtTotal', 'txViewAria', 'txYearAria', 'kvFromSells', 'kvFromSell', 'txTabTrades', 'txTabDivs', 'txDiv', 'txDivNet', 'txDivGrossWh', 'txDivGrossT', 'txDivWhT', 'txDivNetT', 'txDivEmptyNoneH', 'txDivEmptyManualH', 'txDivEmptyManual', 'txDivEmptyNopayH', 'txDivEmptyNopay', 'txDivEmptyNopayLast', 'txDivEmptyWaitH', 'txDivEmptyWait', 'txDivEmptyNodataH', 'txDivEmptyNodata', 'txDivGot', 'txDivCalcNote', 'txDivPays', 'txDivTotT'])
   ok((app.match(new RegExp('\\n  ' + k + ': \'', 'g')) || []).length === 2, 'מחרוזת בעברית ובאנגלית: ' + k);
 
 
@@ -295,6 +295,101 @@ for (const k of ['txByCo', 'txByYr', 'txAll', 'txCount', 'txCount1', 'txCos', 't
   ok(/tx-empty/.test(hEmpty) && !/tx-tiles/.test(hEmpty), 'בלי דיבידנדים — מצב ריק מוסבר, בלי אריחים ריקים');
   ok(!/לא נמצאו|אין מידע|0 דיבידנד/.test(hEmpty), 'הניסוח לא מרמז על תקלה או על נתון חסר');
   T.TX_UI.coTab = 'tx';
+}
+
+/* ---------- 20/12/2026: דיבידנדים למניה שנוספה ידנית לפי עסקאות ---------- */
+{
+  const DAY = (iso) => Math.floor(Date.parse(iso + 'T00:00:00Z') / 86400000);
+  const tr = T.txUnify([], [
+    { id: 'a1', sym: 'KO', date: '2025-02-10', side: 'BUY', qty: 100, price: 60 },
+    { id: 'a2', sym: 'KO', date: '2026-03-20', side: 'BUY', qty: 50, price: 68 },
+    { id: 'a3', sym: 'KO', date: '2026-07-01', side: 'SELL', qty: 30, price: 71 },
+  ], null);
+
+  // --- הכמות שהוחזקה ב-ex-date ---
+  ok(T.divQtyAt(tr, '2025-01-01') === 0, 'לפני הקנייה הראשונה — אפס מניות');
+  ok(T.divQtyAt(tr, '2025-06-01') === 100, 'אחרי הקנייה הראשונה — 100');
+  ok(T.divQtyAt(tr, '2026-04-01') === 150, 'אחרי התוספת — 150');
+  ok(T.divQtyAt(tr, '2026-09-01') === 120, 'אחרי המכירה החלקית — 120');
+  ok(T.divQtyAt(tr, '2026-03-20') === 100, 'עסקה ביום ה-ex עצמו עוד לא מזכה');
+  ok(T.divQtyAt(T.txUnify([], [{ id: 's1', sym: 'X', date: '2024-01-01', side: 'BUY', qty: 10, price: 1 }], () => true), '2026-01-01') === 0,
+    'אחזקה לפי מחיר ממוצע (shadow) לא נספרת');
+
+  // --- הצלבה עם החלוקות ---
+  T.divhPut('KO', { at: Date.now(), cur: 'USD', d: [
+    [DAY('2024-12-13'), 0.485],
+    [DAY('2025-06-13'), 0.51],
+    [DAY('2026-06-12'), 0.53],
+    [DAY('2026-09-14'), 0.53],
+  ] });
+  const cr = T.calcDivRows('KO', tr);
+  ok(cr.length === 3, 'רק חלוקות שאחרי הקנייה הראשונה');
+  ok(cr[0].date === '2026-09-14' && cr[2].date === '2025-06-13', 'מהחדשה לישנה');
+  ok(Math.abs(cr[2].gross - 51) < 1e-9 && cr[2].qty === 100, '100 × 0.51 = 51');
+  ok(Math.abs(cr[1].gross - 79.5) < 1e-9 && cr[1].qty === 150, '150 × 0.53 = 79.5');
+  ok(Math.abs(cr[0].gross - 63.6) < 1e-9 && cr[0].qty === 120, 'אחרי המכירה: 120 × 0.53');
+  ok(cr.every((r) => r.src === 'calc' && r.wh === 0 && r.kind === 'dividend'), 'מסומן כמחושב, בלי מס (לא ידוע לנו)');
+  ok(/התקבל/.test(T.txDivRowHTML(cr[0])) && !/נטו/.test(T.txDivRowHTML(cr[0])), 'בלי ניכוי במקור — "התקבל", לא "נטו"');
+  ok(/נטו/.test(T.txDivRowHTML({ date: '2026-01-01', cur: 'USD', gross: 10, wh: 2.5, per: 0.1, qty: 100, src: 'ibkr' })),
+    'עם ניכוי במקור — "נטו", כמו קודם');
+
+  // --- האריחים: בלי ניכוי במקור, שניים במקום שלושה ---
+  const t2 = T.txDivTilesHTML(T.txDivTotals(cr));
+  ok(/tx-tiles two/.test(t2) && /תשלומים/.test(t2) && !/מס שנוכה/.test(t2), 'בלי מס — שני אריחים, בלי אריח מס ריק');
+  const t3 = T.txDivTilesHTML(T.txDivTotals([{ cur: 'USD', gross: 10, wh: 2.5 }]));
+  ok(!/tx-tiles two/.test(t3) && /מס שנוכה/.test(t3), 'עם מס — שלושה אריחים כרגיל');
+
+  // --- ההערה: פעם אחת מתחת לאריחים, לא תווית בכל שורה ---
+  T._txDivPut([]);
+  T.TX_UI.coTab = 'dv';
+  T.POSITIONS.length = 0;
+  T.POSITIONS.push({ sym: 'KO', shares: 120, avg: 63.2, src: 'manual', fromTrades: true });
+  const hKo = T.txCompanyHTML({ sym: 'KO', rows: tr, last: tr[0].date }, tr, true);
+  ok((hKo.match(/tx-note/g) || []).length === 1, 'הערת "מחושב מהעסקאות" מופיעה פעם אחת');
+  ok(/מס שנוכה בפועל אינו כלול/.test(hKo), 'ההערה אומרת במפורש שהמס לא כלול');
+  ok((hKo.match(/tx-side d/g) || []).length === 3, 'שלוש שורות דיבידנד מחושבות');
+  T.TX_UI.coTab = 'tx';
+
+  // --- סיכום השנה: אריח דיבידנדים רק כשהיו ---
+  const y26 = tr.filter((r) => r.date.slice(0, 4) === '2026');
+  const hY = T.txYearHTML('2026', y26, false, tr);
+  ok(/tx-kv four/.test(hY) && /דיבידנדים/.test(hY), 'שנה עם דיבידנדים — אריח רביעי');
+  const y25 = T.txUnify([], [{ id: 'z1', sym: 'ZZZ', date: '2025-05-05', side: 'BUY', qty: 1, price: 1 }], null);
+  ok(!/tx-kv four/.test(T.txYearHTML('2025', y25, false, y25)), 'בלי דיבידנדים — שלושה מספרים כמו קודם');
+
+  // --- עסקאות של IBKR: לא מחשבים, IBKR הוא המקור ---
+  const trIb = T.txUnify([{ symbol: 'KO', date: '2025-02-10', side: 'BUY', qty: 100, price: 60, currency: 'USD', tradeId: 'x1' }], [], null);
+  T._txDivPut([]);
+  ok(T.txDivRows('KO', trIb).length === 0, 'מניה מ-IBKR: אין המצאה של דיבידנדים');
+  ok(T.txDivRows('KO', tr).length === 3, 'מניה ידנית: השורות המחושבות');
+  T._txDivPut([{ kind: 'dividend', sym: 'KO', date: '2026-06-12', cur: 'USD', gross: 79.5, wh: 19.88, per: 0.53, qty: 150, src: 'ibkr' }]);
+  ok(T.txDivRows('KO', tr).length === 1 && T.txDivRows('KO', tr)[0].src === 'ibkr', 'יש תשלום אמיתי — הוא גובר על החישוב');
+  T._txDivPut([]);
+
+  // --- ארבעת מצבי "אין דיבידנדים" ---
+  T.divhPut('ADBE', { at: Date.now(), cur: 'USD', d: [[DAY('2005-03-24'), 0.0065]] });
+  ok(T.txDivEmptyKind(tr, 'ADBE') === 'nopay', 'חילקה רק לפני שנים — "לא מחלקת"');
+  ok(/03\/2005/.test(T.txDivEmptyHTML('ADBE', tr)), 'ומציינים מתי הייתה החלוקה האחרונה');
+  T.divhPut('BRK-B', { at: Date.now(), cur: 'USD', d: [] });
+  ok(T.txDivEmptyKind(tr, 'BRK-B') === 'nopay', 'בלי חלוקות בכלל — "לא מחלקת"');
+  ok(!/החלוקה האחרונה/.test(T.txDivEmptyHTML('BRK-B', tr)), 'חברה שמעולם לא חילקה — בלי תאריך חלוקה');
+  const trNew = T.txUnify([], [{ id: 'n1', sym: 'KO', date: '2026-12-01', side: 'BUY', qty: 10, price: 70 }], null);
+  ok(T.txDivEmptyKind(trNew, 'KO') === 'none', 'מחלקת אבל נקנתה אחרי החלוקה — "טרם התקבל"');
+  const trAvg = T.txUnify([], [{ id: 'g1', sym: 'KO', date: '2025-01-01', side: 'BUY', qty: 10, price: 60 }], () => true);
+  ok(T.txDivEmptyKind(trAvg, 'KO') === 'manual', 'מחיר ממוצע — אין לנו ממה לחשב');
+  ok(T.txDivEmptyKind([{ src: 'ibkr', date: '2025-01-01' }], 'KO') === 'none', 'IBKR כיסה את התקופה — "לא התקבל"');
+
+  // --- הנתון לא נטען עדיין / כשל רשת ---
+  T.divhPut('NEW1', { at: Date.now() });
+  ok(T.divhGet('NEW1') === null && T.divhTried('NEW1'), 'כשל הבאה אינו "אין חלוקות"');
+  ok(T.txDivEmptyKind(tr, 'NEW1') === 'nodata', 'כשל רשת למניה עם עסקאות — "לא הצלחנו לבדוק", לא "מחיר ממוצע"');
+  ok(/לא הצלחנו/.test(T.txDivEmptyHTML('NEW1', tr)) && !/מחיר ממוצע/.test(T.txDivEmptyHTML('NEW1', tr)), 'הטקסט לא מאשים את ההזנה');
+  ok(T.txDivEmptyKind(tr, 'NOPE2') === 'wait', 'לפני שהגיע נתון — "בודק"');
+  ok(T.divLastPay('BRK-B') === '' && T.divLastPay('ADBE') === '2005-03-24' && T.divLastPay('NOPE2') === null, 'divLastPay: ריק / תאריך / null');
+
+  // --- מטמון ישן לא משמש ---
+  T.divhPut('OLD1', { at: Date.now() - 48 * 3600 * 1000, cur: 'USD', d: [[DAY('2026-06-12'), 0.5]] });
+  ok(T.divhGet('OLD1') === null, 'נתון בן יומיים — לא טרי, יובא שוב');
 }
 
 console.log('\n' + n + ' בדיקות עברו');

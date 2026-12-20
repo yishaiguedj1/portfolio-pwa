@@ -1344,7 +1344,18 @@ he: {
   txDivEmptyNoneFrom: 'בכל התקופה שבה החזקת את {c} (מ־{d}) לא נרשם תשלום דיבידנד.',
   txDivEmptyNone: 'לא נרשם תשלום דיבידנד על {c} בתקופה שבה החזקת אותה.',
   txDivEmptyManualH: 'אין נתוני דיבידנד',
-  txDivEmptyManual: 'המניה הזו נוספה ידנית, ואין לנו ממי לקבל את הדיבידנדים שלה. חיבור חשבון יביא אותם אוטומטית, גם אחורה.',
+  txDivEmptyManual: 'המניה הזו נוספה לפי מחיר ממוצע, בלי תאריכי קנייה — ובלעדיהם אי אפשר לדעת כמה מניות הוחזקו בכל חלוקה. הוספה לפי עסקאות, או חיבור חשבון, תביא את הדיבידנדים.',
+  txDivEmptyNopayH: 'לא מחלקת דיבידנד',
+  txDivEmptyNopay: '{c} לא מחלקת דיבידנד. כל התשואה שלה מגיעה מהמחיר.',
+  txDivEmptyNopayLast: '{c} לא מחלקת דיבידנד היום — החלוקה האחרונה שלה הייתה ב־{d}. כל התשואה שלה מגיעה מהמחיר.',
+  txDivEmptyWaitH: 'בודק דיבידנדים',
+  txDivEmptyWait: 'מביא את חלוקות הדיבידנד של המניה — רגע.',
+  txDivEmptyNodataH: 'לא הצלחנו לבדוק',
+  txDivEmptyNodata: 'חלוקות הדיבידנד של המניה לא הגיעו כרגע. פתיחה מחדש של הטאב תנסה שוב.',
+  txDivGot: 'התקבל',
+  txDivCalcNote: 'מחושב מהעסקאות שלך ומחלוקות הדיבידנד של המניה. מס שנוכה בפועל אינו כלול.',
+  txDivPays: 'תשלומים',
+  txDivTotT: 'סך הכל',
   pfBenchStale: 'עד {d}',
   pfNoteHoldings: 'האחזקות הנוכחיות בדולרים לאורך זמן (אין עסקאות עם תאריך). להיסטוריה מדויקת — הוסיפו מניות "לפי עסקאות".',
   twrManual: 'TWR מהעסקאות הידניות',
@@ -3271,7 +3282,18 @@ en: {
   txDivEmptyNoneFrom: 'No dividend payment was recorded for {c} in the entire period you held it (since {d}).',
   txDivEmptyNone: 'No dividend payment was recorded for {c} while you held it.',
   txDivEmptyManualH: 'No dividend data',
-  txDivEmptyManual: 'This stock was added manually, so we have no source for its dividends. Connecting an account brings them in automatically, including past ones.',
+  txDivEmptyManual: 'This stock was added at an average price, with no purchase dates — and without them there is no way to know how many shares were held at each payout. Adding it as trades, or connecting an account, brings the dividends in.',
+  txDivEmptyNopayH: 'Pays no dividend',
+  txDivEmptyNopay: '{c} pays no dividend. All of its return comes from the price.',
+  txDivEmptyNopayLast: '{c} pays no dividend today \u2014 its last payout was in {d}. All of its return comes from the price.',
+  txDivEmptyWaitH: 'Checking dividends',
+  txDivEmptyWait: 'Fetching this stock\u2019s dividend payouts \u2014 one moment.',
+  txDivEmptyNodataH: 'Could not check',
+  txDivEmptyNodata: 'The stock\u2019s dividend payouts did not arrive just now. Reopening the tab will try again.',
+  txDivGot: 'received',
+  txDivCalcNote: 'Calculated from your trades and the stock\u2019s dividend payouts. Tax withheld at source is not included.',
+  txDivPays: 'Payouts',
+  txDivTotT: 'Total',
   pfBenchStale: 'to {d}',
   pfNoteHoldings: 'Current holdings in USD over time (no dated trades). For exact history, add stocks "by trades".',
   twrManual: 'TWR from manual trades',
@@ -8329,7 +8351,7 @@ const APP_PAGE = (typeof window !== 'undefined' && window.SNB_ENV && window.SNB_
    ושמירת התיק נכשלה בלי שאיש ידע. עכשיו התיק וחיבור IBKR קודמים לכל מטמון: מפנים מטמונים שנטענים שוב מהרשת
    (היסטוריית מחירים, ציטוטים, לוגואים, מדדים), מהגדול לקטן, ומנסים שוב; עדיין לא נכנס → הודעה גלויה (פעם ב־10 דק׳).
    נתונים אישיים (תיק, IBKR, מחסני חשבונות אחרים, הספרייה, הסטודיו) לא נמחקים אף פעם. */
-const LS_CACHE_PREFIXES = ['pwa_hist_v2_', 'pwa_hist_v1_', 'pwa_intra_v1_', 'pwa_quotes_v2', 'pwa_fxhist_v1', 'pwa_bench_v1', 'pwa_wordmarks_v5', 'pwa_logo_meta_v1', 'pwa_earn_v1', 'pwa_earnx_v1', 'pwa_syscfg_v1', 'pwa_kcq_v1', 'pwa_apk_pkg_v1'];
+const LS_CACHE_PREFIXES = ['pwa_hist_v2_', 'pwa_hist_v1_', 'pwa_intra_v1_', 'pwa_quotes_v2', 'pwa_fxhist_v1', 'pwa_bench_v1', 'pwa_wordmarks_v5', 'pwa_logo_meta_v1', 'pwa_earn_v1', 'pwa_earnx_v1', 'pwa_syscfg_v1', 'pwa_kcq_v1', 'pwa_apk_pkg_v1', 'pwa_divh_v1'];
 function isQuotaErr(e) {
   return !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014);
 }
@@ -20701,12 +20723,135 @@ function txRowHTML(r, opts) {
    והמס שנוכה. הצבע כחול בכוונה — ירוק שייך לקנייה ואדום למכירה, ודיבידנד אינו אף אחד מהם. */
 const ICON_DIV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.6v8.8M14.2 9.7c-.5-.7-1.3-1-2.2-1-1.3 0-2.2.7-2.2 1.7 0 2.4 4.5 1.3 4.5 3.7 0 1-1 1.7-2.3 1.7-.9 0-1.7-.3-2.2-1"/></svg>';
 
+/* ---------- 20/12/2026: דיבידנדים למניה שנוספה ידנית לפי עסקאות ----------
+   ל־IBKR יש כל תשלום בפועל (CashTransaction), ולמניה ידנית אין מקור כזה. הפתרון: חלוקות הדיבידנד
+   הציבוריות מהשרתון (op:'divs' — ex-date והסכום למניה), והכמות שהוחזקה מחושבת מהעסקאות עצמן.
+   לכן זה עובד רק עם עסקאות ולא עם "מחיר ממוצע": בלי תאריך אין כמות ביום הקובע, גם לא בקירוב.
+   המס לא ידוע לנו (תלוי בברוקר ובמעמד המשתמש) — השורות מסומנות כמשוערות ואינן נכנסות למרכז המס. */
+const DIVH_KEY = 'pwa_divh_v1';
+const DIVH_TTL = 24 * 60 * 60 * 1000;   // חלוקה מתווספת פעם ברבעון
+const DIVH_NEG = 6 * 60 * 60 * 1000;    // סימבול שלא נמצא — לא לנסות שוב מיד
+let _divh = null, _divhBusy = {};
+function divhAll() {
+  if (_divh) return _divh;
+  _divh = {};
+  try { const j = JSON.parse(localStorage.getItem(DIVH_KEY) || '{}'); if (j && typeof j === 'object') _divh = j; } catch (e) {}
+  return _divh;
+}
+function divhPut(sym, v) {
+  const a = divhAll();
+  a[sym] = v;
+  const ks = Object.keys(a);
+  if (ks.length > 200) for (const k of ks.sort((x, y) => (a[x].at || 0) - (a[y].at || 0)).slice(0, ks.length - 200)) delete a[k];
+  try { localStorage.setItem(DIVH_KEY, JSON.stringify(a)); } catch (e) {}
+}
+/* { cur, d: [[יום מאז 1970, סכום למניה]] } כשיש נתון טרי, אחרת null */
+function divhGet(sym) {
+  const v = divhAll()[sym];
+  if (!v || !Array.isArray(v.d)) return null;
+  return Date.now() - (Number(v.at) || 0) < DIVH_TTL ? v : null;
+}
+/* האם כבר ניסינו ונכשלנו לאחרונה (או שבקשה בדרך) — כדי לא להציף את השרתון בכל רינדור */
+function divhTried(sym) {
+  if (_divhBusy[sym]) return true;
+  const v = divhAll()[sym];
+  return !!(v && !Array.isArray(v.d) && Date.now() - (Number(v.at) || 0) < DIVH_NEG);
+}
+async function divhFetch(syms) {
+  const want = (syms || []).filter((x) => x && !divhGet(x) && !divhTried(x)).slice(0, 20);
+  if (!want.length) return false;
+  for (const x of want) _divhBusy[x] = 1;
+  try {
+    const r = await fetch(ibkrProxyBase() + '/api/history', {
+      method: 'POST', headers: ibkrProxyHeaders(), body: JSON.stringify({ op: 'divs', syms: want }),
+    });
+    const j = await r.json();
+    if (!j || !j.ok || !j.data) throw new Error('divs');
+    const at = Date.now();
+    for (const x of want) {
+      const v = j.data[x];
+      divhPut(x, v && Array.isArray(v.d) ? { at, cur: String(v.cur || 'USD').toUpperCase(), d: v.d } : { at });
+    }
+    return true;
+  } catch (e) {
+    const at = Date.now();
+    for (const x of want) if (!divhAll()[x]) divhPut(x, { at });   // כישלון רשת — לא "אין חלוקות"
+    return false;
+  } finally { for (const x of want) delete _divhBusy[x]; }
+}
+/* הכמות שהוחזקה בתום יום המסחר שלפני ex-date — מי שהחזיק אז מקבל את התשלום. trades מהחדשה. טהורה */
+function divQtyAt(trades, exDate) {
+  let q = 0;
+  for (const r of trades || []) {
+    if (r.shadow || !r.date || r.date >= exDate) continue;   // עסקה ביום ה־ex כבר בלי זכאות
+    q += (r.side === 'BUY' ? 1 : -1) * (Number(r.qty) || 0);
+  }
+  return q > 1e-9 ? q : 0;
+}
+/* שורות דיבידנד מחושבות למניה ידנית: חלוקה × הכמות שהוחזקה. מהחדשה. טהורה (פרט ל־divhGet) */
+function calcDivRows(sym, trades) {
+  const h = divhGet(sym);
+  if (!h || !h.d.length || !(trades || []).length) return [];
+  let first = '';
+  for (const r of trades) if (!r.shadow && r.date && (!first || r.date < first)) first = r.date;
+  if (!first) return [];
+  const cur = symCur(sym) || h.cur || 'USD';
+  const out = [];
+  for (const [day, amt] of h.d) {
+    if (!(amt > 0)) continue;
+    const ex = new Date(day * 86400000).toISOString().slice(0, 10);
+    if (ex <= first) continue;                      // חולק לפני הקנייה הראשונה
+    const q = divQtyAt(trades, ex);
+    if (!q) continue;
+    out.push({ kind: 'dividend', sym, date: ex, cur, gross: q * amt, wh: 0, per: amt, qty: q, src: 'calc' });
+  }
+  out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  return out;
+}
+/* האם למניה יש בכלל חלוקות ידועות, ומתי האחרונה — להבחנה בין "לא מחלקת" ל"טרם התקבל".
+   מחזיר null כשאין לנו נתון בכלל. טהורה (פרט ל־divhGet) */
+function divLastPay(sym) {
+  const h = divhGet(sym);
+  if (!h) return null;
+  if (!h.d.length) return '';
+  let d = 0;
+  for (const [day] of h.d) if (day > d) d = day;
+  return new Date(d * 86400000).toISOString().slice(0, 10);
+}
+
+/* כל הדיבידנדים של שנה אחת, מכל החברות שהיו בה — לסיכום השנה בלשונית העסקאות.
+   הכמות מחושבת מכל העסקאות של המניה (לא רק של השנה), ולכן txRowsBySym ולא rows. */
+function txDivsInYear(y, rows, allRows) {
+  const out = [];
+  const bySym = new Map();
+  for (const r of (allRows && allRows.length ? allRows : rows) || []) {
+    const a = bySym.get(r.sym);
+    if (a) a.push(r); else bySym.set(r.sym, [r]);
+  }
+  try {
+    for (const sym of new Set((rows || []).map((r) => r.sym))) {
+      for (const r of txDivRows(sym, bySym.get(sym) || [])) if (r.date.slice(0, 4) === y) out.push(r);
+    }
+  } catch (e) { return out; }
+  return out;
+}
+/* הבאה עצלה: רק כשהמשתמש פתח את טאב הדיבידנדים של מניה ידנית ואין לנו נתון טרי. בקשה אחת,
+   ואז רינדור מחדש. נכשלת בשקט — המצב הריק יאמר שאין לנו מקור, לא שאין דיבידנדים. */
+function divhWant(sym, trades) {
+  if (!sym || divhGet(sym) || divhTried(sym)) return;
+  if (!(trades || []).some((r) => r.src === 'manual' && !r.shadow && r.date)) return;
+  if (typeof fetch !== 'function') return;
+  try { divhFetch([sym]).then((ok) => { if (ok && TX_UI.coTab === 'dv' && TX_UI.co === sym) renderTrades(); }); } catch (e) {}
+}
 /* שורות הדיבידנד של מניה אחת, מהחדשה. משתמש במטמון של txDivs */
-function txDivRows(sym) {
+function txDivRows(sym, trades) {
+  if (!sym) return [];
   txDivs();
-  const all = _txDiv.rows;
-  if (!all || !sym) return [];
-  return all.filter((r) => r.sym === sym);
+  const all = (_txDiv.rows || []).filter((r) => r.sym === sym);
+  if (all.length) return all;
+  // אין תשלומים מ־IBKR למניה הזו: מחשבים מהעסקאות, אבל לא כשהעסקאות עצמן הגיעו מ־IBKR (שם היעדר = באמת לא שולם)
+  if ((trades || []).some((r) => r.src === 'ibkr')) return [];
+  return calcDivRows(sym, trades);
 }
 /* סיכום לפי מטבע: ברוטו, ניכוי במקור, נטו. טהורה */
 function txDivTotals(rows) {
@@ -20740,30 +20885,53 @@ function txDivRowHTML(r) {
     '<div class="tx-t2">' + esc(fmtDateIL(r.date)) + '</div>' +
     (sub ? '<div class="tx-t2 tx-sub2">' + esc(sub) + '</div>' : '') + '</div>' +
     '<div class="tx-end"><div class="tx-e1 tx-d">+' + esc(fmtTradeMoney(net, r.cur)) + '</div>' +
-    '<div class="tx-e2">' + esc(t('txDivNet')) + '</div></div></div>';
+    '<div class="tx-e2">' + esc(r.wh > 1e-9 ? t('txDivNet') : t('txDivGot')) + '</div></div></div>';
 }
 /* שלושת האריחים של טאב הדיבידנדים — אותו מבנה כמו קניות/מכירות/עמלות */
 function txDivTilesHTML(dt) {
   const tile = (lbl, v, cls) => '<div class="tx-tile"><small>' + esc(lbl) + '</small><b class="' + cls + '">' + esc(v) + '</b></div>';
+  // בלי ניכוי במקור (מניה ידנית, או ברוקר שלא ניכה) אין טעם באריח ריק: ברוטו ונטו זהים — שני אריחים
+  const hasWh = Object.keys(dt.wh || {}).some((c) => Math.abs(dt.wh[c]) > 1e-9);
+  if (!hasWh) {
+    return '<div class="tx-tiles two">' + tile(t('txDivPays'), String(dt.n), '') +
+      tile(t('txDivTotT'), '+' + txAmt(dt.net, 2, true), 'tx-d') + '</div>';
+  }
   return '<div class="tx-tiles">' + tile(t('txDivGrossT'), txAmt(dt.gross, 2, true), '') +
     tile(t('txDivWhT'), '\u2212' + txAmt(dt.wh, 2, true), 'tx-l') +
     tile(t('txDivNetT') + ' \u00b7 ' + dt.n, '+' + txAmt(dt.net, 2, true), 'tx-d') + '</div>';
 }
 /* למה אין דיבידנדים: 'manual' = אין מקור שמביא אותם; 'none' = המקור כיסה את התקופה ולא היה תשלום.
    הניסוח חשוב — "לא התקבל" הוא עובדה על התיק, לא רמז שחסרים לנו נתונים. טהורה */
-function txDivEmptyKind(rows) {
-  const ibReady = isIbkrMode() && !!(ibkrCfg().data);
-  return ibReady && (rows || []).some((r) => r.src === 'ibkr') ? 'none' : 'manual';
+/* למה אין דיבידנדים — חמישה מצבים, וכל אחד נאמר במילים שלו:
+   'nodata' = יש עסקאות, אבל לא הצלחנו להביא את החלוקות (כשל רשת — שלנו, לא של ההזנה) ·
+   'nopay' = החברה לא חילקה בשנתיים האחרונות (עובדה על החברה) · 'none' = חילקה, אבל לא בתקופה שבה החזקת
+   (עובדה על התיק) · 'manual' = אין לנו מקור (מחיר ממוצע בלי תאריכים) · 'wait' = הנתון בדרך.
+   "לא נמצאו דיבידנדים" או "0" לא נכתב אף פעם — זה נשמע כמו תקלה גם כשהכול תקין. */
+function txDivEmptyKind(rows, sym) {
+  if ((rows || []).some((r) => r.src === 'ibkr')) return 'none';
+  const hasDates = (rows || []).some((r) => !r.shadow && r.date);
+  if (!hasDates) return 'manual';                 // מחיר ממוצע בלבד — אין ממה לחשב
+  const last = sym ? divLastPay(sym) : null;
+  if (last === null) return divhTried(sym) ? 'nodata' : 'wait';   // יש עסקאות — הכשל הוא שלנו, לא של ההזנה
+  if (!last) return 'nopay';
+  const y2 = new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10);
+  return last < y2 ? 'nopay' : 'none';
 }
 function txDivEmptyHTML(sym, rows) {
-  const kind = txDivEmptyKind(rows);
+  const kind = txDivEmptyKind(rows, sym);
+  const last = kind === 'nopay' && sym ? divLastPay(sym) : '';
   let from = '';
-  for (const r of rows || []) if (!r.shadow && (!from || r.date < from)) from = r.date;
+  for (const r of rows || []) if (!r.shadow && r.date && (!from || r.date < from)) from = r.date;
   const name = companyName(sym, '') || dispSym(sym);
+  const head = kind === 'manual' ? t('txDivEmptyManualH') : kind === 'nopay' ? t('txDivEmptyNopayH')
+    : kind === 'wait' ? t('txDivEmptyWaitH') : kind === 'nodata' ? t('txDivEmptyNodataH') : t('txDivEmptyNoneH');
   const body = kind === 'manual' ? t('txDivEmptyManual')
+    : kind === 'nopay' ? (last ? t('txDivEmptyNopayLast', { c: name, d: fmtDateIL(last).slice(3) }) : t('txDivEmptyNopay', { c: name }))
+    : kind === 'wait' ? t('txDivEmptyWait')
+    : kind === 'nodata' ? t('txDivEmptyNodata')
     : from ? t('txDivEmptyNoneFrom', { c: name, d: fmtDateIL(from) }) : t('txDivEmptyNone', { c: name });
-  return '<div class="tx-empty"><span class="tx-empty-ic">' + ICON_DIV + '</span>' +
-    '<div class="tx-empty-h">' + esc(kind === 'manual' ? t('txDivEmptyManualH') : t('txDivEmptyNoneH')) + '</div>' +
+  return '<div class="tx-empty"><span class="tx-empty-ic' + (kind === 'wait' || kind === 'nodata' ? ' w' : '') + '">' + ICON_DIV + '</span>' +
+    '<div class="tx-empty-h">' + esc(head) + '</div>' +
     '<div class="tx-empty-p">' + esc(body) + '</div></div>';
 }
 /* סגמנט עסקאות/דיבידנדים + כפתור ההוספה. הטאב תמיד לחיץ: המשתמש בודק ומקבל תשובה מפורשת */
@@ -20801,14 +20969,17 @@ function txCompanyHTML(c, all, open) {
   /* 19/12/2026: טאבים במקום רשימה אחת ארוכה. ברירת המחדל עסקאות; הדיבידנדים ברשימה משלהם.
      שורת הכלים הנפרדת ("החדשות למעלה" + "עסקה +") ירדה: ה־+ נכנס לשורת הטאבים, והמיון לשורת השנה
      הראשונה — שם ממילא עמדה הספירה, שיושבת עכשיו בטאב עצמו. שורה שלמה פחות (ת־עיצוב: מינימליזם). */
-  const dvRows = txDivRows(c.sym);
   const tab = TX_UI.coTab === 'dv' ? 'dv' : 'tx';
+  if (tab === 'dv') divhWant(c.sym, c.rows);
+  const dvRows = txDivRows(c.sym, c.rows);
   h += '<div class="tx-body">' + txReturnHTML(txReturnOf(c.sym, all, held, q && q.close)) +
     txCoTabsHTML(c.sym, c.rows.length, dvRows.length, canAdd && tab === 'tx', tab);
   let y = '';
   if (tab === 'dv') {
     if (!dvRows.length) return h + txDivEmptyHTML(c.sym, c.rows) + '</div>';
     h += txDivTilesHTML(txDivTotals(dvRows));
+    // הערה אחת במקום תווית "משוער" בכל שורה: אותו מידע, בלי להקיש אותו שמונה פעמים (ת־עיצוב: מינימליזם)
+    if (dvRows.every((r) => r.src === 'calc')) h += '<p class="tx-note">' + esc(t('txDivCalcNote')) + '</p>';
     for (const r of dvRows) {
       const ry = r.date.slice(0, 4);
       if (ry !== y) {
@@ -20840,12 +21011,16 @@ function txCompanyHTML(c, all, open) {
   return h + '</div>';
 }
 /* שנה: כרטיס סיכום + (כשפתוחה) העסקאות לפי חודשים */
-function txYearHTML(y, rows, open) {
+function txYearHTML(y, rows, open, allRows) {
   const tt = txTotals(rows);
   const kv = (lbl, v, cls) => '<span><small>' + esc(lbl) + '</small><b class="' + cls + '">' + esc(v) + '</b></span>';
+  // 20/12/2026: הדיבידנדים שהתקבלו באותה שנה — רק כשהיו. בלעדיהם הרשת נשארת שלושה מספרים כמו קודם.
+  const dy = txDivTotals(txDivsInYear(y, rows, allRows));
+  const dkv = dy.n ? kv(t('txTabDivs'), '+' + txAmt(dy.net, 0, true), 'tx-d') : '';
   let h = '<button type="button" class="tx-yr-h" data-txyr="' + esc(y) + '" aria-expanded="' + open + '">' +
     '<span class="tx-yr-top"><b>' + esc(y) + '</b><span>' + esc(txCountTxt(rows.length) + ' · ' + (tt.syms.size === 1 ? t('txCos1') : t('txCos', { n: tt.syms.size }))) + '</span>' + TX_CHEV + '</span>' +
-    '<span class="tx-kv">' + kv(t('txBuys'), txAmt(tt.buy, 0, true), 'tx-g') + kv(t('txSells'), txAmt(tt.sell, 0, true), 'tx-l') + kv(t('txFees'), txAmt(tt.fee, 0, true), '') + '</span></button>';
+    '<span class="tx-kv' + (dkv ? ' four' : '') + '">' + kv(t('txBuys'), txAmt(tt.buy, 0, true), 'tx-g') + kv(t('txSells'), txAmt(tt.sell, 0, true), 'tx-l') +
+    kv(t('txFees'), txAmt(tt.fee, 0, true), '') + dkv + '</span></button>';
   if (!open) return h;
   h += '<div class="tx-body">';
   let m = '';
@@ -20924,7 +21099,7 @@ function renderTrades() {
   if (TX_UI.v === 'yr') {
     if (TX_UI.yr === null && years.length) TX_UI.yr = years[0].y;   // בפתיחה — השנה האחרונה פתוחה
     for (const x of years) {
-      const nd = el('li', 'tx-yr' + (TX_UI.yr === x.y ? ' open' : ''), txYearHTML(x.y, rows.filter((r) => r.date.slice(0, 4) === x.y), TX_UI.yr === x.y));
+      const nd = el('li', 'tx-yr' + (TX_UI.yr === x.y ? ' open' : ''), txYearHTML(x.y, rows.filter((r) => r.date.slice(0, 4) === x.y), TX_UI.yr === x.y, rows));
       out.push(nodeKeep(was, txKey('y' + x.y), nd) || nd);
     }
   } else {
