@@ -353,20 +353,28 @@ function tiDividends(cashTx, fxOf) {
     const date = tiDate(c.date), amt = tiNum(c.amount);
     if (!date || !amt) continue;
     const desc = String(c.description || '');
-    const sm = desc.match(/^\s*([A-Z0-9.]+)\s*\(/);
+    // 19/12/2026: ^([A-Z0-9.]+)\( נכשל על סימבול עם רווח ("BRK B(US0846..." החזיר ריק). c.symbol מ־Flex
+    // הוא המקור; ה־regex (שתומך עכשיו גם ברווח) נשאר גיבוי לנתונים ישנים שנשמרו בלי השדה.
+    const sm = desc.match(/^\s*([A-Z0-9.]+(?:[ ][A-Z0-9.]+)*)\s*\(/);
     const im = desc.match(/\(([A-Z]{2})[A-Z0-9]{9}\d\)/);
     // ניכוי על ריבית זכות: בלי "SYM(ISIN" ועם "interest"/"INT" בתיאור
     const whInt = isWh && !im && /interest|\bINT\b/i.test(desc);
     const kind = isFee ? (/advisor/i.test(type) || /custod|adr/i.test(desc) ? 'mgmtFee' : 'dataFee')
       : isPaid ? 'interestPaid' : (isInt || whInt) ? 'interest' : 'dividend';
-    const sym = kind === 'dividend' ? (sm ? sm[1] : '') : '';
+    const fsym = String((c && c.symbol) || '').trim().toUpperCase();
+    const sym = kind === 'dividend' ? (fsym || (sm ? sm[1] : '')) : '';
+    // "CASH DIVIDEND USD 0.25 PER SHARE" — הסכום למניה, לתצוגה בלבד (לא נכנס לחישובי המס)
+    const psm = desc.match(/([\d.]+)\s+PER\s+SHARE/i);
+    const per = psm ? Number(psm[1]) : (Number(c && c.perShare) || 0);
     const cur = String(c.currency || 'USD').toUpperCase();
     // ✗5: דיבידנד, הניכוי שלו, ביטול ורישום מחדש — אירוע אחד לפי actionId, בשנה ובשער של התשלום המקורי (התאריך
     // המוקדם בקבוצה). בלי actionId (נתונים ישנים / השדה לא בשאילתה) — המפתח הישן: תאריך+סימבול+מטבע.
     const aid = String((c && c.actionId) || '').trim();
     const tag = kind === 'interestPaid' ? 'PAID' : kind === 'interest' ? 'INT' : kind === 'dividend' ? sym : kind.toUpperCase();
     const key = aid ? 'A|' + aid + '|' + kind + '|' + cur : date + '|' + tag + '|' + cur;
-    const r = m.get(key) || { date: date, sym: sym, kind: kind, country: im ? im[1] : '', cur: cur, gross: 0, wh: 0 };
+    const r = m.get(key) || { date: date, sym: sym, kind: kind, country: im ? im[1] : '', cur: cur, gross: 0, wh: 0, per: 0, qty: 0 };
+    if (!r.per && per > 0) r.per = per;
+    if (!r.qty && Number(c && c.qty) > 0) r.qty = Number(c.qty);
     if (isWh) r.wh += -amt; else r.gross += amt;     // ביטול ניכוי מגיע חיובי — מקטין את הניכוי
     if (!r.country && im) r.country = im[1];
     if (!r.sym && sym) r.sym = sym;
