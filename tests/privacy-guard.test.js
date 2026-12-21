@@ -39,7 +39,11 @@ const PINNED = new Set(['vendor/mediabunny/ac3-worker.js'].filter((f) => {
 const DUMMY_TOKEN = '1234567890'.repeat(3).slice(0, 24); // הטוקן המדומה של בדיקות השרתון
 const rules = [
   { name: 'מספר חשבון IBKR', re: /\b[UI]\d{7,8}\b/g },
-  { name: 'טוקן Flex (20+ ספרות)', re: /(?<![\d.])\d{20,}(?![\d.])/g, allow: (m) => m === DUMMY_TOKEN },
+  // 21/12/2026: טבלת ה־md5 ב־sw.js (נוצרת ב־swgen) — גיבוב הקסדצימלי שיוצא ברובו ספרות נראה כמו טוקן.
+  // מוחרג רק כשכל הערך הוא 32 תווי הקס בשורת `"./קובץ": "..."` של sw.js — טוקן Flex לעולם לא נראה כך.
+  { name: 'טוקן Flex (20+ ספרות)', re: /(?<![\d.])\d{20,}(?![\d.])/g, allow: (m) => m === DUMMY_TOKEN,
+    allowAt: (f, src, i, m) => f === 'sw.js' && /^\s*"\.\/[^"]+": "[0-9a-f]{32}",?$/.test(src.slice(src.lastIndexOf('\n', i) + 1, src.indexOf('\n', i))) &&
+      /^[0-9a-f]{32}$/.test((src.slice(i - 32, i + 32).match(/[0-9a-f]{32}/) || [''])[0]) && m.length < 32 },
   { name: 'מפתח Google API', re: /AIza[0-9A-Za-z_-]{30,}/g, allowFile: (f) => f === 'firebase-config.js' },
   { name: 'כתובת מייל פרטית', re: /[A-Za-z0-9._%+-]+@(gmail|yahoo|hotmail|outlook|icloud|walla)\.[a-z.]+/gi },
   { name: 'Query ID בטקסט', re: /Query ?ID[^\n]{0,12}?\b\d{6,}\b/gi, allow: (m) => /999999/.test(m) },
@@ -53,6 +57,7 @@ for (const r of rules) {
     const src = fs.readFileSync(path.join(root, f), 'utf8');
     for (const m of src.matchAll(r.re)) {
       if (r.allow && r.allow(m[0])) continue;
+      if (r.allowAt && r.allowAt(f, src, m.index, m[0])) continue;
       const line = src.slice(0, m.index).split('\n').length;
       hits.push(f + ':' + line); // לא מדפיסים את הערך עצמו
     }

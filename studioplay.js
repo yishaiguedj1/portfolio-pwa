@@ -1846,7 +1846,7 @@ export function createPlayer(opts) {
     clearTimeout(tapT);
     // 19/12/2026 (בקשת המשתמש): הקשה על המסך בזמן ניגון = הפקדים מופיעים מיד (בלי להשהות את הסרטון ובלי השהיית ההמתנה להקשה כפולה)
     if (wrap.classList.contains('hide')) { poke(); return; }
-    tapT = setTimeout(() => { if (!v.paused) wrap.classList.add('hide'); }, 280);
+    tapT = setTimeout(() => { wrap.classList.add('hide'); }, 280);   // 21/12/2026 (בקשת המשתמש): גם בהשהיה — נגיעה במקום ריק מסתירה את הפקדים
   });
   // הקשה שנחתה בדיוק כשהפקדים חזרו לא מפעילה כפתור (אחרת "נגעתי במסך והסרטון נעצר"); הקשה כפולה לדילוג אינה כפתור ואינה נחסמת
   wrap.addEventListener('click', (e) => {
