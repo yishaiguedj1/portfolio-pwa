@@ -39,7 +39,8 @@ ok(/const CARD_ANIM_MS = 600;/.test(app), 'משך 600ms');
 ok(/prefers-reduced-motion[^{]*\{[^}]*\.stock-body-in[^}]*transition:\s*none/.test(css) && /matchMedia\('\(prefers-reduced-motion: reduce\)'\)/.test(tg), 'הפחתת תנועה');
 
 ok(/const KV_SUB_HOLD = '\\u00a0';/.test(app), 'שורה משנית שומרת מקום');
-ok((fn('kvGridHTML').match(/KV_SUB_HOLD/g) || []).length === 2 && (fn('watchKvHTML').match(/KV_SUB_HOLD/g) || []).length === 3, 'אריחים שומרים גובה בתיק ובמעקב');
+// 21/12/2026: שלושה — רווח/הפסד, ATH, ו"תשואה כוללת" כשאין לה אחוז (הממומש מ־IBKR, בלי מכנה)
+ok((fn('kvGridHTML').match(/KV_SUB_HOLD/g) || []).length === 3 && (fn('watchKvHTML').match(/KV_SUB_HOLD/g) || []).length === 3, 'אריחים שומרים גובה בתיק ובמעקב');
 
 
 // v273: כרטיס שלא נפתח לאחרונה (הנתונים לא בזיכרון) — בלי "קפיצה" בסוף: טעינה מוקדמת בנגיעה, בלי "טוען" באמצע, ערכים בדהייה

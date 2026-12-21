@@ -8333,8 +8333,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.238.0';
-const APP_VERSION = 'v949';
+const APP_RELEASE = '2.238.2';
+const APP_VERSION = 'v951';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -18639,14 +18639,26 @@ function kvGridHTML(p, m) {
         const rows = (txRowsBySym().get(sym) || []).filter((r) => !r.shadow);
         if (!rows.some((r) => r.side === 'SELL')) return '';
         const r = txRetFor(sym);
-        const tot = r ? nativeToUSD(r.pl, sym) : null;
+        let tot = r ? nativeToUSD(r.pl, sym) : null;
+        let pct = r ? fmtPct(r.pct, true) : '';
+        // 21/12/2026 (בקשת המשתמש): החישוב שלנו לא יכול (היסטוריית דוחות חלקית, פעולה תאגידית בלי מנות) —
+        // נופלים לרווח הממומש של IBKR עצמו, במקום להעלים את שני האריחים בלי שהמשתמש יֵדע למה.
+        // בלי אחוז: המכנה (שיא הכסף שיצא מהכיס) דורש את כל העסקאות, ואלה בדיוק מה שחסר.
+        // רק כשכל העסקאות הפעילות מ־IBKR (בתיק מעורב הממומש של IBKR לבדו חסר את הצד הידני)
+        // ורק על אחזקה רגילה (שורט/אופציה — מנוע המס פוסל אותם בכוונה, ולא עוקפים את זה).
+        if (tot === null && m.gl !== null && p.shares > 0 && rows.every((x) => x.src === 'ibkr')) {
+          const ib = txIbkrRealized(rows);
+          const dv = ib ? Number(((txDivs() || new Map()).get(sym) || {})[ib.cur]) || 0 : 0;
+          const add = ib ? nativeToUSD(ib.pl + dv, sym) : null;
+          if (add !== null) { tot = m.gl + add; pct = ''; }
+        }
         if (tot === null || m.gl === null) return '';
         const sgn = (v) => (Math.abs(v) < 0.005 ? '' : v > 0 ? 'pos' : 'neg');
         const rz = tot - m.gl;
         const ns = rows.filter((x) => x.side === 'SELL').length;
         return kvHTML(t('kvRealized'), fmtSignedMoney(toCur(rz), cur), sgn(rz),
           ns === 1 ? t('kvFromSell') : t('kvFromSells').replace('{n}', ltrNum(String(ns)))) +
-          kvHTML(t('kvTotRet'), fmtSignedMoney(toCur(tot), cur), sgn(tot), fmtPct(r.pct, true), sgn(tot));
+          kvHTML(t('kvTotRet'), fmtSignedMoney(toCur(tot), cur), sgn(tot), pct || KV_SUB_HOLD, pct ? sgn(tot) : '');
       } catch (e) { return ''; }   // שורה אחת לא מפילה את הכרטיס
     })() +
     // v219 (בקשת המשתמש): ATH — המחיר, ומתחת המרחק ממנו באחוזים (במקום התאריך)
@@ -20665,6 +20677,25 @@ function txRowsBySym() {
   }
   _txSymRows = { d, man, n: man.length, m };
   return m;
+}
+/* 21/12/2026 (בקשת המשתמש — "למה ל־SNXX יש רק 6 אריחים"): הרווח הממומש ש־IBKR עצמו חישב (fifoPnlRealized
+   בכל עסקה), לשימוש כשהחישוב שלנו לא יכול: מכירה של מניות שנקנו לפני תחילת היסטוריית הדוחות (issue noLots)
+   או פעולה תאגידית בלי מנות (corpNoLots) — שם העלות המקורית מחוץ לדוח, ו־txReturnFifo/txReturn מחזירים null.
+   IBKR יודע את העלות הזאת, ולכן המספר שלו נכון גם כשהיא חסרה אצלנו.
+   null כשאין עסקת IBKR, כשהשדה לא בשאילתת ה־Flex (כל הערכים אפס — ואז עדיף בלי מספר מאשר אפס שגוי)
+   או כשיש יותר ממטבע אחד. טהורה */
+function txIbkrRealized(rows) {
+  let v = 0, cur = '', any = false;
+  for (const r of rows || []) {
+    if (r.shadow || r.src !== 'ibkr') continue;
+    const x = Number(r.k && r.k.realized);
+    if (!isFinite(x)) continue;
+    if (!cur) cur = r.cur;
+    if (r.cur !== cur) return null;
+    v += x;
+    if (Math.abs(x) > 1e-9) any = true;
+  }
+  return any ? { pl: v, cur } : null;
 }
 /* התשואה הכוללת על מניה אחת (כולל מה שנמכר) — לכרטיס המניה. null כשאין עסקאות או שאי אפשר לחשב */
 function txRetFor(sym) {

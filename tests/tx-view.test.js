@@ -174,7 +174,7 @@ ok(/function txRetFor\(sym\)[\s\S]{0,300}txReturnOf\(sym, rows, txHeld\(sym\)/.t
 // 18/12/2026: שלושת המספרים ברצף — שניהם יחד או אף אחד, כך שהרשת היא 6 או 8 אריחים ולעולם לא 7
 // (שורה אחרונה עם אריח בודד). ורק כשבאמת נמכר: בלי מכירה "תשואה כוללת" = רווח/הפסד פחות העמלות.
 {
-  const blk = (app.match(/const rows = \(txRowsBySym\(\)\.get\(sym\)[\s\S]{0,900}?kvHTML\(t\('kvTotRet'\)[^\n]*\n/) || [''])[0];
+  const blk = (app.match(/const rows = \(txRowsBySym\(\)\.get\(sym\)[\s\S]{0,2200}?kvHTML\(t\('kvTotRet'\)[^\n]*\n/) || [''])[0];
   ok(/r\.side === 'SELL'\)\) return ''/.test(blk), 'כרטיס המניה: בלי מכירות — אין ממומש ואין תשואה כוללת');
   ok(/tot === null \|\| m\.gl === null\) return ''/.test(blk), 'כרטיס המניה: בלי מחיר — שניהם יורדים יחד, לא 7 אריחים');
   ok(blk.indexOf("kvHTML(t('kvRealized')") >= 0 && blk.indexOf("kvHTML(t('kvRealized')") < blk.indexOf("kvHTML(t('kvTotRet')"),
@@ -392,4 +392,77 @@ for (const k of ['txByCo', 'txByYr', 'txAll', 'txCount', 'txCount1', 'txCos', 't
   ok(T.divhGet('OLD1') === null, 'נתון בן יומיים — לא טרי, יובא שוב');
 }
 
-console.log('\n' + n + ' בדיקות עברו');
+/* 21/12/2026 (בקשת המשתמש — "למה ל־SNXX יש רק 6 אריחים במקום 8"): רשת אריחי כרטיס המניה.
+   "רווח ממומש" ו"תשואה כוללת" מופיעים בכל מניה שבאמת נמכר בה משהו — גם כשהחישוב שלנו לא יכול
+   (מכירה של מניות שנקנו לפני תחילת היסטוריית הדוחות, או פעולה תאגידית בלי מנות): אז נופלים לרווח
+   הממומש ש־IBKR עצמו חישב. 6 אריחים נשארים רק כשבאמת אין מכירה או כשאין מאיפה לדעת. */
+{
+  const run = (c) => vm.runInContext(c, sandbox);
+  const setIb = (d) => run('localStorage.setItem(ibkrCfgKey(), ' + JSON.stringify(JSON.stringify({ data: d })) + ')');
+  const reset = () => run(`POSITIONS.length = 0; DB.manualTrades = []; state.quotes = {}; state.hist = {}; state.fx = 3.3;
+    state.currency = 'USD'; DB.cash = { usd: 0, ils: 0 }; DB.source = 'ibkr';
+    _txSymRows = { d: null, man: null, n: -1, m: null }; _txFifo = { d: null, f: null }; _txDiv = { d: null, m: null, rows: null };`);
+  const keys = (sym) => {
+    const h = vm.runInContext(`kvGridHTML(POSITIONS.find((x) => x.sym === '${sym}'), metrics('${sym}'))`, sandbox);
+    return [...h.matchAll(/<div class="k">([\s\S]*?)<\/div>/g)].map((x) => x[1]);
+  };
+  const val = (sym, k) => {
+    const h = vm.runInContext(`kvGridHTML(POSITIONS.find((x) => x.sym === '${sym}'), metrics('${sym}'))`, sandbox);
+    const m = h.match(new RegExp('<div class="k">' + k + '</div><div class="v[^"]*">([\\s\\S]*?)</div>'));
+    return m ? m[1].replace(/[\u2066-\u2069]/g, '') : null;
+  };
+  const SELL = { symbol: 'TST', date: '2026-03-05', side: 'SELL', qty: 40, price: 15, commission: 1, currency: 'USD', tradeId: '2', conid: '9', assetCategory: 'STK' };
+  const BUY = { symbol: 'TST', date: '2026-01-05', side: 'BUY', qty: 100, price: 10, commission: 1, currency: 'USD', tradeId: '1', conid: '9', assetCategory: 'STK' };
+  const hold = (n, avg) => run(`POSITIONS.push({ sym: 'TST', name: 'T', shares: ${n}, avg: ${avg} }); state.quotes = { TST: { close: 12 } };`);
+
+  // --- בלי מכירה: 6 אריחים (מכוון — "תשואה כוללת" הייתה כמעט זהה ל"רווח/הפסד") ---
+  reset(); setIb({ trades: [BUY], positions: [], cashTransactions: [], taxEvents: [] }); hold(100, 10.01);
+  ok(keys('TST').length === 6 && !keys('TST').includes('רווח ממומש'), 'בלי מכירה — 6 אריחים');
+
+  // --- מכירה והיסטוריה מלאה: 8, עם אחוז ---
+  reset(); setIb({ trades: [SELL, BUY], positions: [], cashTransactions: [], taxEvents: [] }); hold(60, 10.01);
+  ok(keys('TST').length === 8 && keys('TST').indexOf('רווח ממומש') === 5 && keys('TST').indexOf('תשואה כוללת') === 6,
+    'מכירה והיסטוריה מלאה — 8 אריחים בסדר הנכון');
+
+  // --- מכירה של מניות שנקנו לפני תחילת היסטוריית הדוחות (noLots): פעם 6, עכשיו 8 מ־IBKR ---
+  reset(); setIb({ trades: [Object.assign({}, SELL, { realized: 177 })], positions: [], cashTransactions: [], taxEvents: [] }); hold(60, 10);
+  ok(keys('TST').length === 8, 'היסטוריה חלקית — האריחים לא נעלמים');
+  ok(val('TST', 'רווח ממומש') === '+$177' && val('TST', 'תשואה כוללת') === '+$297',
+    'הממומש מ־IBKR, והכולל = רווח/הפסד ‎$120‎ + ‎$177');
+  ok(!/תשואה כוללת<\/div><div class="v[^"]*">[\s\S]*?<\/div><div class="v2[^"]*">[+\-−\d]/
+    .test(vm.runInContext(`kvGridHTML(POSITIONS.find((x) => x.sym === 'TST'), metrics('TST'))`, sandbox)),
+    'בלי אחוז — המכנה (שיא הכסף מהכיס) דורש את העסקאות שחסרות');
+
+  // --- פעולה תאגידית בלי מנות (corpNoLots) — אותו דין ---
+  reset();
+  setIb({ trades: [Object.assign({}, SELL, { realized: 177 })], positions: [], cashTransactions: [],
+    taxEvents: [{ k: 'ca', id: 'c1', actionId: 'c1', type: 'RS', symbol: 'TST', date: '2026-02-01', qty: -540, proceeds: 0, cur: 'USD' },
+      { k: 'ca', id: 'c2', actionId: 'c1', type: 'RS', symbol: 'TST', date: '2026-02-01', qty: 54, proceeds: 0, cur: 'USD' }] });
+  hold(60, 10);
+  ok(keys('TST').length === 8, 'פיצול הפוך בלי מנות — האריחים לא נעלמים');
+
+  // --- השדה fifoPnlRealized לא בשאילתת ה־Flex: לא ממציאים אפס ---
+  reset(); setIb({ trades: [Object.assign({}, SELL, { realized: 0 })], positions: [], cashTransactions: [], taxEvents: [] }); hold(60, 10);
+  ok(keys('TST').length === 6, 'אין נתון ממומש מ־IBKR — 6, בלי מספר שגוי');
+
+  // --- תיק מעורב: הממומש של IBKR לבדו חסר את הצד הידני ---
+  reset(); setIb({ trades: [Object.assign({}, SELL, { realized: 177 })], positions: [], cashTransactions: [], taxEvents: [] });
+  run(`DB.manualTrades = [{ id: 'm1', sym: 'TST', date: '2026-02-01', side: 'BUY', qty: 5, price: 11, fee: 0 }];`);
+  hold(60, 10);
+  ok(keys('TST').length === 6, 'עסקאות מעורבות (IBKR + ידני) — לא נופלים ל־IBKR לבדו');
+
+  // --- שורט: מנוע המס פוסל בכוונה, ולא עוקפים ---
+  reset(); setIb({ trades: [Object.assign({}, SELL, { realized: 177, openClose: 'O' })], positions: [], cashTransactions: [], taxEvents: [] });
+  hold(-40, 15);
+  ok(keys('TST').length === 6, 'שורט — בלי עקיפה');
+
+  // --- הפונקציה עצמה: מטבע אחד, שורות ידניות ומוצללות לא נספרות ---
+  const R = (rows) => vm.runInContext('txIbkrRealized', sandbox)(rows);
+  ok(R([{ src: 'ibkr', cur: 'USD', k: { realized: 5 } }, { src: 'ibkr', cur: 'USD', k: { realized: -2 } }]).pl === 3, 'txIbkrRealized: סכום');
+  ok(R([{ src: 'ibkr', cur: 'USD', k: { realized: 5 } }, { src: 'ibkr', cur: 'EUR', k: { realized: 1 } }]) === null, 'txIbkrRealized: שני מטבעות — null');
+  ok(R([{ src: 'manual', cur: 'USD', k: { realized: 5 } }]) === null, 'txIbkrRealized: עסקה ידנית לא נספרת');
+  ok(R([{ src: 'ibkr', cur: 'USD', shadow: true, k: { realized: 5 } }]) === null, 'txIbkrRealized: עסקה מוצללת לא נספרת');
+  ok(R([{ src: 'ibkr', cur: 'USD', k: {} }]) === null, 'txIbkrRealized: בלי השדה — null');
+}
+
+console.log('\n' + n + ' בדיקות עברו (כולל אריחי כרטיס המניה)');
