@@ -60,6 +60,7 @@ ok(!/v\.pause\(\)|toggle\(\)/.test(tap), 'הקשה על המסך לא משהה �
 ok(/revealAt \|\| Date\.now\(\) - revealAt > 350/.test(tap) && /closest\('\.st-pl-b'\)[\s\S]{0,60}stopPropagation/.test(tap), 'הקשה שנחתה בדיוק כשהפקדים חזרו לא מפעילה כפתור');
 ok(/if \(wrap\.classList\.contains\('hide'\)\) revealAt = Date\.now\(\);/.test(pl), 'הרגע שבו הפקדים חזרו נרשם ב־poke');
 ok(/now - lastTap < 300 && side/.test(tap), 'הקשה כפולה בצד לדילוג — נשמרה');
+ok(/tapT = setTimeout\(\(\) => \{ wrap\.classList\.add\('hide'\); \}/.test(tap), 'פקדים גלויים → נגיעה במקום ריק מסתירה אותם — גם כשהסרטון מושהה');
 
 /* 4. עיצוב: במסך מלא הנגן ממלא את המסך */
 ok(/\.st-pl:fullscreen \{ aspect-ratio: auto; width: 100%; height: 100%; \}/.test(css), 'במסך מלא בלי יחס 16/9 — הנגן ממלא את המסך');
