@@ -57,10 +57,19 @@ ok(/clearTimeout\(oriT\); oriBack\(\);/.test(pl), 'הריסת הנגן משחר�
 const tap = pl.slice(pl.indexOf("wrap.addEventListener('click'"), pl.indexOf("// לחיצה ארוכה על התמונה"));
 ok(/if \(wrap\.classList\.contains\('hide'\)\) \{ poke\(\); return; \}/.test(tap), 'פקדים מוסתרים → הקשה מציגה אותם מיד, בלי השהיה');
 ok(!/v\.pause\(\)|toggle\(\)/.test(tap), 'הקשה על המסך לא משהה את הסרטון');
-ok(/revealAt \|\| Date\.now\(\) - revealAt > 350/.test(tap) && /closest\('\.st-pl-b'\)[\s\S]{0,60}stopPropagation/.test(tap), 'הקשה שנחתה בדיוק כשהפקדים חזרו לא מפעילה כפתור');
+ok(/revealAt && now - revealAt < 350\)\) return;/.test(tap) && /closest\('\.st-pl-b'\)[\s\S]{0,60}stopPropagation/.test(tap), 'הקשה שנחתה בדיוק כשהפקדים חזרו לא מפעילה כפתור');
 ok(/if \(wrap\.classList\.contains\('hide'\)\) revealAt = Date\.now\(\);/.test(pl), 'הרגע שבו הפקדים חזרו נרשם ב־poke');
 ok(/now - lastTap < 300 && side/.test(tap), 'הקשה כפולה בצד לדילוג — נשמרה');
 ok(/tapT = setTimeout\(\(\) => \{ wrap\.classList\.add\('hide'\); \}/.test(tap), 'פקדים גלויים → נגיעה במקום ריק מסתירה אותם — גם כשהסרטון מושהה');
+
+/* 3ב. 21/12/2026: ההופעה ברגע המגע, ולא כשהאצבע עוזבת */
+const pd = pl.slice(pl.indexOf("wrap.addEventListener('pointerdown'"), pl.indexOf("wrap.addEventListener('pointermove'"));
+ok(/contains\('hide'\)\) \{ revealTap = Date\.now\(\); poke\(\); \}/.test(pd), 'pointerdown: הפקדים מופיעים עם מגע האצבע');
+ok(/revealTap && now - revealTap < 600\) \{ revealTap = 0; return; \}/.test(tap), 'ה־click שסוגר את אותה נגיעה לא מסתיר אותם מיד');
+ok(/revealTap && now - revealTap < 600\)[\s\S]{0,120}closest\('\.st-pl-b'\)\) \{ revealTap = 0; e\.stopPropagation/.test(tap), 'ואותה נגיעה גם לא מפעילה כפתור — גם אם האצבע נחה לפני שעזבה');
+ok(/if \(held\) \{ held = false; revealTap = 0;/.test(tap), 'לחיצה ארוכה מאפסת את הסימון');
+ok(/\.st-pl-ui \{[^}]*transition: opacity \.14s ease-out; \}/.test(css) && /\.st-pl\.hide \.st-pl-ui \{[^}]*transition: opacity \.24s ease; \}/.test(css), 'עיצוב: הופעה מהירה, היעלמות רכה');
+ok(/\.st-pl-sub \{ transition: bottom \.14s ease-out, top \.14s ease-out; \}/.test(css) && /\.st-pl\.hide \.st-pl-sub \{ transition: bottom \.24s ease, top \.24s ease; \}/.test(css), 'שורת הכתוביות זזה באותו תזמון — תנועה אחת');
 
 /* 4. עיצוב: במסך מלא הנגן ממלא את המסך */
 ok(/\.st-pl:fullscreen \{ aspect-ratio: auto; width: 100%; height: 100%; \}/.test(css), 'במסך מלא בלי יחס 16/9 — הנגן ממלא את המסך');

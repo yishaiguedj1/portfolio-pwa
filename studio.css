@@ -745,8 +745,10 @@ button.st-fnd:active { background: var(--st-fill); }
 /* 19/12/2026 (בקשת המשתמש): במסך מלא הנגן ממלא את כל המסך — בלי יחס 16/9 שמשאיר שוליים שחורים מסביב */
 .st-pl:fullscreen { aspect-ratio: auto; width: 100%; height: 100%; }
 .st-pl:fullscreen .st-pl-sub { font-size: clamp(18px, 3.4cqw, 44px); }
-.st-pl-ui { position: absolute; inset: 0; z-index: 3; background: rgba(0, 0, 0, .38); transition: opacity .2s ease; }
-.st-pl.hide .st-pl-ui { opacity: 0; pointer-events: none; }
+/* 21/12/2026 (בקשת המשתמש): הופעה מהירה ויוצאת מיד (האצבע כבר על המסך), היעלמות רכה יותר — ושורת
+   הכתוביות זזה בדיוק באותו תזמון, כך שהכול תנועה אחת ולא שתי תנועות שנראות כקפיצה. */
+.st-pl-ui { position: absolute; inset: 0; z-index: 3; background: rgba(0, 0, 0, .38); transition: opacity .14s ease-out; }
+.st-pl.hide .st-pl-ui { opacity: 0; pointer-events: none; transition: opacity .24s ease; }
 /* 19/12/2026 (בקשת המשתמש — לפי ת־נגן): pointer-events: auto על כפתורי האמצע גובר על ה־none של השכבה,
    ולכן כפתור ההשהיה הגדול נשאר לחיץ גם כשהוא שקוף — נגיעה במרכז המסך השהתה את הסרטון במקום להציג פקדים. */
 .st-pl.hide .st-pl-mid .st-pl-b { pointer-events: none; }
@@ -762,7 +764,8 @@ button.st-fnd:active { background: var(--st-fill); }
 .st-sty-row { padding-top: 4px; }
 .st-sty-dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25); }
 .st-pl.boxed .st-pl-sub span { background: rgba(0, 0, 0, .62); padding: 0 .3em; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.st-pl-sub { transition: bottom .2s ease; }
+.st-pl-sub { transition: bottom .14s ease-out, top .14s ease-out; }
+.st-pl.hide .st-pl-sub { transition: bottom .24s ease, top .24s ease; }
 /* 26/10/2026 (בקשת המשתמש): שתי השפות יחד — העברית בצבע הרגיל, המקור באנגלית בצהוב של הקריוקי (SUNG ב־karaoke.py) */
 .st-pl-sub .st-pl-sub2 { color: #FFD700; }
 .st-pl-top { position: absolute; top: 6px; inset-inline-end: 6px; display: flex; gap: 2px; align-items: center; }
