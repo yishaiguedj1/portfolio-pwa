@@ -72,12 +72,26 @@ function parseChart(j) {
 const NQ_IDX = { '^XNDX': 'XNDX' };
 const NQ_DAYS = { '1y': 366, '5y': 1827, '7y': 7 * 366, '10y': 3653 };
 /* טהורה: aaData של Nasdaq → { t: [ימים מאז 1970], c: [ערכים] }, ישן → חדש. TimeStamp = חצות בניו־יורק (04:00/05:00Z) של יום המסחר */
+/* 22/12/2026: Nasdaq החליפה את פורמט התאריך מ־"/Date(1764115200000)/" (מילישניות) ל־ISO מקומי
+   ("2026-12-22T00:00:00"). ה־regex הישן (-?\d+) תפס "2026" מתוך ה־ISO וקרא לו 2026 מילישניות —
+   כל השורות קרסו ל־01/01/1970, הסדרה התכווצה ליום אחד, נפסלה (פחות מ־30 נקודות), והטלפון הציג
+   את המטמון מ־20/11 במשך חודש. שני הפורמטים נתמכים; שורה שלא נקראת נזרקת ולא הופכת ל־1970,
+   וכשאף שורה לא נקראת התשובה null — השרתון מדווח failed והמקרא מסמן "עד <תאריך>".
+   ISO לפי השדות בלבד: התאריך הוא חצות מקומית בניו־יורק, ופענוח כ־UTC היה מזיז אותו יום אחורה. */
+function nasdaqDay(raw) {
+  const s = String(raw || '');
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (iso) return Math.floor(Date.UTC(+iso[1], +iso[2] - 1, +iso[3]) / 86400000);
+  const ms = /-?\d{10,}/.exec(s);   // מילישניות בלבד, כדי לא לתפוס שוב "2026" מתוך ISO
+  return ms ? Math.floor(+ms[0] / 86400000) : null;
+}
 function parseNasdaqIdx(j) {
   const rows = [];
   for (const x of (j && j.aaData) || []) {
-    const m = /-?\d+/.exec(String((x && x.TimeStamp) || ''));
     const v = Number(x && x.Value);
-    if (m && v > 0) rows.push([Math.floor(+m[0] / 86400000), Math.round(v * 1e4) / 1e4]);
+    if (!(v > 0)) continue;
+    const d = nasdaqDay(x && (x.TimeStamp || x.TradeDate));
+    if (d !== null) rows.push([d, Math.round(v * 1e4) / 1e4]);
   }
   rows.sort((a, b) => a[0] - b[0]);
   const t = [], c = [];
@@ -253,5 +267,6 @@ module.exports._parseChart = parseChart;
 module.exports._parseDivs = parseDivs;
 module.exports._parseIntra = parseIntra;
 module.exports._parseNasdaqIdx = parseNasdaqIdx;
+module.exports._nasdaqDay = nasdaqDay;
 module.exports._fetchNasdaqIdx = fetchNasdaqIdx;
 module.exports._cache = cache;

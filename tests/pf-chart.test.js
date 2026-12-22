@@ -226,8 +226,31 @@ function dailyRows(nDays, endISO) {
   ok(pv && pv.t.map(iso).join() === '1999-03-04,2026-11-12,2026-11-13', 'Nasdaq: תאריכי מסחר נכונים (חצות ניו־יורק), ישן → חדש, בלי היום הריק');
   ok(pv.c[2] === 34167.3783 && pv.c[0] === 1933.03, 'Nasdaq: ערכים מעוגלים כמו parseChart');
   ok(H._parseNasdaqIdx({ aaData: [] }) === null && H._parseNasdaqIdx(null) === null, 'Nasdaq: תשובה ריקה → null');
+  /* ---------- 22/12/2026: Nasdaq עברה מ־"/Date(ms)/" ל־ISO, וה־regex הישן קרא "2026" כמילישניות ----------
+     התוצאה: כל התאריכים ב־01/01/1970, סדרה של יום אחד, נפסלה, והטלפון הציג מטמון בן חודש. */
+  ok(H._nasdaqDay('2026-12-22T00:00:00') === Math.floor(Date.UTC(2026, 11, 22) / 86400000), 'תאריך ISO נקרא ליום הנכון');
+  ok(H._nasdaqDay('/Date(1764115200000)/') === Math.floor(Date.UTC(2025, 10, 26) / 86400000), 'הפורמט הישן ממשיך לעבוד');
+  ok(H._nasdaqDay('2026-12-22T00:00:00') !== 0 && H._nasdaqDay('2026-01-01T00:00:00') !== 0, 'ISO לא נקרא כמילישניות (הבאג: 2026 מ"ש → 1970)');
+  ok(H._nasdaqDay('???') === null && H._nasdaqDay('') === null && H._nasdaqDay(null) === null, 'תאריך שלא נקרא → null, לא 1970');
+  const pIso = H._parseNasdaqIdx({ aaData: [
+    { TimeStamp: '2026-12-22T00:00:00', TradeDate: '2026-12-22T00:00:00', Value: null },   // היום — עוד בלי סגירה
+    { TimeStamp: '2026-12-21T00:00:00', TradeDate: '2026-12-21T00:00:00', Value: 34147.7587 },
+    { TimeStamp: '2026-11-20T00:00:00', TradeDate: '2026-11-20T00:00:00', Value: 30612.5808 },
+  ] });
+  ok(pIso && pIso.t.map(iso).join() === '2026-11-20,2026-12-21', 'ISO: שני ימי מסחר, בלי היום הריק');
+  ok(pIso.c[1] === 34147.7587, 'ISO: הערך כמו שהוא');
+  const pMix = H._parseNasdaqIdx({ aaData: [
+    { TimeStamp: '2026-12-21T00:00:00', Value: 34147.76 },
+    { TimeStamp: '/Date(1763596800000)/', Value: 30612.58 },
+    { TimeStamp: 'xx', Value: 999 },                                   // שורה שלא נקראת — נזרקת
+    { TradeDate: '2026-12-18T00:00:00', Value: 33900.5 },              // TimeStamp חסר → TradeDate
+  ] });
+  ok(pMix.t.length === 3 && !pMix.c.includes(999), 'שני הפורמטים יחד, TradeDate כגיבוי, ושורה פגומה נזרקת');
+  ok(H._parseNasdaqIdx({ aaData: [{ TimeStamp: 'xx', Value: 1 }] }) === null, 'אף שורה לא נקראה → null (והשרתון מדווח failed)');
+
   const hsrc = fs.readFileSync(path.join(__dirname, '..', 'ibkr-proxy', 'api', 'history.js'), 'utf8');
   ok(/NQ_IDX\[sym\] && !INTRA\[range\]/.test(hsrc), 'השרתון: ^XNDX יומי מ־Nasdaq (ב־Yahoo רק מחיר נוכחי), תוך־יומי — Yahoo');
+  ok(!/\/-\?\\d\+\/\.exec\(String\(\(x && x\.TimeStamp\)/.test(hsrc), 'ה־regex שתפס "2026" מתוך ISO לא חזר');
 
   console.log('\nכל ' + n + ' הבדיקות עברו.');
 })().catch((e) => { console.error('נכשל:', e.message); process.exit(1); });
