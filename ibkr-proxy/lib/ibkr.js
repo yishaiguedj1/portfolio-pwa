@@ -400,6 +400,9 @@ function statementOne(st) {
       fxToBase: num(x.fxRateToBase) || 1,
       type: x.type || '',
       description: x.description || '',      actionId: x.actionID || '',               // 02/11/2026: קיבוץ דיבידנד וניכוי שלו (שלב 5)
+      /* 19/12/2026: השדה היה נזרק, והסימבול חולץ מהתיאור ב־regex שנכשל על שם עם רווח ("BRK B") —
+         הדיבידנד לא שויך לחברה בלשונית העסקאות. symbol מגיע מ־Flex ואמין; הוא הגיבוי, לא ההפך. */
+      symbol: x.symbol || '',
     });
   }
   /* Transfers: הפקדות/משיכות בין חשבונות (כולל INTERNAL) — נחשבות תזרים.

@@ -24,6 +24,7 @@ const CONCURRENCY = 8;
 const PER_FETCH_MS = 8000;
 const BUDGET_MS = 22000; // לפני ש־Vercel (maxDuration 30) הורג את הפונקציה
 const CACHE_MS = 6 * 60 * 60 * 1000;
+const DIV_CACHE_MS = 24 * 60 * 60 * 1000; // חלוקה מתווספת פעם ברבעון
 const UA = 'Mozilla/5.0 (compatible; portfolio-pwa/1.0)';
 const cache = new Map(); // מופע חם בלבד — "best effort"
 
@@ -71,12 +72,26 @@ function parseChart(j) {
 const NQ_IDX = { '^XNDX': 'XNDX' };
 const NQ_DAYS = { '1y': 366, '5y': 1827, '7y': 7 * 366, '10y': 3653 };
 /* טהורה: aaData של Nasdaq → { t: [ימים מאז 1970], c: [ערכים] }, ישן → חדש. TimeStamp = חצות בניו־יורק (04:00/05:00Z) של יום המסחר */
+/* 22/12/2026: Nasdaq החליפה את פורמט התאריך מ־"/Date(1764115200000)/" (מילישניות) ל־ISO מקומי
+   ("2026-12-22T00:00:00"). ה־regex הישן (-?\d+) תפס "2026" מתוך ה־ISO וקרא לו 2026 מילישניות —
+   כל השורות קרסו ל־01/01/1970, הסדרה התכווצה ליום אחד, נפסלה (פחות מ־30 נקודות), והטלפון הציג
+   את המטמון מ־20/11 במשך חודש. שני הפורמטים נתמכים; שורה שלא נקראת נזרקת ולא הופכת ל־1970,
+   וכשאף שורה לא נקראת התשובה null — השרתון מדווח failed והמקרא מסמן "עד <תאריך>".
+   ISO לפי השדות בלבד: התאריך הוא חצות מקומית בניו־יורק, ופענוח כ־UTC היה מזיז אותו יום אחורה. */
+function nasdaqDay(raw) {
+  const s = String(raw || '');
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (iso) return Math.floor(Date.UTC(+iso[1], +iso[2] - 1, +iso[3]) / 86400000);
+  const ms = /-?\d{10,}/.exec(s);   // מילישניות בלבד, כדי לא לתפוס שוב "2026" מתוך ISO
+  return ms ? Math.floor(+ms[0] / 86400000) : null;
+}
 function parseNasdaqIdx(j) {
   const rows = [];
   for (const x of (j && j.aaData) || []) {
-    const m = /-?\d+/.exec(String((x && x.TimeStamp) || ''));
     const v = Number(x && x.Value);
-    if (m && v > 0) rows.push([Math.floor(+m[0] / 86400000), Math.round(v * 1e4) / 1e4]);
+    if (!(v > 0)) continue;
+    const d = nasdaqDay(x && (x.TimeStamp || x.TradeDate));
+    if (d !== null) rows.push([d, Math.round(v * 1e4) / 1e4]);
   }
   rows.sort((a, b) => a[0] - b[0]);
   const t = [], c = [];
@@ -109,6 +124,48 @@ async function fetchNasdaqIdx(sym, range, deadline) {
     if (live) for (let i = 0; i < live.t.length; i++) if (live.t[i] > v.t[v.t.length - 1]) { v.t.push(live.t[i]); v.c.push(live.c[i]); }
     return v;
   } catch (e) { return null; } finally { clearTimeout(to); }
+}
+
+/* 20/12/2026: חלוקות דיבידנד היסטוריות למניה (op:'divs') — לתיק שנוסף ידנית לפי עסקאות.
+   IBKR מדווח כל תשלום בפועל, אבל למניה ידנית אין מקור כזה: Yahoo מחזיר את החלוקות (ex-date והסכום
+   למניה) באותה בקשת chart, בפרמטר events=div. interval=3mo כדי לא לגרור עשר שנים של מחירים —
+   הערך של events אינו תלוי ברזולוציה. הכמות שהוחזקה מחושבת בטלפון מהעסקאות; כאן רק מידע ציבורי. */
+function parseDivs(j) {
+  const r = j && j.chart && j.chart.result && j.chart.result[0];
+  if (!r) return null;
+  const div = String((r.meta && r.meta.currency) || '').toUpperCase() === 'ILA' ? 100 : 1;
+  const cur = div === 100 ? 'ILS' : String((r.meta && r.meta.currency) || '').toUpperCase();
+  const ev = (r.events && r.events.dividends) || {};
+  const off = Number((r.meta && r.meta.gmtoffset) || 0);
+  const rows = [];
+  for (const k of Object.keys(ev)) {
+    const d = ev[k], a = Number(d && d.amount), ts = Number((d && d.date) != null ? d.date : k);
+    if (!(a > 0) || !(ts > 0)) continue;
+    rows.push([Math.floor((ts + off) / 86400), Math.round(a / div * 1e6) / 1e6]);
+  }
+  rows.sort((a, b) => a[0] - b[0]);
+  // מניה ללא חלוקות היא תשובה תקפה ("לא מחלקת"), לכן מערך ריק ולא null — null = לא הצלחנו להביא
+  return { cur: cur || 'USD', d: rows };
+}
+async function fetchDivs(sym, deadline) {
+  const key = sym + '|@div';
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < DIV_CACHE_MS) return hit.v;
+  for (const host of ['query1', 'query2']) {
+    const left = deadline - Date.now();
+    if (left < 500) return null;
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), Math.min(PER_FETCH_MS, left));
+    try {
+      const url = 'https://' + host + '.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) +
+        '?interval=3mo&period1=0&period2=' + Math.floor(Date.now() / 1000) + '&events=div';
+      const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: ctl.signal });
+      if (r.status !== 200) continue;
+      const v = parseDivs(await r.json());
+      if (v) { cache.set(key, { at: Date.now(), v }); if (cache.size > 400) cache.clear(); return v; }
+    } catch (e) { /* המארח הבא */ } finally { clearTimeout(to); }
+  }
+  return null;
 }
 
 async function fetchOne(sym, range, deadline) {
@@ -174,6 +231,18 @@ module.exports = async (req, res) => {
   if (body && body.op === 'earnPrev') return require('../lib/earnprev').handle(body, res);
   /* 16/11/2026: תיק אקמן לדמו של Invest — הספר המוכן מ־R2 (lib/ackmanjob.js), {v} = הגרסה שכבר בטלפון → {same:true}. מידע ציבורי */
   if (body && body.op === 'ackman') return require('../lib/ackmanjob').serve(req, body, res);
+  /* 20/12/2026: חלוקות דיבידנד למניה שנוספה ידנית לפי עסקאות (op:'divs') */
+  if (body && body.op === 'divs') {
+    const raw0 = Array.isArray(body.syms) ? body.syms : [];
+    const ss = [...new Set(raw0.map((x) => String(x || '').trim().toUpperCase()))].filter((x) => SYM_RE.test(x));
+    if (!ss.length || ss.length > MAX_SYMS || raw0.length > MAX_SYMS) return res.status(400).json({ ok: false, error: 'bad_params' });
+    const dl = Date.now() + BUDGET_MS;
+    const out = {}, bad = [];
+    let k = 0;
+    const w = async () => { while (k < ss.length) { const s2 = ss[k++]; const v = await fetchDivs(s2, dl); if (v) out[s2] = v; else bad.push(s2); } };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ss.length) }, w));
+    return res.status(200).json({ ok: true, data: out, failed: bad });
+  }
   const range = RANGES.has(body && body.range) ? body.range : '5y';
   const raw = Array.isArray(body && body.syms) ? body.syms : [];
   const syms = [...new Set(raw.map((s) => String(s || '').trim().toUpperCase()))].filter((s) => SYM_RE.test(s));
@@ -195,7 +264,9 @@ module.exports = async (req, res) => {
 };
 
 module.exports._parseChart = parseChart;
+module.exports._parseDivs = parseDivs;
 module.exports._parseIntra = parseIntra;
 module.exports._parseNasdaqIdx = parseNasdaqIdx;
+module.exports._nasdaqDay = nasdaqDay;
 module.exports._fetchNasdaqIdx = fetchNasdaqIdx;
 module.exports._cache = cache;

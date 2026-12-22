@@ -1836,7 +1836,7 @@ export function createPlayer(opts) {
   }
   // נגיעה: אחת = הצגה/הסתרה של הפקדים; כפולה בשליש הימני/השמאלי = ±5, ועוד הקשות ברצף = עוד 5 כל אחת (לפי ת־נגן; לפי הצד הפיזי, גם ב־RTL)
   wrap.addEventListener('click', (e) => {
-    if (held) { held = false; return; }   // סוף לחיצה ארוכה — לא הקשה
+    if (held) { held = false; revealTap = 0; return; }   // סוף לחיצה ארוכה — לא הקשה
     if (e.target.closest && e.target.closest('.st-pl-b, .st-pl-bar, .st-pl-chb, .st-pl-rsm')) return;
     const now = Date.now(), r = wrap.getBoundingClientRect(), x = (e.clientX - r.left) / Math.max(1, r.width);
     const side = x < 0.35 ? -1 : x > 0.65 ? 1 : 0;
@@ -1844,20 +1844,29 @@ export function createPlayer(opts) {
     if (now - lastTap < 300 && side) { clearTimeout(tapT); lastTap = 0; tapSeek(side); return; }
     lastTap = now;
     clearTimeout(tapT);
+    // 21/12/2026: הפקדים כבר הופיעו ב־pointerdown (מגע האצבע) — ה־click שסוגר את אותה נגיעה לא מסתיר אותם
+    if (revealTap && now - revealTap < 600) { revealTap = 0; return; }
     // 19/12/2026 (בקשת המשתמש): הקשה על המסך בזמן ניגון = הפקדים מופיעים מיד (בלי להשהות את הסרטון ובלי השהיית ההמתנה להקשה כפולה)
-    if (wrap.classList.contains('hide')) { poke(); return; }
-    tapT = setTimeout(() => { if (!v.paused) wrap.classList.add('hide'); }, 280);
+    if (wrap.classList.contains('hide')) { poke(); return; }   // עכבר/עט שלא עברו ב־pointerdown
+    tapT = setTimeout(() => { wrap.classList.add('hide'); }, 280);   // 21/12/2026 (בקשת המשתמש): גם בהשהיה — נגיעה במקום ריק מסתירה את הפקדים
   });
   // הקשה שנחתה בדיוק כשהפקדים חזרו לא מפעילה כפתור (אחרת "נגעתי במסך והסרטון נעצר"); הקשה כפולה לדילוג אינה כפתור ואינה נחסמת
   wrap.addEventListener('click', (e) => {
-    if (!revealAt || Date.now() - revealAt > 350) return;
-    if (e.target.closest && e.target.closest('.st-pl-b')) { e.stopPropagation(); e.preventDefault(); }
+    const now = Date.now();
+    // הנגיעה שהציגה את הפקדים לא מפעילה כפתור — גם אם האצבע נחה שנייה שלמה לפני שעזבה (revealTap),
+    // וגם אם הפקדים חזרו מסיבה אחרת רגע לפני הלחיצה (revealAt).
+    if (!(revealTap && now - revealTap < 600) && !(revealAt && now - revealAt < 350)) return;
+    if (e.target.closest && e.target.closest('.st-pl-b')) { revealTap = 0; e.stopPropagation(); e.preventDefault(); }
   }, true);
   // לחיצה ארוכה על התמונה = מהירות ×2 עד שהאצבע עוזבת (לפי ת־נגן); זזה — זו גלילה, לא לחיצה
-  let holdT = 0, held = false, holding = false, holdX = 0, holdY = 0, rate0 = 1;
+  let holdT = 0, held = false, holding = false, holdX = 0, holdY = 0, rate0 = 1, revealTap = 0;
   const holdOn = (e) => !(e.target.closest && e.target.closest('.st-pl-b, .st-pl-bar, .st-pl-chb, .st-pl-menu, .st-pl-ftoast, .st-pl-rsm'));
   wrap.addEventListener('pointerdown', (e) => {
     if (e.button > 0 || !holdOn(e)) return;
+    // 21/12/2026 (בקשת המשתמש): הפקדים מופיעים ברגע שהאצבע נוגעת ולא כשהיא עוזבת — ה־click מגיע ב־pointerup,
+    // ודחיית ההופעה עד אז היא ה"דילאיי" שנראה כקפיצה. (הכפתורים אינם לחיצים כשהפקדים מוסתרים — 2.237.4.)
+    revealTap = 0;
+    if (wrap.classList.contains('hide')) { revealTap = Date.now(); poke(); }   // חותמת זמן — גרירה שלא הסתיימה ב־click לא תבלע את הנגיעה הבאה
     holdX = e.clientX; holdY = e.clientY; clearTimeout(holdT);
     holdT = setTimeout(() => {
       holding = true; held = true; rate0 = v.playbackRate || 1; v.playbackRate = FAST_RATE;
