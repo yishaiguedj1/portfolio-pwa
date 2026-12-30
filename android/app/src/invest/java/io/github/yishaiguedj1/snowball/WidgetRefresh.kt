@@ -105,6 +105,9 @@ object WidgetRefresh {
             if (got) WidgetStore.saveWatchTime(c, System.currentTimeMillis())
         }
         repaint(c)
+        // 30/12/2026: מיד אחרי הציור — הרכבה מראש של הטאבים השכנים, כדי שנגיעה בטאב תהיה שליחה אחת
+        // ללאנצ'ר ולא פתיחת סשן Glance דרך WorkManager (ההסבר המלא בראש WatchRv.kt)
+        if (hasWatch) runCatching { WatchRv.prime(c) }
         if (s.isNotEmpty() || lists.isNotEmpty()) scheduleNext(c, active)
         return ok
     }

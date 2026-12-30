@@ -266,6 +266,33 @@ R("DB.wishlist.length = 0; DB.wishlist.push({ sym: 'TSLA', name: 'Tesla' }, { sy
   ok(/suspend fun holdForDraw\(\) = delay\(DRAW_MS\)/.test(wr) && /SnowballWatchWidget\(\)\.update\(c, id\)\s*\n\s*\}\s*\n\s*holdForDraw\(\)/.test(wr)
     && /SnowballWatchWidget\(\)\.update\(context, glanceId\)[\s\S]{0,200}?WidgetRefresh\.holdForDraw\(\)/.test(kt),
     'ווידג׳ט: אחרי update מחזיקים את התהליך עד שהציור נשלח');
+  // 30/12/2026: נגיעה בטאב = שליחת RemoteViews מוכן, בלי סשן Glance (שנפתח דרך WorkManager — ‎~1.6 שניות נמדדו)
+  const rv = fs2.readFileSync(path2.join(__dirname, '..', 'android/app/src/invest/java/io/github/yishaiguedj1/snowball/WatchRv.kt'), 'utf8');
+  const sel = kt.slice(kt.indexOf('class SelectListAction'), kt.indexOf('@Composable', kt.indexOf('class SelectListAction')));
+  const fastPath = sel.slice(0, sel.indexOf('// מסלול גיבוי'));
+  ok(/WatchRv\.draw\(context, glanceId, wid, id\)/.test(fastPath)
+    && !/SnowballWatchWidget\(\)\.update\(/.test(fastPath) && !/WidgetRefresh\.(now|holdForDraw)\(/.test(fastPath),
+    'ווידג׳ט המעקב: המסלול המהיר מצייר דרך WatchRv — בלי update(), WorkManager או החזקה');
+  const toDraw = fastPath.slice(0, fastPath.indexOf('WatchRv.draw('));
+  ok(!/updateAppWidgetState\(/.test(toDraw) && !/WatchRv\.prime\(/.test(toDraw),
+    'ווידג׳ט המעקב: עד הציור אין כתיבה ל־DataStore ואין הרכבה מראש (הכול אחרי)');
+  const draw = rv.slice(rv.indexOf('suspend fun draw('), rv.indexOf('private fun publish('));
+  ok(/AppWidgetManager\.getInstance\(c\)\.updateAppWidget\(widgetId, rv\)/.test(rv)
+    && !/updateAppWidgetState\(|GlanceAppWidget\w*\(\)\.update\(|WorkManager/.test(draw),
+    'ווידג׳ט המעקב: WatchRv.draw שולח ללאנצ׳ר ישירות — בלי DataStore, update() או WorkManager');
+  ok(/WatchRv\.prime\(context\)[\s\S]{0,40}?return/.test(fastPath) && /repaint\(c\)[\s\S]{0,260}?WatchRv\.prime\(c\)/.test(wr),
+    'ווידג׳ט המעקב: ההרכבה מראש רצה ברקע — אחרי הציור ואחרי כל רענון');
+  // ‎LazyColumn מתחת ל־12L נמשך דרך RemoteViewsService מהסשן החי — RemoteViews שמור היה מצייר רשימה ריקה
+  ok(/val fast: Boolean = Build\.VERSION\.SDK_INT > Build\.VERSION_CODES\.S/.test(rv) && /if \(!fast\) return null/.test(rv) && /if \(!fast\) return$/m.test(rv),
+    'ווידג׳ט המעקב: המסלול המהיר רק מ־Android 12L, אחרת המסלול הישן');
+  // חלון הטאבים חייב להיות זהה בשני המקומות, אחרת מרכיבים מראש רשימה שאי אפשר להגיע אליה (ולהפך)
+  const win = rv.match(/private const val WIN = (\d+)/), tabMax = kt.match(/fun WatchTabs\([\s\S]{0,200}?val max = (\d+)/);
+  ok(win && tabMax && win[1] === tabMax[1], 'ווידג׳ט המעקב: WIN ב־WatchRv = max ב־WatchTabs (' + (win && win[1]) + '/' + (tabMax && tabMax[1]) + ')');
+  // חתימת המטמון חייבת לכלול כל מה שמשנה פיקסלים — אחרת הטאב יציג תמונה ישנה
+  ok(['WidgetStore.watch(c)', 'WidgetStore.lang(c)', 'uiMode', 'OPTION_APPWIDGET_MIN_WIDTH', 'watchUpdated(c) / 60_000L', 'watchModel(c, listId)'].every(x => rv.includes(x)),
+    'ווידג׳ט המעקב: חתימת המטמון מכסה רשימות, שפה, מצב כהה, מידות, דקת "עודכן" והמודל');
+  ok(/state = preferencesOf\(SnowballWatchWidget\.KEY_LIST to listId\)/.test(rv) && /options = options/.test(rv),
+    'ווידג׳ט המעקב: ההרכבה מראש מקבלת מצב ומידות מפורשים (ולא קוראת את ה־DataStore של הווידג׳ט)');
 }
 
 // v278: סימבול התצוגה בווידג׳ט = באפליקציה לכל נכס בקטלוג (BRENT, SPX, BTC, USD/ILS…)

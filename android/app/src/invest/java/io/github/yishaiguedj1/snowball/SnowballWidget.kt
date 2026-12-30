@@ -25,6 +25,7 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.LocalSize
@@ -401,6 +402,11 @@ class SnowballWatchWidgetReceiver : GlanceAppWidgetReceiver() {
         WidgetRefresh.now(context)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        appWidgetIds.forEach { WatchRv.forget(it) }
+    }
+
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         stopIfNoWidgets(context)
@@ -413,11 +419,27 @@ private val LIST_PARAM = ActionParameters.Key<String>("wl")
 class SelectListAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[LIST_PARAM] ?: return
+        // 30/12/2026 (בקשת המשתמש): המסלול המהיר — WatchRv שולח ללאנצ'ר RemoteViews שכבר מורכב (ואם
+        // המטמון קר, מרכיב אותו כאן ועכשיו): בלי סשן Glance, בלי WorkManager ובלי DataStore בדרך לציור.
+        // נמדד לפני כן ~1.6 שניות; הסיבה, המגבלות והאכיפה — בראש WatchRv.kt.
+        val wid = runCatching { GlanceAppWidgetManager(context).getAppWidgetId(glanceId) }.getOrNull()
+        if (wid != null && WatchRv.draw(context, glanceId, wid, id)) {
+            // מכאן והלאה הכול מחוץ לנתיב הקריטי — המסך כבר התחלף:
+            // הבחירה נשמרת כדי שתשרוד רענון/הפעלה מחדש, ואז מרכיבים מראש את השכנים החדשים.
+            // גם כאן חותמת ציור (v251): אם במקרה יש סשן Glance חי הוא יתעורר מהכתיבה הזאת — והחותמת
+            // מבטיחה שיצייר מחדש את הרשימה החדשה ולא יחזיר מסך ישן מעל מה שכבר שלחנו.
+            updateAppWidgetState(context, glanceId) { it[SnowballWatchWidget.KEY_LIST] = id; it[SnowballWidget.KEY_STAMP] = System.nanoTime() }
+            WatchRv.prime(context)
+            return
+        }
+        // מסלול גיבוי: אנדרואיד מתחת ל־12L, רשימה שעוד אין לה נתונים, או הרכבה שנכשלה
         // v251: גם חותמת ציור חדשה — מאלצת ציור מלא גם אם הרכבה קודמת עוד פתוחה (מעבר טאבים ש"נתקע" לסירוגין)
         updateAppWidgetState(context, glanceId) { it[SnowballWatchWidget.KEY_LIST] = id; it[SnowballWidget.KEY_STAMP] = System.nanoTime() }
         SnowballWatchWidget().update(context, glanceId)
         if (WidgetStore.watchModel(context, id) == null) WidgetRefresh.now(context)
         WidgetRefresh.holdForDraw()
+        wid?.let { WatchRv.remember(it, id) }
+        WatchRv.prime(context)   // שהנגיעה הבאה כבר תהיה מיידית
     }
 }
 
