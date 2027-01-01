@@ -134,9 +134,8 @@ export function createShell(o) {
   row.append(brand, left);
   hdr.append(row);
 
-  const themeIcon = () => (resolveTheme() === 'dark' ? ICON_SUN : ICON_MOON);
   const paintTheme = () => {
-    if (!act) { theme.innerHTML = themeIcon(); return; }
+    if (!act) { theme.innerHTML = themeIcon(); return; }                      // core: האייקון של המצב שנבחר
     if (!theme.firstChild) theme.innerHTML = btnFacesHTML(act.icon, themeIcon());
     const alt = theme.querySelector('.face-alt'); if (alt) alt.innerHTML = themeIcon();
   };
@@ -175,7 +174,7 @@ export function createShell(o) {
   theme.addEventListener('click', (e) => {
     e.stopPropagation();
     if (act && !isOpen()) { act.on(); return; }   // סגור — הפעולה (בתוך הנגיעה: בורר הקבצים נפתח)
-    setThemeMode(resolveTheme() === 'dark' ? 'light' : 'dark');
+    setThemeMode(themeNext());                    // core: מחזור בהיר ← כהה ← מערכת
   });
   lang.addEventListener('click', (e) => {
     e.stopPropagation();

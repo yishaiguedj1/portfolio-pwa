@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של studio (2768 מפתחות מתוך 7452) */
+/* המחרוזות של studio (2769 מפתחות מתוך 7455) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -92,6 +92,7 @@ he: {
   "dkCmdLang": "English",
   "dkCmdLight": "מצב בהיר",
   "dkCmdPage": "עמוד",
+  "dkCmdSys": "מצב מערכת",
   "dkDropT": "שחרר כאן",
   "dkFind": "חיפוש ופעולות",
   "dkKeyArrows": "מעבר בין פריטים",
@@ -152,7 +153,7 @@ he: {
   "menuLibrarySub": "מכתבים וספרים",
   "menuSettings": "הגדרות",
   "menuStudioSub": "כתוביות בכל שפה",
-  "menuThemeAria": "ערכת נושא — בהיר / כהה",
+  "menuThemeAria": "ערכת נושא — בהיר / כהה / מערכת",
   "myAccount": "החשבון שלי",
   "natAccS": "פותחים מכאן — והאפליקציה מחוברת. מתנתקים או מחליפים משתמש — בכולן יחד.",
   "natAccT": "אותו חשבון כמו Studio",
@@ -2862,6 +2863,7 @@ en: {
   "dkCmdLang": "עברית",
   "dkCmdLight": "Light mode",
   "dkCmdPage": "Page",
+  "dkCmdSys": "System mode",
   "dkDropT": "Drop here",
   "dkFind": "Search and actions",
   "dkKeyArrows": "Move between items",
@@ -2922,7 +2924,7 @@ en: {
   "menuLibrarySub": "Letters & books",
   "menuSettings": "Settings",
   "menuStudioSub": "Subtitles in any language",
-  "menuThemeAria": "Theme — light / dark",
+  "menuThemeAria": "Theme — light / dark / system",
   "myAccount": "My account",
   "natAccS": "Open it from here and it is signed in. Sign out or switch users — and all apps follow.",
   "natAccT": "The same account as Studio",

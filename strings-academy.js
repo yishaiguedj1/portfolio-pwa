@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של academy (1290 מפתחות מתוך 7452) */
+/* המחרוזות של academy (1291 מפתחות מתוך 7455) */
 const STRINGS = {
 he: {
   "acAiNote": "הניתוח נכתב בעזרת AI מתוך הטקסט של המכתב.",
@@ -594,6 +594,7 @@ he: {
   "dkCmdLang": "English",
   "dkCmdLight": "מצב בהיר",
   "dkCmdPage": "עמוד",
+  "dkCmdSys": "מצב מערכת",
   "dkDropT": "שחרר כאן",
   "dkFind": "חיפוש ופעולות",
   "dkKeyArrows": "מעבר בין פריטים",
@@ -790,7 +791,7 @@ he: {
   "menuLibrarySub": "מכתבים וספרים",
   "menuSettings": "הגדרות",
   "menuStudioSub": "כתוביות בכל שפה",
-  "menuThemeAria": "ערכת נושא — בהיר / כהה",
+  "menuThemeAria": "ערכת נושא — בהיר / כהה / מערכת",
   "mfCover": "כריכה",
   "mfNone": "לא נמצאו פרטים חדשים",
   "mfRun": "מחפש {n} מתוך {t}…",
@@ -1886,6 +1887,7 @@ en: {
   "dkCmdLang": "עברית",
   "dkCmdLight": "Light mode",
   "dkCmdPage": "Page",
+  "dkCmdSys": "System mode",
   "dkDropT": "Drop here",
   "dkFind": "Search and actions",
   "dkKeyArrows": "Move between items",
@@ -2082,7 +2084,7 @@ en: {
   "menuLibrarySub": "Letters & books",
   "menuSettings": "Settings",
   "menuStudioSub": "Subtitles in any language",
-  "menuThemeAria": "Theme — light / dark",
+  "menuThemeAria": "Theme — light / dark / system",
   "mfCover": "Cover",
   "mfNone": "No new details found",
   "mfRun": "Searching {n} of {t}…",
