@@ -55,7 +55,8 @@ ok(T.ibkrChunkFrac({ state: 'now', stage: 'request' }) < f1 && f1 < f5 && f5 < 1
   ok(seen2.filter((s) => s === 'fail').length >= 2, 'חלקים שנכשלו מדווחים fail');
   // מקור אמת אחד לרשימת הדוחות
   ok(/ibkrProgressOpen\((silent \? \[\] : )?ibkrDateChunks\(startYmd, endYmd\), startYmd, endYmd[,)]/.test(app) && /endDate: endD,/.test(app), 'הכרטיס והמשיכה על אותם חלקים (אותו תאריך סיום)');
-  ok(/uiFail\(head, !locked && !throttled\)/.test(app), 'נעילה/הגבלת קצב — בלי "נסו שוב" (ניסיון מיידי מאריך את החסימה)');
+  // 01/01/2027: נוסף credErr — טוקן שפג / Query ID שגוי דורשים פעולה של המשתמש, ו"נסו שוב" לא יכול לעזור
+  ok(/uiFail\(head, !locked && !throttled && !credErr\)/.test(app), 'נעילה/הגבלת קצב/פרטי חיבור — בלי "נסו שוב" (ניסיון מיידי מאריך את החסימה)');
   ok(/await ui\.ready\(\);/.test(app) && /if \(!uiFailed\) ui\.close\(\);/.test(app), 'מוכן → אישור → נסגר; בכשל נשאר עם ההודעה');
   // עיצוב
   ok(/--ibkr: #A3182E/.test(css) && /\[data-theme="dark"\] \{\n  --ibkr: /.test(css), 'בורדו IBKR בבהיר ובכהה');

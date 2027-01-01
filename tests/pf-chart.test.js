@@ -75,7 +75,11 @@ function dailyRows(nDays, endISO) {
   const m6 = T.filterRange(rows, '6m');
   ok(m6.length === 132, '6m = 132 נקודות אחרונות, בפועל ' + m6.length);
   const ytd = T.filterRange(rows, 'ytd');
-  ok(ytd.length >= 2 && ytd[0].date.startsWith(String(new Date().getFullYear())), 'ytd מתחיל בינואר השנה');
+  /* 01/01/2027: הבדיקה דרשה לפחות 2 נקודות ונשברה ב־1 בינואר — בשנה החדשה יש יום אחד בלבד.
+     מה שחשוב הוא הסינון עצמו, ולא כמה ימים עברו מתחילת השנה: כל נקודות השנה הנוכחית, ורק הן. */
+  const yr = String(new Date().getFullYear());
+  const inYear = rows.filter((r) => r.date.startsWith(yr));
+  ok(ytd.length === inYear.length && ytd.length >= 1 && ytd.every((r) => r.date.startsWith(yr)), 'ytd = כל נקודות השנה הנוכחית, ורק הן');
   ok(T.filterRange(rows, 'zzz').length === 1500, 'טווח לא מוכר מחזיר הכל');
   ok(T.filterRange([], '1m').length === 0, 'מערך ריק לא קורס');
 }
