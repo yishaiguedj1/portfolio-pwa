@@ -75,7 +75,10 @@ function dailyRows(nDays, endISO) {
   const m6 = T.filterRange(rows, '6m');
   ok(m6.length === 132, '6m = 132 נקודות אחרונות, בפועל ' + m6.length);
   const ytd = T.filterRange(rows, 'ytd');
-  ok(ytd.length >= 2 && ytd[0].date.startsWith(String(new Date().getFullYear())), 'ytd מתחיל בינואר השנה');
+  /* לא "לפחות שתי נקודות": ב־1–2 בינואר יש פחות. הנכון — בדיוק כל הימים של השנה הנוכחית */
+const yy = String(new Date().getFullYear());
+const ytdExp = rows.filter((r) => r.date.startsWith(yy)).length;
+ok(ytd.length === ytdExp && ytd.every((r) => r.date.startsWith(yy)), 'ytd = בדיוק כל הימים מתחילת השנה, בפועל ' + ytd.length + '/' + ytdExp);
   ok(T.filterRange(rows, 'zzz').length === 1500, 'טווח לא מוכר מחזיר הכל');
   ok(T.filterRange([], '1m').length === 0, 'מערך ריק לא קורס');
 }

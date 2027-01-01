@@ -12,7 +12,8 @@ function ok(c, name) { n++; if (!c) { console.error('FAIL - ' + name); process.e
 ok(!/id="menuSettingsBtn"/.test(html) && !/id="menuThemeBtn"/.test(html), 'אין כפתורי הגדרות/ערכה כפולים בתוך התפריט');
 ok(/langBtn\.innerHTML = btnFacesHTML\(ICON_GLOBE, ICON_GEAR\)/.test(src), 'גלובוס ↔ גלגל שיניים');
 ok(/btn\.innerHTML = btnFacesHTML\(ICON_MENU, ICON_CLOSE\)/.test(src), 'המבורגר ↔ ✕');
-ok(/#curToggleBtn \.face-alt/.test(src) && /resolveTheme\(\) === 'dark' \? ICON_SUN : ICON_MOON/.test(src), 'מטבע ↔ שמש/ירח (הערכה שאליה עוברים)');
+/* v952 (בקשת המשתמש): שלושה מצבים — הכפתור מציג את המצב שנבחר (בהיר/כהה/מערכת), לא את זה שאליו עוברים */
+ok(/#curToggleBtn \.face-alt/.test(src) && /alt\.innerHTML = themeIcon\(m\)/.test(src), 'מטבע ↔ אייקון הערכה שנבחרה');
 ok(/if \(mainMenuOpen\(\)\) \{ e\.stopPropagation\(\); setThemeMode/.test(src), 'תפריט פתוח: כפתור המטבע מחליף ערכה והתפריט נשאר פתוח');
 ok(/if \(mainMenuOpen\(\)\) \{\s*setMainMenuOpen\(false\);\s*switchTab\('settings'\)/.test(src), 'תפריט פתוח: הגלובוס פותח הגדרות וסוגר את התפריט');
 ok(/acts\.classList\.toggle\('menu-open', open\)/.test(src), 'מצב אחד מרכזי (setMainMenuOpen) — פתיחה, סגירה, Escape, לחיצה בחוץ');

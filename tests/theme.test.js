@@ -52,7 +52,7 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(
-  appSrc + '\n;globalThis.__th = { getThemeMode, setThemeMode, resolveTheme, applyTheme, renderThemeToggle, LS_THEME, setLang, getLang, t, cssVar, applyI18n };',
+  appSrc + '\n;globalThis.__th = { getThemeMode, setThemeMode, resolveTheme, applyTheme, renderThemeToggle, LS_THEME, setLang, getLang, t, cssVar, applyI18n, themeIcon, themeNext, THEME_ORDER, ICON_SUN, ICON_MOON, ICON_THEME_SYS };',
   sandbox, { filename: 'app.js' });
 // מנטרלים רינדורים כבדים — כאן נבדקת מכניקת הערכה/שפה, לא הציור
 vm.runInContext('renderAll = undefined; renderIbkrCard = undefined; renderTdKeyStatus = undefined; updateSourceLabel = undefined;', sandbox);
@@ -125,5 +125,36 @@ for (const tok of ['--bg', '--surface', '--glass', '--primary', '--gain', '--los
 }
 ok(!/text-align:\s*(left|right)/.test(css), 'אין text-align פיזי ב־CSS');
 ok(css.includes('backdrop-filter'), 'אפקט זכוכית (backdrop-filter) קיים');
+
+/* ---------- 8. הלחצן בשלושה מצבים (בקשת המשתמש): מחזור בהיר ← כהה ← מערכת, והאייקון של המצב הנבחר ---------- */
+ok(JSON.stringify(T.THEME_ORDER) === '["light","dark","system"]', 'סדר המחזור: בהיר, כהה, מערכת');
+ok(T.themeNext('light') === 'dark', 'מחזור: בהיר ← כהה');
+ok(T.themeNext('dark') === 'system', 'מחזור: כהה ← מערכת');
+ok(T.themeNext('system') === 'light', 'מחזור: מערכת ← בהיר (סוגר מעגל)');
+T.setThemeMode('light');
+ok(T.themeNext() === 'dark', 'themeNext בלי ארגומנט קורא את המצב השמור');
+ok(T.themeIcon('light') === T.ICON_SUN, 'בהיר → שמש');
+ok(T.themeIcon('dark') === T.ICON_MOON, 'כהה → ירח');
+ok(T.themeIcon('system') === T.ICON_THEME_SYS, 'מערכת → האייקון המשולב');
+T.setThemeMode('system');
+ok(T.themeIcon() === T.ICON_THEME_SYS, 'themeIcon בלי ארגומנט — לפי המצב השמור (לא לפי הערכה בפועל)');
+/* האייקון המשולב: אותן שמונה קרניים של ICON_SUN, ובמרכז הסהר במקום העיגול */
+const rays = T.ICON_SUN.match(/<line [^>]*\/>/g) || [];
+ok(rays.length === 8, 'ICON_SUN: שמונה קרניים');
+ok(rays.every((r) => T.ICON_THEME_SYS.includes(r)), 'האייקון המשולב מכיל את שמונה הקרניים המקוריות, מילה במילה');
+ok(!T.ICON_THEME_SYS.includes('<circle'), 'במרכז אין את עיגול השמש — הוחלף בסהר');
+ok(/<path d="M16\.68 12\.42A4\.68 4\.68 0 1 1 /.test(T.ICON_THEME_SYS), 'הסהר הוא ICON_MOON מוקטן ב־0.52 סביב (12,12)');
+ok(T.ICON_THEME_SYS.includes('viewBox="0 0 24 24"') && T.ICON_THEME_SYS.includes('stroke-width="2"'),
+  'אותו viewBox ואותו עובי קו כמו כל האייקונים');
+
+/* הלחצן המשותף לאקדמיה ולסטודיו (shell.js) משתמש באותן פונקציות מ־core */
+const shellSrc = fs.readFileSync(path.join(root, 'shell.js'), 'utf8');
+ok(shellSrc.includes('themeIcon()'), 'shell.js מצייר את הלחצן עם themeIcon');
+ok(shellSrc.includes('setThemeMode(themeNext())'), 'shell.js מקדם במחזור עם themeNext');
+ok(!/resolveTheme\(\) === 'dark' \? 'light' : 'dark'/.test(shellSrc), 'לא נשאר מתג דו־מצבי ב־shell.js');
+ok(!/resolveTheme\(\) === 'dark' \? 'light' : 'dark'/.test(appSrc), 'לא נשאר מתג דו־מצבי ב־app.js');
+const coreSrc = fs.readFileSync(path.join(root, 'core.js'), 'utf8');
+ok(coreSrc.includes('ICON_THEME_SYS') && coreSrc.includes('function themeNext'),
+  'core.js (נוצר) כולל את האייקון ואת המחזור — אותו לחצן בשלוש האפליקציות');
 
 console.log('\nכל בדיקות הערכה עברו: ' + n + ' assertions');

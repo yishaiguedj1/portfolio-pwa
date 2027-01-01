@@ -14,6 +14,9 @@ const ICON_GLOBE = _IC_PRE + '<circle cx="12" cy="12" r="9"/><line x1="3" y1="12
 const ICON_GEAR = _IC_PRE + '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 const ICON_SUN = _IC_PRE + '<circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.1" y2="4.9"/></svg>';
 const ICON_MOON = _IC_PRE + '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+/* מצב "מערכת" (בקשת המשתמש, אושר בתצוגה מקדימה): שמונה הקרניים של ICON_SUN במקומן המקורי, ובמרכז — הסהר של
+   ICON_MOON במקום העיגול, מוקטן ב־0.52 סביב (12,12) ולכן באותו משקל קו. שלושת אייקוני הערכה באותו גודל בדיוק. */
+const ICON_THEME_SYS = _IC_PRE + '<path d="M16.68 12.42A4.68 4.68 0 1 1 11.58 7.32a3.64 3.64 0 0 0 5.1 5.1z"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.1" y2="4.9"/></svg>';
 const ICON_MENU = _IC_PRE + '<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>';
 
 function getLang() {
@@ -92,6 +95,17 @@ function setThemeMode(mode) {
   const m = mode === 'dark' ? 'dark' : mode === 'light' ? 'light' : 'system';
   try { localStorage.setItem(LS_THEME, m); } catch (e) {}
   withViewTransition(applyTheme); // v193: מעבר בהיר/כהה בהצלבה רכה (View Transitions כשיש)
+}
+/* הלחצן בהדר: מציג את המצב שנבחר (ולא את זה שאליו עוברים — עם שלושה מצבים אין "יעד" אחד),
+   ולחיצה מקדמת במחזור בהיר ← כהה ← מערכת. משותף ל־Invest, Academy ו־Studio. */
+const THEME_ORDER = ['light', 'dark', 'system'];
+function themeIcon(mode) {
+  const m = mode || getThemeMode();
+  return m === 'light' ? ICON_SUN : m === 'dark' ? ICON_MOON : ICON_THEME_SYS;
+}
+function themeNext(mode) {
+  const i = THEME_ORDER.indexOf(mode || getThemeMode());
+  return THEME_ORDER[(i + 1) % THEME_ORDER.length];
 }
 /* v193: מריץ שינוי מסך בתוך View Transition (הצלבה של המסך הישן והחדש, ~280ms) כשהדפדפן תומך;
    אחרת — מיד. מכבד "הפחתת תנועה". fn חייבת להיות סינכרונית. */
@@ -409,8 +423,8 @@ function askConfirmP(msg, opts) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.238.1';
-const APP_VERSION = 'v950';
+const APP_RELEASE = '2.239.0';
+const APP_VERSION = 'v952';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -786,6 +800,7 @@ const DESK_IC = {
   keys: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/>',
   moon: '<path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.6 6.6 0 0 0 9.7 9.7z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  sys: '<path d="M16.3 12.6A4.42 4.42 0 1 1 11.4 7.6a3.43 3.43 0 0 0 4.9 5z"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
   lang: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/>',
   side: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>',
   go: '<path d="M9 6l6 6-6 6"/>',
@@ -1102,8 +1117,11 @@ function deskCmdList() {
     const ic = deskEl('img', 'dk-appic'); ic.src = a.icon; ic.alt = '';
     out.push({ label: a.name, sub: t('dkCmdApp'), ico: ic, kw: a.sub ? a.sub() : '', run: () => appGo(deskAppUrl(a.k)) });
   }
-  const dark = typeof resolveTheme === 'function' && resolveTheme() === 'dark';
-  out.push({ label: dark ? t('dkCmdLight') : t('dkCmdDark'), sub: t('dkCmdAct'), ico: deskSvg(dark ? DESK_IC.sun : DESK_IC.moon), kw: 'theme dark light ערכה כהה בהיר', run: () => setThemeMode(dark ? 'light' : 'dark') });
+  const nxt = typeof themeNext === 'function' ? themeNext() : 'dark';   // מקדם במחזור בהיר ← כהה ← מערכת, כמו הלחצן בהדר
+  const thCmd = nxt === 'light' ? { lb: t('dkCmdLight'), ic: DESK_IC.sun }
+    : nxt === 'dark' ? { lb: t('dkCmdDark'), ic: DESK_IC.moon } : { lb: t('dkCmdSys'), ic: DESK_IC.sys };
+  out.push({ label: thCmd.lb, sub: t('dkCmdAct'), ico: deskSvg(thCmd.ic),
+    kw: 'theme dark light system ערכה כהה בהיר מערכת', run: () => setThemeMode(nxt) });
   const he = getLang() === 'he';
   out.push({ label: t('dkCmdLang'), sub: t('dkCmdAct'), ico: deskSvg(DESK_IC.lang), kw: 'language שפה english hebrew עברית', run: () => { try { localStorage.setItem(LS_LANG, he ? 'en' : 'he'); } catch (e) {} location.reload(); } });
   out.push({ label: t('dkKeysTitle'), sub: t('dkCmdAct'), ico: deskSvg(DESK_IC.keys), kbd: '?', kw: 'shortcuts keyboard מקלדת קיצורים', run: deskHelp });

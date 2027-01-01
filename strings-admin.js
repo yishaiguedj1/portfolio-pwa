@@ -1,5 +1,5 @@
 /* נוצר אוטומטית מ־app.js ב־tools/coregen.js — לא לערוך ביד (שינוי = ב־app.js, ואז node tools/coregen.js). */
-/* המחרוזות של admin (1746 מפתחות מתוך 7452) */
+/* המחרוזות של admin (1747 מפתחות מתוך 7453) */
 const STRINGS = {
 he: {
   "accAddGoogle": "הוספת חשבון Google",
@@ -1631,6 +1631,7 @@ he: {
   "dkCmdLang": "English",
   "dkCmdLight": "מצב בהיר",
   "dkCmdPage": "עמוד",
+  "dkCmdSys": "מצב מערכת",
   "dkDropT": "שחרר כאן",
   "dkFind": "חיפוש ופעולות",
   "dkKeyArrows": "מעבר בין פריטים",
@@ -1691,7 +1692,7 @@ he: {
   "menuLibrarySub": "מכתבים וספרים",
   "menuSettings": "הגדרות",
   "menuStudioSub": "כתוביות בכל שפה",
-  "menuThemeAria": "ערכת נושא — בהיר / כהה",
+  "menuThemeAria": "ערכת נושא — בהיר / כהה / מערכת",
   "myAccount": "החשבון שלי",
   "newsT": "מה חדש ב־{v}",
   "signOut": "התנתקות",
@@ -3379,6 +3380,7 @@ en: {
   "dkCmdLang": "עברית",
   "dkCmdLight": "Light mode",
   "dkCmdPage": "Page",
+  "dkCmdSys": "System mode",
   "dkDropT": "Drop here",
   "dkFind": "Search and actions",
   "dkKeyArrows": "Move between items",
@@ -3439,7 +3441,7 @@ en: {
   "menuLibrarySub": "Letters & books",
   "menuSettings": "Settings",
   "menuStudioSub": "Subtitles in any language",
-  "menuThemeAria": "Theme — light / dark",
+  "menuThemeAria": "Theme — light / dark / system",
   "myAccount": "My account",
   "newsT": "What’s new in {v}",
   "signOut": "Sign out",
