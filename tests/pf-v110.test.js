@@ -167,7 +167,9 @@ async function main() {
     ok(importIdx === -1 || checkIdx < importIdx,
       'הבדיקה מתבצעת לפני כל יבוא — אין דריסת נתונים טובים בחלקיים');
     // v311: החלון הורחב ל־1000 — נוספה יציאה מוקדמת שקטה (עדכון אוטומטי, גם היא בלי יבוא)
-    ok(/ibkrSyncIsComplete\([\s\S]{0,1000}return (ibkrShowErr|showErr)/.test(syncBody) && /ibkrSyncIsComplete\([\s\S]{0,700}if \(silent\) return result;/.test(syncBody),
+    // 01/01/2027: ל־1400/1100 — בין הבדיקה ליציאה נוספו זיהוי שגיאת פרטי חיבור ושמירתה (ibkrRememberErr).
+    // הדרישה הסמנטית לא השתנתה: שתי היציאות עדיין לפני כל יבוא. ההתנהגות עצמה ב־tests/ibkr-cred-err.test.js
+    ok(/ibkrSyncIsComplete\([\s\S]{0,1400}return (ibkrShowErr|showErr)/.test(syncBody) && /ibkrSyncIsComplete\([\s\S]{0,1100}if \(silent\) return result;/.test(syncBody),
       'כשלון שלמות -> חזרה מוקדמת עם שגיאה, בלי יבוא');
   }
 
