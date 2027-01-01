@@ -126,6 +126,63 @@ class WatchRvTest {
         assertEquals("מספר השורות בכל אוסף", listOf<Int>(), cols.map { it.itemCount }.filter { it != 2 })
     }
 
+    /**
+     * 01/01/2027 — מה שהלאנצ'ר באמת יפעיל בנגיעה. שלוש הנחות של המסלול החדש (WatchTap.kt):
+     *  • כל טאב נושא את מזהה הרשימה שלו, ובפרט שתי הרכבות מראש לא דורסות זו את זו: ‎createUniqueUri של
+     *    Glance בונה את ה־data מ־appWidgetId+viewId+גודל בלבד, ולכן בלי ה־data שלנו שני טאבים באותו
+     *    מקום על המסך היו חולקים PendingIntent אחד (‎requestCode קבוע 0 + ‎FLAG_UPDATE_CURRENT).
+     *  • הנגיעה נושאת ‎FLAG_RECEIVER_FOREGROUND — תור הברודקאסטים המהיר ולא הרקעי.
+     *  • היעד הוא ה־receiver שלנו, שמצייר סינכרונית, ולא מסלול ה־callback של Glance.
+     */
+    @Test
+    fun everyTabCarriesItsOwnTarget() {
+        val c = ApplicationProvider.getApplicationContext<Context>()
+        seed(c)
+        fun tapsOf(listId: String): List<Pair<String, Int>> {
+            val out = mutableListOf<Pair<String, Int>>()
+            val seen = java.util.IdentityHashMap<Any, Boolean>()
+            fun dig(o: Any?) {
+                if (o == null || seen.containsKey(o)) return
+                seen[o] = true
+                if (o is android.app.PendingIntent) {
+                    val i = org.robolectric.Shadows.shadowOf(o).savedIntent ?: return
+                    val wl = i.getStringExtra("snb.wl") ?: return
+                    // ב־Robolectric appWidgetId מוגרל מחדש בכל הרכבה — משווים את מה שמבדיל בין טאבים
+                    out += (wl + " @" + (i.dataString ?: "-").substringAfterLast("/")) to i.flags
+                    return
+                }
+                when (o) {
+                    is Collection<*> -> { o.forEach { dig(it) }; return }
+                    is Map<*, *> -> { o.values.forEach { dig(it) }; return }
+                    is Array<*> -> { o.forEach { dig(it) }; return }
+                    is android.util.SparseArray<*> -> { for (k in 0 until o.size()) dig(o.valueAt(k)); return }
+                }
+                if (!o.javaClass.name.startsWith("android.")) return
+                var k: Class<*>? = o.javaClass
+                while (k != null && k != Any::class.java) {
+                    k.declaredFields.forEach { f ->
+                        if (!java.lang.reflect.Modifier.isStatic(f.modifiers)) runCatching { f.isAccessible = true; dig(f.get(o)) }
+                    }
+                    k = k.superclass
+                }
+            }
+            dig(composeFor(c, listId))
+            return out
+        }
+        val a = tapsOf("a")
+        assertTrue("לא נמצאו נגיעות טאב ב־RemoteViews: $a", a.isNotEmpty())
+        // ארבע רשימות, חלון של שלושה + חץ אחד: הטאבים שעל המסך הם a, b, c והחץ מוביל ל-d
+        assertEquals("היעדים של הרכבת 'a'", listOf("a", "b", "c", "d"),
+            a.map { it.first.substringBefore(" @") }.distinct().sorted())
+        // ההנחה הקריטית נגד דריסה: ל־PendingIntent של כל רשימה data משלו. בלעדיו שני טאבים באותו
+        // מקום על המסך חולקים PendingIntent אחד, וההרכבה מראש האחרונה קובעת לאן כולם מובילים.
+        assertEquals("שתי רשימות חולקות data אחד — הרכבה מראש תדרוס", a.size, a.map { it.first }.distinct().size)
+        assertTrue("נגיעה בלי FLAG_RECEIVER_FOREGROUND — הברודקאסט ייכנס לתור האיטי: $a",
+            a.all { it.second and android.content.Intent.FLAG_RECEIVER_FOREGROUND != 0 })
+        tapsOf("d")   // הרכבה מראש של רשימה אחרת
+        assertEquals("הרכבה של רשימה אחרת דרסה את היעדים של זו שכבר הורכבה", a, tapsOf("a"))
+    }
+
     @Test
     fun composingDoesNotTouchTheWidgetState() {
         val c = ApplicationProvider.getApplicationContext<Context>()

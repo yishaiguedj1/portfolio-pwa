@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.view.View
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,12 +26,15 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.LocalContext
+import androidx.glance.LocalGlanceId
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
@@ -416,6 +420,9 @@ class SnowballWatchWidgetReceiver : GlanceAppWidgetReceiver() {
 private val LIST_PARAM = ActionParameters.Key<String>("wl")
 
 /** נגיעה בטאב — הרשימה של הווידג'ט הזה. הנתונים כבר שמורים (הרענון מושך את כל הרשימות) — ציור מיידי, ואם אין — רענון */
+/* 01/01/2027: הנגיעה עברה ל־WatchTap (ברודקאסט משלנו — הנימוק בראש WatchTap.kt). זה נשאר **למסלול
+   המעבר**: בין התקנת הגרסה לבין הציור הבא, הלאנצ'ר עדיין מחזיק RemoteViews ישן שה־PendingIntent שלו
+   מצביע לכאן. אסור להסיר לפני שאף מכשיר לא מחזיק ציור ישן. */
 class SelectListAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[LIST_PARAM] ?: return
@@ -429,7 +436,7 @@ class SelectListAction : ActionCallback {
             // גם כאן חותמת ציור (v251): אם במקרה יש סשן Glance חי הוא יתעורר מהכתיבה הזאת — והחותמת
             // מבטיחה שיצייר מחדש את הרשימה החדשה ולא יחזיר מסך ישן מעל מה שכבר שלחנו.
             updateAppWidgetState(context, glanceId) { it[SnowballWatchWidget.KEY_LIST] = id; it[SnowballWidget.KEY_STAMP] = System.nanoTime() }
-            WatchRv.prime(context)
+            WatchTap.primeLater(context)   // לא בתוך הברודקאסט — אחרת הנגיעה הבאה נדחקת אחריו
             return
         }
         // מסלול גיבוי: אנדרואיד מתחת ל־12L, רשימה שעוד אין לה נתונים, או הרכבה שנכשלה
@@ -439,7 +446,7 @@ class SelectListAction : ActionCallback {
         if (WidgetStore.watchModel(context, id) == null) WidgetRefresh.now(context)
         WidgetRefresh.holdForDraw()
         wid?.let { WatchRv.remember(it, id) }
-        WatchRv.prime(context)   // שהנגיעה הבאה כבר תהיה מיידית
+        WatchTap.primeLater(context)   // שהנגיעה הבאה כבר תהיה מיידית, ובלי להחזיק את הברודקאסט
     }
 }
 
@@ -486,20 +493,25 @@ private fun WatchContent(context: Context, lists: List<WatchList>, sel: WatchLis
    הנבחר עם ‹ › לרשימה הקודמת/הבאה. צמודים מתחת לכותרת (הלוגו בתוכה מ־20/11/2026). */
 @Composable
 private fun WatchTabs(d: Dirn, lang: String, lists: List<WatchList>, sel: WatchList?) {
+    // 01/01/2027: הנגיעה שולחת ברודקאסט משלנו (WatchTap) ולא actionRunCallback — לכן צריך כאן את
+    // appWidgetId, פעם אחת לכל הטאבים. הנימוק המלא והמדידות: בראש WatchTap.kt.
+    val ctx = LocalContext.current
+    val gid = LocalGlanceId.current
+    val wid = remember(gid) { runCatching { GlanceAppWidgetManager(ctx).getAppWidgetId(gid) }.getOrDefault(0) }
     val max = 3
     val i = lists.indexOfFirst { it.id == sel?.id }.coerceAtLeast(0)
     val start = (i - 1).coerceIn(0, maxOf(0, lists.size - max))
     val win = lists.subList(start, minOf(lists.size, start + max))
     val rtl = lang != "en"
     val parts = mutableListOf<Part>()
-    if (start > 0) parts += { TabArrow(if (rtl) R.drawable.ic_chev_r else R.drawable.ic_chev_l, lists[start - 1].id) }
+    if (start > 0) parts += { TabArrow(if (rtl) R.drawable.ic_chev_r else R.drawable.ic_chev_l, lists[start - 1].id, wid) }
     win.forEachIndexed { k, l ->
         if (k > 0 || start > 0) parts += { Spacer(GlanceModifier.width(4.dp)) } // + שולי הצל של התמונות (2+2) = 8dp בעין
-        parts += { TabChip(l, l.id == (sel?.id ?: lists.first().id)) }
+        parts += { TabChip(l, l.id == (sel?.id ?: lists.first().id), wid) }
     }
     if (start + max < lists.size) {
         parts += { Spacer(GlanceModifier.width(4.dp)) }
-        parts += { TabArrow(if (rtl) R.drawable.ic_chev_l else R.drawable.ic_chev_r, lists[start + max].id) }
+        parts += { TabArrow(if (rtl) R.drawable.ic_chev_l else R.drawable.ic_chev_r, lists[start + max].id, wid) }
     }
     DRow(d, GlanceModifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 0.dp, bottom = 4.dp), parts)
 }
@@ -508,12 +520,12 @@ private fun WatchTabs(d: Dirn, lang: String, lists: List<WatchList>, sel: WatchL
    שנמרח סביב הטאב (ונשאר רגע גם אחרי שהחלון זז, על הטאב שתפס את המקום). rippleOverride מחליף אותו
    בגוון בצורת הזכוכית עצמה (res/drawable/ripple_*.xml — אותם שוליי צל כמו ב־tools/widget-glass.js). */
 @Composable
-private fun RowScope.TabChip(l: WatchList, on: Boolean) {
+private fun RowScope.TabChip(l: WatchList, on: Boolean, wid: Int) {
     Box(
         // 30/09/2026 (בקשת המשתמש): טאבים גדולים ונוחים ללחיצה — 44dp (היה 32), טקסט 15 (היה 13)
         // 18/12/2026 (בקשת המשתמש): 48dp — עוד קצת שטח לאצבע. הגובה והרדיוס (24) חייבים להתאים ל־tools/widget-glass.js ול־ripple_tab.xml.
         GlanceModifier.defaultWeight().height((48 + G.T + G.B4).dp).background(ImageProvider(if (on) R.drawable.glass_tab_on else R.drawable.glass_tab))
-            .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to l.id)), R.drawable.ripple_tab),
+            .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionSendBroadcast(WatchTap.intent(LocalContext.current, wid, l.id)), R.drawable.ripple_tab),
         contentAlignment = Alignment.Center,
     ) {
         Text(l.name, modifier = GlanceModifier.padding(start = 8.dp, end = 8.dp),
@@ -524,10 +536,10 @@ private fun RowScope.TabChip(l: WatchList, on: Boolean) {
 /* 18/12/2026 (בקשת המשתמש): החץ הוא אייקון וקטורי ולא הגליף ‹ › — גליף טקסט ממורכז לפי מטריקות הגופן
    ולא לפי הדיו שלו, ולכן יושב מחוץ למרכז העיגול (נמדד 2.8dp) ונע מגופן לגופן. ת־עיצוב: docs/standards.md. */
 @Composable
-private fun TabArrow(icon: Int, target: String) {
+private fun TabArrow(icon: Int, target: String, wid: Int) {
     Box(
         GlanceModifier.width((48 + 2 * G.S).dp).height((48 + G.T + G.B4).dp).background(ImageProvider(R.drawable.glass_arrow))
-            .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionRunCallback<SelectListAction>(actionParametersOf(LIST_PARAM to target)), R.drawable.ripple_arrow),
+            .padding(top = G.T.dp, bottom = G.B4.dp).clickable(actionSendBroadcast(WatchTap.intent(LocalContext.current, wid, target)), R.drawable.ripple_arrow),
         contentAlignment = Alignment.Center,
     ) {
         Image(ImageProvider(icon), contentDescription = null, colorFilter = ColorFilter.tint(C.on), modifier = GlanceModifier.size(22.dp))

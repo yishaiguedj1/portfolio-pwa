@@ -256,14 +256,19 @@ R("DB.wishlist.length = 0; DB.wishlist.push({ sym: 'TSLA', name: 'Tesla' }, { sy
     if (!/<ripple[\s\S]*@android:id\/mask/.test(x)) badRip.push(n2 + ':mask');
   }
   ok(!badRip.length, 'ווידג׳ט: גוון הלחיצה בצורת הזכוכית, באותם שוליי צל' + (badRip.length ? ' — ' + badRip.join(' ') : ''));
-  const noRipple = (kt.match(/\.clickable\(actionRunCallback<SelectListAction>\([^)]*\)\)(?!,)/g) || []).length;
-  ok(!noRipple && /LIST_PARAM to l\.id\)\), R\.drawable\.ripple_tab\)/.test(kt) && /LIST_PARAM to target\)\), R\.drawable\.ripple_arrow\)/.test(kt),
+  const noRipple = (kt.match(/\.clickable\(action(RunCallback<SelectListAction>|SendBroadcast)\([^;]{0,120}?\)\)(?!,)/g) || []).length;
+  ok(!noRipple && /WatchTap\.intent\(LocalContext\.current, wid, l\.id\)\), R\.drawable\.ripple_tab\)/.test(kt)
+    && /WatchTap\.intent\(LocalContext\.current, wid, target\)\), R\.drawable\.ripple_arrow\)/.test(kt),
     'ווידג׳ט המעקב: לטאב ולחץ יש rippleOverride — בלי ריבוע הסימון');
   ok(/R\.drawable\.ripple_card\)/.test(kt) && /R\.drawable\.ripple_circle\)/.test(kt) && (kt.match(/R\.drawable\.ripple_logo\)/g) || []).length === 2,
     'ווידג׳ט: גם הכרטיס, כפתור הרענון והלוגו — בלי ריבוע');
   // 17/12/2026: update() לא ממתין לציור — בלי החזקה הלחיצה הראשונה (אחרי שהווידג'ט ישן) נבלעת
   const wr = fs2.readFileSync(path2.join(__dirname, '..', 'android/app/src/invest/java/io/github/yishaiguedj1/snowball/WidgetRefresh.kt'), 'utf8');
-  ok(/suspend fun holdForDraw\(\) = delay\(DRAW_MS\)/.test(wr) && /SnowballWatchWidget\(\)\.update\(c, id\)\s*\n\s*\}\s*\n\s*holdForDraw\(\)/.test(wr)
+  // 01/01/2027: ציור המעקב עבר ל־WatchRv, אז בודקים התנהגות (כל update ואז holdForDraw) ולא מבנה קשיח
+  const rp = wr.slice(wr.indexOf('suspend fun repaint('));
+  const rpBody = rp.slice(0, rp.indexOf('\n    }'));
+  ok(/suspend fun holdForDraw\(\) = delay\(DRAW_MS\)/.test(wr)
+    && /\.update\(c, id\)[\s\S]*?holdForDraw\(\)\s*$/.test(rpBody)
     && /SnowballWatchWidget\(\)\.update\(context, glanceId\)[\s\S]{0,200}?WidgetRefresh\.holdForDraw\(\)/.test(kt),
     'ווידג׳ט: אחרי update מחזיקים את התהליך עד שהציור נשלח');
   // 30/12/2026: נגיעה בטאב = שליחת RemoteViews מוכן, בלי סשן Glance (שנפתח דרך WorkManager — ‎~1.6 שניות נמדדו)
@@ -280,19 +285,50 @@ R("DB.wishlist.length = 0; DB.wishlist.push({ sym: 'TSLA', name: 'Tesla' }, { sy
   ok(/AppWidgetManager\.getInstance\(c\)\.updateAppWidget\(widgetId, rv\)/.test(rv)
     && !/updateAppWidgetState\(|GlanceAppWidget\w*\(\)\.update\(|WorkManager/.test(draw),
     'ווידג׳ט המעקב: WatchRv.draw שולח ללאנצ׳ר ישירות — בלי DataStore, update() או WorkManager');
-  ok(/WatchRv\.prime\(context\)[\s\S]{0,40}?return/.test(fastPath) && /repaint\(c\)[\s\S]{0,260}?WatchRv\.prime\(c\)/.test(wr),
+  ok(/WatchTap\.primeLater\(context\)[\s\S]{0,120}?return/.test(fastPath) && /repaint\(c\)[\s\S]{0,260}?WatchRv\.prime\(c\)/.test(wr),
     'ווידג׳ט המעקב: ההרכבה מראש רצה ברקע — אחרי הציור ואחרי כל רענון');
   // ‎LazyColumn מתחת ל־12L נמשך דרך RemoteViewsService מהסשן החי — RemoteViews שמור היה מצייר רשימה ריקה
   ok(/val fast: Boolean = Build\.VERSION\.SDK_INT > Build\.VERSION_CODES\.S/.test(rv) && /if \(!fast\) return null/.test(rv) && /if \(!fast\) return$/m.test(rv),
     'ווידג׳ט המעקב: המסלול המהיר רק מ־Android 12L, אחרת המסלול הישן');
   // חלון הטאבים חייב להיות זהה בשני המקומות, אחרת מרכיבים מראש רשימה שאי אפשר להגיע אליה (ולהפך)
-  const win = rv.match(/private const val WIN = (\d+)/), tabMax = kt.match(/fun WatchTabs\([\s\S]{0,200}?val max = (\d+)/);
+  const win = rv.match(/private const val WIN = (\d+)/), tabMax = kt.match(/fun WatchTabs\([\s\S]{0,600}?val max = (\d+)/);
   ok(win && tabMax && win[1] === tabMax[1], 'ווידג׳ט המעקב: WIN ב־WatchRv = max ב־WatchTabs (' + (win && win[1]) + '/' + (tabMax && tabMax[1]) + ')');
   // חתימת המטמון חייבת לכלול כל מה שמשנה פיקסלים — אחרת הטאב יציג תמונה ישנה
   ok(['WidgetStore.watch(c)', 'WidgetStore.lang(c)', 'uiMode', 'OPTION_APPWIDGET_MIN_WIDTH', 'watchUpdated(c) / 60_000L', 'watchModel(c, listId)'].every(x => rv.includes(x)),
     'ווידג׳ט המעקב: חתימת המטמון מכסה רשימות, שפה, מצב כהה, מידות, דקת "עודכן" והמודל');
   ok(/state = preferencesOf\(SnowballWatchWidget\.KEY_LIST to listId\)/.test(rv) && /options = options/.test(rv),
     'ווידג׳ט המעקב: ההרכבה מראש מקבלת מצב ומידות מפורשים (ולא קוראת את ה־DataStore של הווידג׳ט)');
+  // הרענון התקופתי לא פותח סשן Glance כשאפשר לצייר בתהליך שלנו
+  ok(/WatchRv\.draw\(c, id, wid, cur\)/.test(rpBody) && /if \(!fast\) \{/.test(rpBody)
+    && /suspend fun current\(c: Context, widgetId: Int, gid: GlanceId\): String\?/.test(rv),
+    'ווידג׳ט המעקב: גם הרענון התקופתי מצייר דרך WatchRv — update() רק כמסלול נפילה');
+  // 01/01/2027: הברודקאסט של הנגיעה לא נשאר פתוח עד סוף העבודה, ולא נכנס לתור הרקעי
+  const wt = fs2.readFileSync(path2.join(__dirname, '..', 'android/app/src/invest/java/io/github/yishaiguedj1/snowball/WatchTap.kt'), 'utf8');
+  ok(/addFlags\(Intent\.FLAG_RECEIVER_FOREGROUND\)/.test(wt),
+    'ווידג׳ט המעקב: הנגיעה נכנסת לתור הברודקאסטים המהיר (FLAG_RECEIVER_FOREGROUND)');
+  ok(/data = Uri\.parse\("snb-watch:\/\/tap\/\$widgetId\//.test(wt),
+    'ווידג׳ט המעקב: לכל (ווידג׳ט, רשימה) data משלו — הרכבה מראש לא דורסת PendingIntent של טאב אחר');
+  // המסלול המהיר: drawCached סינכרוני, ואחריו return — בלי goAsync בכלל (בודקים קוד, לא הערות)
+  const bare = wt.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '');
+  const onRecv = bare.slice(bare.indexOf('override fun onReceive'), bare.indexOf('private fun after('));
+  const beforeAsync = onRecv.slice(0, onRecv.indexOf('val pending = goAsync()'));
+  ok(/if \(wid != 0 && WatchRv\.drawCached\(c, wid, id\)\)[\s\S]{0,120}?return/.test(beforeAsync)
+    && !/goAsync|updateAppWidgetState|WatchRv\.prime|\.update\(/.test(beforeAsync),
+    'ווידג׳ט המעקב: מטמון חם = ציור סינכרוני ב־onReceive, בלי goAsync ובלי I/O');
+  ok(/fun drawCached\(c: Context, widgetId: Int, listId: String\): Boolean/.test(rv)
+    && !/suspend fun drawCached/.test(rv),
+    'ווידג׳ט המעקב: drawCached אינו suspend — אחרת אי אפשר לצייר בתוך onReceive');
+  // ההרכבה מראש חייבת לרוץ אחרי ש-PendingResult נסגר, אחרת הנגיעה הבאה נדחקת אחריה
+  ok(/pending\.finish\(\)[\s\S]{0,80}?WatchRv\.prime\(c\)/.test(bare)
+    && /fun primeLater\(c: Context\) \{ scope\.launch/.test(wt)
+    && !/WatchRv\.prime\(context\)/.test(kt),
+    'ווידג׳ט המעקב: ההרכבה מראש רצה אחרי סגירת הברודקאסט, גם במסלול הישן');
+  // תקרת המטמון — זיכרון: RemoteViews של רשימה נמדד ~137KB ב-20 שורות
+  const pre = rv.match(/private const val PRE = (\d+)/), mx = rv.match(/private const val MAX = (\d+)/);
+  ok(pre && mx && +mx[1] >= 5 && +mx[1] <= 9 && +pre[1] >= 1,
+    'ווידג׳ט המעקב: ההרכבה מראש מרחיבה מעבר לנגיעה אחת, עם תקרה (PRE=' + (pre && pre[1]) + ' MAX=' + (mx && mx[1]) + ')');
+  ok(/val want = preload\(lists, cur\)/.test(rv) && /out \+= reachable\(lists, selId\)/.test(rv),
+    'ווידג׳ט המעקב: preload מתחיל מהנגישות־בנגיעה־אחת ורק אז מרחיב');
 }
 
 // v278: סימבול התצוגה בווידג׳ט = באפליקציה לכל נכס בקטלוג (BRENT, SPX, BTC, USD/ILS…)
