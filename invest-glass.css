@@ -59,6 +59,15 @@ html:not(.dk) .appbar :is(#sourceLabel .st-pill, .fx-pill) { border-radius: 999p
   -webkit-backdrop-filter: var(--lg-fx) !important; backdrop-filter: var(--lg-fx) !important; height: 40px !important; min-height: 0 !important; margin-top: 4px !important;
   flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; justify-content: center !important; gap: 4px !important; padding: 0 10px !important;
   border: 0 !important; white-space: nowrap !important; overflow: hidden !important; min-width: 0 !important; }
+/* 01/01/2027 (בקשת המשתמש, צילום — "יותר שקיפות ורואים את הרקע מאחוריו"): הזכוכית של קפסולת מצב השוק עברה מה־.st-pill אל
+   #sourceLabel עצמו. הסיבה: #sourceLabel מונפש ב־igBub (שמשנה opacity) ולכן הוא backdrop root — ה־backdrop-filter של הקפסולה
+   שבתוכו סינן רק את התיבה הריקה שלו, כלומר כלום: בלי טשטוש, ריווי והבהרה, והרקע נראה דרכה חד ובהיר יותר. .fx-pill מונפשת
+   בעצמה, ולכן הטשטוש שלה כן פעל. מעכשיו שתיהן אלמנט ברשת עם הזכוכית, והקפסולה שבפנים היא תוכן בלבד — אותה שקיפות בדיוק. */
+html:not(.dk) .appbar #sourceLabel.src-row { border-radius: 999px !important; background: var(--lg-body) !important; box-shadow: var(--lg-rim) !important;
+  -webkit-backdrop-filter: var(--lg-fx) !important; backdrop-filter: var(--lg-fx) !important;
+  height: 40px !important; min-height: 0 !important; margin-top: 4px !important; align-self: start !important; }
+html:not(.dk) .appbar #sourceLabel .st-pill { background: none !important; box-shadow: none !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; height: 100% !important; width: 100% !important; margin-top: 0 !important; }
 html:not(.dk) .appbar :is(#sourceLabel .st-pill .sub-cap, .fx-pill .fx-pill-label) { display: inline-flex !important; align-items: center !important; gap: 4px !important; flex: 0 1 auto !important;
   min-width: 0 !important; max-width: none !important; overflow: hidden !important; text-overflow: ellipsis !important; font-size: 13px !important; font-weight: 500 !important; line-height: 1.2 !important; color: var(--on-surface-var) !important; }
 html:not(.dk) .appbar #sourceLabel .st-pill .sub-cap:empty { display: none !important; }
