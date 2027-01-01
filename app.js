@@ -1610,6 +1610,9 @@ he: {
   ibkrErrBlocked: 'הגישה ל־IBKR נחסמה זמנית — נסה שוב בעוד כמה דקות.',
   ibkrErrCreds: 'חסרים Flex token או Query ID.',
   ibkrErrNet: 'לא הצלחנו להגיע לשרתון — בדוק חיבור לאינטרנט.',
+  /* 01/01/2027: עד כאן כישלון של העדכון האוטומטי לא השאיר שום סימן — התיק קפא 10 ימים והמסך נראה תקין */
+  ibkrAutoFailed: 'הסנכרון האוטומטי נכשל. {err}',
+  ibkrAutoFailedDays: 'הסנכרון האוטומטי נכשל כבר {n} ימים. {err}',
 
   cashTitle: 'מזומן בתיק',
   cashUsdL: 'דולרים ($)',
@@ -3549,6 +3552,8 @@ en: {
   ibkrErrBlocked: 'Access to IBKR temporarily blocked — try again in a few minutes.',
   ibkrErrCreds: 'Missing Flex token or Query ID.',
   ibkrErrNet: 'Couldn\'t reach the proxy server — check your internet connection.',
+  ibkrAutoFailed: 'Automatic sync failed. {err}',
+  ibkrAutoFailedDays: 'Automatic sync has been failing for {n} days. {err}',
 
   cashTitle: 'Portfolio cash',
   cashUsdL: 'Dollars ($)',
@@ -4788,7 +4793,7 @@ async function ibkrAutoSyncTick() {
       const A1 = ibkrAcct(ibkrCfg(), id) || {};
       const to = [String(((A1.data || {}).meta || {}).toDate || ''), _ibkrLastTo].sort().pop();
       ibkrSaveAcct(id, { autoLag: (res === 'ok' || res === 'uptodate' || res === 'retry') && ibkrAutoLagging(to, Date.now()) });
-      if ((res === 'ok' || res === 'uptodate') && id === IBKR_MAIN) ibkrClearErr();
+      if ((res === 'ok' || res === 'uptodate') && id === IBKR_MAIN) { ibkrForgetErr(); ibkrClearErr(); }
     }
   } catch (e) {
   } finally { _ibkrAutoRunning = false; }
@@ -5209,6 +5214,24 @@ function ibkrIsThrottleErr(err) {
    נגרם מניסיונות SendRequest חוזרים במקום לשאול את אותו קוד דוח. */
 function ibkrIsLockoutErr(err) {
   return /flex_1025/i.test(String((err && err.message) || err || ''));
+}
+/* 01/01/2027: שגיאה שלא תיפתר מעצמה — הטוקן/השאילתה/החשבון דורשים פעולה של המשתמש
+   (1012 טוקן פג, 1013 הגבלת IP, 1014 Query ID, 1015 טוקן לא תקין, 1016 חשבון).
+   ניסיון חוזר לעולם לא יעזור, ולכן: "נסו שוב" לא מוצג, והעדכון האוטומטי מפסיק לנסות
+   (עד 21/12/2026 הוא ניסה 10 ימים ברצף על טוקן שפג, ושרף בקשות אצל IBKR). טהורה, נבדקת */
+function ibkrIsCredErr(err) {
+  return /flex_101[23456]\b/i.test(String((err && err.message) || err || ''));
+}
+/* השגיאה האחרונה של סנכרון שנכשל — נשמרת גם בעדכון שקט, ומוצגת בכרטיס עד הסנכרון המוצלח הבא.
+   בלעדיה כישלון אוטומטי לא השאיר שום סימן: המסך נראה תקין, רק תאריך "סנכרון אחרון" קפא. */
+function ibkrRememberErr(msg, acctId) {
+  const s = String((msg && msg.message) || msg || '').slice(0, 120);
+  if (!s) return;
+  ibkrSaveCfg({ lastErr: s, lastErrAt: Date.now(), lastErrAcct: acctId && acctId !== IBKR_MAIN ? String(acctId) : '' });
+}
+function ibkrForgetErr() {
+  const c = ibkrCfg();
+  if (c.lastErr || c.lastErrAt) ibkrSaveCfg({ lastErr: '', lastErrAt: 0, lastErrAcct: '' });
 }
 /* ברירת מחדל חכמה לתאריך ההתחלה של משיכת Flex (פונקציה טהורה, נבדקת):
    אם כבר יש נתונים מיובאים — מתחילים ביום שאחרי תאריך הסיום שלהם; אחרת —
@@ -5687,6 +5710,15 @@ function renderIbkrCard() {
     // 15/11/2026: כמה חשבונות — הסיבה המדויקת שאין תשואה משולבת
     const mm = (data && data.meta) || {};
     if (miss) w.textContent = mm.mixedBase ? t('ibkrMultiMixedBase') : mm.noDailyTwr ? t('ibkrMultiNoDaily') : t('navWarn');
+  }
+  /* 01/01/2027: כישלון של העדכון האוטומטי משאיר סימן גלוי עד הסנכרון המוצלח הבא.
+     לא דורס הודעה חיה (סנכרון ידני שרץ עכשיו), ונעלם מעצמו ברגע ש־lastSync עוקף את lastErrAt. */
+  const ee = document.getElementById('ibkrErr');
+  if (ee && !ee.textContent && cfg.lastErr && (cfg.lastErrAt || 0) > (cfg.lastSync || 0)) {
+    const days = Math.floor((Date.now() - cfg.lastErrAt) / 86400000);
+    const err = ibkrFriendlyErr(cfg.lastErr);
+    ee.textContent = days >= 1 ? t('ibkrAutoFailedDays', { n: days, err }) : t('ibkrAutoFailed', { err });
+    ee.classList.remove('hidden');
   }
 }
 
@@ -7338,6 +7370,7 @@ async function ibkrSaveAndTest() {
   const queryId = (document.getElementById('ibkrQuery').value || '').trim();
   if (!proxyUrl) return ibkrShowErr(t('proxyUrlMissing'));
   if (!token || !queryId) return ibkrShowErr(t('credsMissing'));
+  ibkrForgetErr();                 // 01/01/2027: פרטים חדשים — השגיאה הישנה (טוקן שפג) כבר לא רלוונטית
   ibkrSaveCfg({ proxyUrl: '', token, queryId, appKey: '', fromDate: '' });
   ibkrSetBusy(true);
   renderIbkrCard();
@@ -7753,15 +7786,20 @@ async function ibkrSyncImport(opts) {
     // שהפתרון הוא פשוט לנסות שוב מאוחר יותר, לא לתקן שום דבר בחיבור.
     if (!ibkrSyncIsComplete(incoming)) {
       const fails = (incoming._chunks || []).filter((c) => !c.ok);
-      const failText = fails.map((c) => t('ibkrChunkFail', { fd: c.fd, td: c.td, err: c.error || '' })).join('; ');
+      // 01/01/2027: הקוד הגולמי (flex_1012) הוחלף בהסבר למשתמש — ibkrFriendlyErr לא נקראה כאן כלל
+      const failText = fails.map((c) => t('ibkrChunkFail', { fd: c.fd, td: c.td, err: ibkrFriendlyErr(c.error || '') })).join('; ');
       const locked = !!incoming._locked || fails.some((c) => ibkrIsLockoutErr(c.error)); // 1025: נעילה — להמתין שעות
       const throttled = !locked && (!!incoming._throttled || fails.some((c) => ibkrIsThrottleErr(c.error)));
       const notAvail = !locked && !throttled && fails.length > 0 && fails.every((c) => /flex_1003/.test(c.error || ''));
+      // טוקן/שאילתה — הכותרת הכללית אמרה "המתן כמה דקות ונסה שוב", עצה שלא יכולה לעזור אף פעם
+      const credErr = (fails.find((c) => ibkrIsCredErr(c.error)) || {}).error || '';
+      ibkrRememberErr(credErr || (fails[0] || {}).error, acctId);
       renderIbkrCard();
       if (silent) return result;           // v311: שקט — בלי הודעה אדומה
-      const head = locked ? t('importLocked') : throttled ? t('importThrottled') : (notAvail ? t('importNotAvailable') : t('importPartialBlocked'));
-      uiFail(head, !locked && !throttled); // נעילה/קצב — בלי "נסו שוב"
-      return showErr(head + (failText ? ' ' + failText : ''));
+      const head = credErr ? ibkrFriendlyErr(credErr)
+        : locked ? t('importLocked') : throttled ? t('importThrottled') : (notAvail ? t('importNotAvailable') : t('importPartialBlocked'));
+      uiFail(head, !locked && !throttled && !credErr); // נעילה/קצב/פרטי חיבור — בלי "נסו שוב"
+      return showErr(head + (credErr ? '' : failText ? ' ' + failText : ''));
     }
     ui.merging({ trades: (incoming.trades || []).length, cash: (incoming.cashTransactions || []).length, days: (incoming.navDaily || []).length });
     const imp = ibkrMapImport(incoming);
@@ -7796,6 +7834,7 @@ async function ibkrSyncImport(opts) {
     result = 'ok';
   } catch (e) {
     errRef = e;
+    ibkrRememberErr(e && e.message, acctId);   // 01/01/2027: גם כישלון שקט משאיר סימן — לפני היציאה
     if (silent) return;
     const msg = t('importFailed', { err: ibkrFriendlyErr(e.message) });
     showErr(msg);
@@ -7817,10 +7856,11 @@ async function ibkrSyncImport(opts) {
 let _ibkrLastRes = '', _ibkrLastNet = false, _ibkrLastTo = '';
 function ibkrSilentResult(result, incoming, err) {
   if (result === 'ok') return 'ok';
-  if (err) return (ibkrIsLockoutErr(err) || ibkrIsThrottleErr(err)) ? 'fail' : 'retry';
+  // 01/01/2027: טוקן/שאילתה (ibkrIsCredErr) = 'fail' — ניסיון חוזר לא יעזור עד שהמשתמש יתקן
+  if (err) return (ibkrIsLockoutErr(err) || ibkrIsThrottleErr(err) || ibkrIsCredErr(err)) ? 'fail' : 'retry';
   if (incoming && !ibkrSyncIsComplete(incoming)) {
     const fails = (incoming._chunks || []).filter((c) => !c.ok);
-    const hard = !!incoming._locked || !!incoming._throttled || fails.some((c) => ibkrIsLockoutErr(c.error) || ibkrIsThrottleErr(c.error));
+    const hard = !!incoming._locked || !!incoming._throttled || fails.some((c) => ibkrIsLockoutErr(c.error) || ibkrIsThrottleErr(c.error) || ibkrIsCredErr(c.error));
     return hard ? 'fail' : 'retry';
   }
   return 'fail';
