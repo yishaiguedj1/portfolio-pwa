@@ -118,9 +118,19 @@ object WidgetRefresh {
             updateAppWidgetState(c, id) { it[SnowballWidget.KEY_STAMP] = stamp }
             SnowballWidget().update(c, id)
         }
-        GlanceAppWidgetManager(c).getGlanceIds(SnowballWatchWidget::class.java).forEach { id ->
-            updateAppWidgetState(c, id) { it[SnowballWidget.KEY_STAMP] = stamp }
-            SnowballWatchWidget().update(c, id)
+        // 01/01/2027: גם הציור התקופתי עובר דרך WatchRv — הרכבה בתהליך שלנו ושליחה ישירה ללאנצ'ר.
+        // כך לא נפתח סשן Glance כל דקה (הוא נפתח דרך WorkManager וחי 45 שניות), וממילא לא נשאר סשן
+        // חי שעלול לצייר מעל מה שנגיעה בטאב כבר שלחה. נפילה למסלול הישן רק אם ההרכבה לא הסתדרה.
+        val gm = GlanceAppWidgetManager(c)
+        gm.getGlanceIds(SnowballWatchWidget::class.java).forEach { id ->
+            val wid = runCatching { gm.getAppWidgetId(id) }.getOrNull()
+            val cur = if (wid == null) null else runCatching { WatchRv.current(c, wid, id) }.getOrNull()
+            val fast = wid != null && cur != null &&
+                runCatching { WatchRv.draw(c, id, wid, cur) }.getOrDefault(false)
+            if (!fast) {
+                updateAppWidgetState(c, id) { it[SnowballWidget.KEY_STAMP] = stamp }
+                SnowballWatchWidget().update(c, id)
+            }
         }
         holdForDraw()
     }

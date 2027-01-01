@@ -29,6 +29,9 @@
         </activity>
 
         <receiver android:name=".TickReceiver" android:exported="false" />
+        <!-- 01/01/2027: נגיעה בטאב של ווידג'ט המעקב. exported=false — רק הלאנצ'ר, דרך PendingIntent
+             שאנחנו יצרנו, יכול להפעיל אותו. הנימוק: בראש WatchTap.kt -->
+        <receiver android:name=".WatchTap" android:exported="false" />
 
         <!-- הווידג'ט למסך הבית (Glance) -->
         <receiver

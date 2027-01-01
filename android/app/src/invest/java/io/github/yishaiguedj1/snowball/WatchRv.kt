@@ -43,6 +43,10 @@ object WatchRv {
     /** עד שלושה טאבים גלויים — אותו חלון כמו ב־WatchTabs */
     private const val WIN = 3
 
+    /** כמה רשימות לכל צד מעבר לנגישות־בנגיעה־אחת מרכיבים מראש, ותקרת המטמון לווידג'ט (זיכרון) */
+    private const val PRE = 3
+    private const val MAX = 7
+
     private class Entry(val sig: String, val rv: RemoteViews)
 
     private val cache = ConcurrentHashMap<String, Entry>()
@@ -99,8 +103,7 @@ object WatchRv {
      */
     suspend fun draw(c: Context, gid: GlanceId, widgetId: Int, listId: String): Boolean {
         if (!fast) return false
-        val ready = get(c, widgetId, listId)
-        if (ready != null) { publish(c, widgetId, ready, listId); return true }
+        if (drawCached(c, widgetId, listId)) return true
         if (WidgetStore.watchModel(c, listId) == null) return false   // אין נתונים — צריך רענון, לא ציור
         val s = sig(c, widgetId, listId)
         val rv = composeOne(c, gid, widgetId, listId) ?: return false
@@ -109,9 +112,35 @@ object WatchRv {
         return true
     }
 
+    /**
+     * 01/01/2027 — הנתיב הקריטי של נגיעה בטאב, **סינכרוני בכוונה**: רק בדיקת מטמון ושליחה אחת ללאנצ'ר.
+     * אין כאן suspend, אין I/O ואין הרכבה, ולכן ‎WatchTap יכול לקרוא לזה ישירות מ־onReceive ולחזור —
+     * בלי ‎goAsync, כלומר הברודקאסט נסגר מיד ולא דוחק את הנגיעה הבאה. false = המטמון קר.
+     */
+    fun drawCached(c: Context, widgetId: Int, listId: String): Boolean {
+        val rv = get(c, widgetId, listId) ?: return false
+        publish(c, widgetId, rv, listId)
+        return true
+    }
+
+    /** ה־GlanceId של appWidgetId — לשמירת הבחירה ולמסלול הישן; null כשהווידג'ט כבר לא קיים */
+    fun glanceIdOf(c: Context, widgetId: Int): GlanceId? = runCatching {
+        if (widgetId == 0) null else GlanceAppWidgetManager(c).getGlanceIdBy(widgetId)
+    }.getOrNull()
+
     private fun publish(c: Context, widgetId: Int, rv: RemoteViews, listId: String) {
         AppWidgetManager.getInstance(c).updateAppWidget(widgetId, rv)
         remember(widgetId, listId)
+    }
+
+    /** הרשימה שמוצגת כרגע בווידג'ט: מהזיכרון, ואם התהליך עלה מחדש — מה־DataStore, ואחרת הראשונה */
+    suspend fun current(c: Context, widgetId: Int, gid: GlanceId): String? {
+        val lists = WidgetStore.watchLists(c)
+        if (lists.isEmpty()) return null
+        val cur = sel[widgetId] ?: runCatching {
+            getAppWidgetState(c, PreferencesGlanceStateDefinition, gid)[SnowballWatchWidget.KEY_LIST]
+        }.getOrNull()
+        return if (cur != null && lists.any { it.id == cur }) cur else lists.first().id
     }
 
     /** הבחירה החדשה — נרשמת מיד, עוד לפני הכתיבה ל־DataStore, כדי שההרכבה מראש תדע מאיפה ממשיכים */
@@ -130,8 +159,26 @@ object WatchRv {
     }
 
     /**
-     * מרכיב מראש את מה שחסר. רץ **רק ברקע** — בסוף רענון ואחרי שהטאב כבר התחלף על המסך.
-     * מוגבל לחמש רשימות לכל היותר (חלון + חצים), כך שגם עם 20 רשימות העלות קבועה.
+     * מה מרכיבים מראש. הנגישות בנגיעה אחת הן הקריטיות ולכן ראשונות בסדר, ואחריהן טבעת נוספת של ‎PRE
+     * לכל צד — כך שגם נגיעה שנייה ושלישית ברצף פוגעת במטמון, ולא רק הראשונה.
+     * 01/01/2027: ההקלטה השנייה הראתה שבדיוק אחרי שהחלון זז, ההרכבה מראש של השכן החדש עוד לא הספיקה.
+     * הגבול ‎MAX שומר על הזיכרון: RemoteViews של רשימה נמדד ‎~137KB ב־20 שורות (‎Parcel.dataSize).
+     */
+    private fun preload(lists: List<WatchList>, selId: String?): Set<String> {
+        if (lists.isEmpty()) return emptySet()
+        val out = linkedSetOf<String>()
+        out += reachable(lists, selId)
+        val i = lists.indexOfFirst { it.id == selId }.coerceAtLeast(0)
+        for (d in 1..PRE) {
+            for (k in intArrayOf(i - d, i + d)) if (k in lists.indices) out += lists[k].id
+            if (out.size >= MAX) break
+        }
+        return if (out.size <= MAX) out else out.take(MAX).toSet()
+    }
+
+    /**
+     * מרכיב מראש את מה שחסר. רץ **רק ברקע** — בסוף רענון, ואחרי נגיעה רק מחוץ לברודקאסט (WatchTap).
+     * מוגבל ל־MAX רשימות, כך שגם עם 20 רשימות העלות והזיכרון קבועים.
      */
     suspend fun prime(c: Context) {
         if (!fast) return
@@ -144,7 +191,7 @@ object WatchRv {
             val cur = sel[wid] ?: runCatching {
                 getAppWidgetState(c, PreferencesGlanceStateDefinition, gid)[SnowballWatchWidget.KEY_LIST]
             }.getOrNull() ?: lists.first().id
-            val want = reachable(lists, cur)
+            val want = preload(lists, cur)
             for (listId in want) {
                 val s = sig(c, wid, listId)
                 if (cache[key(wid, listId)]?.sig == s) continue
