@@ -12,9 +12,13 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.glance.appwidget.compose
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
+import android.appwidget.AppWidgetManager
+import androidx.glance.appwidget.AppWidgetId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -192,5 +196,34 @@ class WatchRvTest {
         composeFor(c, "c")
         val after = c.filesDir.walkTopDown().filter { it.isFile }.map { it.path to it.lastModified() }.toList()
         assertEquals("ההרכבה מראש כתבה לקבצי המצב של הווידג'ט", before, after)
+    }
+
+    /**
+     * ‏01/01/2027 — מטמון שרענון הפסיל (מחירים או דקה) חייב להיות ניתן לציור **מיד**: המשתמש רואה את
+     * הרשימה הנכונה עם מחירים בני דקה, במקום מסך קפוא עד שההרכבה מסתיימת. שינוי במבנה (רשימות, שפה,
+     * מצב כהה, מידות) חייב לפסול את המטמון לגמרי — שם ציור מהמטמון היה מציג מסך שגוי.
+     */
+    @Test
+    fun staleCacheDrawsButStructuralChangeDoesNot() = runBlocking {
+        val c: Context = ApplicationProvider.getApplicationContext()
+        seed(c)
+        // ‏updateAppWidget ב־Robolectric דורש ווידג׳ט רשום, אחרת widgetInfo הוא null
+        val wid = Shadows.shadowOf(AppWidgetManager.getInstance(c))
+            .createWidget(SnowballWatchWidgetReceiver::class.java, R.layout.widget_blank)
+        val gid = AppWidgetId(wid)
+        assertTrue("ציור ראשון מרכיב ושולח", WatchRv.draw(c, gid, wid, "a"))
+        assertTrue("מיד אחריו המטמון טרי", WatchRv.drawCached(c, wid, "a"))
+
+        // רענון: מחירים חדשים ודקה חדשה — המבנה לא השתנה
+        val p = c.getSharedPreferences("snowball_widget", Context.MODE_PRIVATE)
+        p.edit().putLong("wt", 1_767_000_600_000L)
+            .putString("wm_a", model(listOf("MSFT" to "Microsoft Corp"))).commit()
+        assertFalse("מטמון שהתיישן אינו טרי", WatchRv.drawCached(c, wid, "a"))
+        assertTrue("אבל מותר לצייר אותו מיד", WatchRv.drawStale(c, wid, "a"))
+
+        // שינוי מבנה: רשימה נמחקה
+        p.edit().putString("w", """[{"i":"a","n":"גדולות"}]""").commit()
+        assertFalse("שינוי מבנה פוסל גם ציור ממטמון ישן", WatchRv.drawStale(c, wid, "a"))
+        Unit
     }
 }

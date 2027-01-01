@@ -41,9 +41,18 @@ class WatchTap : BroadcastReceiver() {
         val id = intent?.getStringExtra(EXTRA_LIST) ?: return
         val wid = intent.getIntExtra(EXTRA_WID, 0)
 
+        WatchRv.stopPriming()   // ההרכבה מראש מחזיקה את הנעילה — נגיעה גוברת עליה
+
         // המסלול המהיר: RemoteViews מוכן → שליחה אחת ללאנצ'ר, כאן ועכשיו, בלי goAsync.
         if (wid != 0 && WatchRv.drawCached(c, wid, id)) {
-            after(c, wid, id)
+            after(c, wid, id, refresh = false)
+            return
+        }
+
+        // מטמון שרענון הפסיל (המחירים או הדקה השתנו, המבנה לא): מציגים את הרשימה הנכונה **מיד**,
+        // עם מחירים בני דקה, ומרכיבים את המעודכן ברקע. המתנה כאן הייתה משאירה מסך קפוא.
+        if (wid != 0 && WatchRv.drawStale(c, wid, id)) {
+            after(c, wid, id, refresh = true)
             return
         }
 
@@ -61,22 +70,24 @@ class WatchTap : BroadcastReceiver() {
             } finally {
                 runCatching { pending.finish() }     // הברודקאסט נסגר כאן, לפני ההרכבה מראש
             }
-            runCatching { WatchRv.prime(c) }
+            WatchRv.primeLater(c)
         }
     }
 
     /** כל מה שאינו בנתיב הקריטי — רץ אחרי שהמסך כבר התחלף ובלי להחזיק את הברודקאסט */
-    private fun after(c: Context, wid: Int, id: String) {
+    /** אחרי שהמסך כבר התחלף: שמירת הבחירה, ואם צויר ממטמון ישן — הרכבה מעודכנת ושליחה שנייה */
+    private fun after(c: Context, wid: Int, id: String, refresh: Boolean) {
         scope.launch {
+            val gid = runCatching { WatchRv.glanceIdOf(c, wid) }.getOrNull()
             runCatching {
-                val gid = WatchRv.glanceIdOf(c, wid)
                 // חותמת הציור מבטיחה שסשן Glance חי (אם נשאר כזה) לא יחזיר מסך ישן מעל מה ששלחנו
                 if (gid != null) updateAppWidgetState(c, gid) {
                     it[SnowballWatchWidget.KEY_LIST] = id
                     it[SnowballWidget.KEY_STAMP] = System.nanoTime()
                 }
             }
-            runCatching { WatchRv.prime(c) }
+            if (refresh && gid != null) runCatching { WatchRv.draw(c, gid, wid, id) }
+            WatchRv.primeLater(c)
         }
     }
 
@@ -98,7 +109,7 @@ class WatchTap : BroadcastReceiver() {
         private const val EXTRA_WID = "snb.wid"
 
         /** הרכבה מראש בלי להחזיק את מי שקרא — לשימוש גם מהמסלול הישן (SelectListAction) */
-        fun primeLater(c: Context) { scope.launch { runCatching { WatchRv.prime(c) } } }
+        fun primeLater(c: Context) = WatchRv.primeLater(c)
 
         /** scope של האפליקציה — בכוונה לא קשור לברודקאסט, כדי שהעבודה שאחרי הציור לא תחזיק אותו */
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

@@ -319,10 +319,24 @@ R("DB.wishlist.length = 0; DB.wishlist.push({ sym: 'TSLA', name: 'Tesla' }, { sy
     && !/suspend fun drawCached/.test(rv),
     'ווידג׳ט המעקב: drawCached אינו suspend — אחרת אי אפשר לצייר בתוך onReceive');
   // ההרכבה מראש חייבת לרוץ אחרי ש-PendingResult נסגר, אחרת הנגיעה הבאה נדחקת אחריה
-  ok(/pending\.finish\(\)[\s\S]{0,80}?WatchRv\.prime\(c\)/.test(bare)
-    && /fun primeLater\(c: Context\) \{ scope\.launch/.test(wt)
+  ok(/pending\.finish\(\)[\s\S]{0,80}?WatchRv\.primeLater\(c\)/.test(bare)
+    && /fun primeLater\(c: Context\) \{[\s\S]{0,160}?priming = bg\.launch/.test(rv)
     && !/WatchRv\.prime\(context\)/.test(kt),
     'ווידג׳ט המעקב: ההרכבה מראש רצה אחרי סגירת הברודקאסט, גם במסלול הישן');
+  // 01/01/2027: נגיעה גוברת על ההרכבה מראש, ומטמון שרק התיישן נשלח מיד במקום להמתין להרכבה
+  ok(/WatchRv\.stopPriming\(\)/.test(bare)
+    && bare.indexOf('WatchRv.stopPriming()') < bare.indexOf('WatchRv.drawCached'),
+    'ווידג׳ט המעקב: הנגיעה עוצרת את ההרכבה מראש לפני שהיא מנסה לצייר');
+  ok(/fun stopPriming\(\) \{ priming\?\.cancel\(\)/.test(rv) && /currentCoroutineContext\(\)\.ensureActive\(\)/.test(rv),
+    'ווידג׳ט המעקב: prime ניתן לביטול ובודק זאת לפני כל הרכבה — אחרת הוא מחזיק את הנעילה');
+  ok(/private class Entry\(val hard: String, val soft: String/.test(rv)
+    && /private fun sigHard\(c: Context, widgetId: Int\)/.test(rv) && /private fun sigSoft\(c: Context, listId: String\)/.test(rv)
+    && /if \(e\.hard != sigHard\(c, widgetId\)\) return null/.test(rv),
+    'ווידג׳ט המעקב: חתימה מפוצלת — מבנה פוסל לגמרי, מחירים/שעה מאפשרים ציור מיידי');
+  ok(/fun drawStale\(c: Context, widgetId: Int, listId: String\): Boolean/.test(rv)
+    && /WatchRv\.drawStale\(c, wid, id\)[\s\S]{0,80}?after\(c, wid, id, refresh = true\)/.test(bare)
+    && /if \(refresh && gid != null\) runCatching \{ WatchRv\.draw\(/.test(bare),
+    'ווידג׳ט המעקב: מטמון שהתיישן נשלח מיד, והמעודכן נשלח אחריו ברקע');
   // תקרת המטמון — זיכרון: RemoteViews של רשימה נמדד ~137KB ב-20 שורות
   const pre = rv.match(/private const val PRE = (\d+)/), mx = rv.match(/private const val MAX = (\d+)/);
   ok(pre && mx && +mx[1] >= 5 && +mx[1] <= 9 && +pre[1] >= 1,

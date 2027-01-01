@@ -11,6 +11,13 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
@@ -47,7 +54,17 @@ object WatchRv {
     private const val PRE = 3
     private const val MAX = 7
 
-    private class Entry(val sig: String, val rv: RemoteViews)
+    /**
+     * ‏01/01/2027 — החתימה מפוצלת לשתיים, כדי שנגיעה לא תמתין להרכבה:
+     *  • `hard` — מה שמשנה את **מבנה** המסך: הרשימות, השפה, מצב כהה, מידות הווידג'ט. לא תואם = אסור לצייר.
+     *  • `soft` — רק המחירים ודקת "עודכן". לא תואם = מותר לצייר **מיד** ולרענן אחרי רגע.
+     * כך נגיעה על מטמון שהתיישן מציגה את הרשימה הנכונה מיד (עם מחירים בני דקה), במקום מסך קפוא.
+     */
+    private class Entry(val hard: String, val soft: String, val rv: RemoteViews)
+
+    /** ההרכבה מראש שרצה כרגע — נגיעה מבטלת אותה, אחרת היא מחזיקה את הנעילה והנגיעה ממתינה בתור */
+    @Volatile private var priming: Job? = null
+    private val bg = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val cache = ConcurrentHashMap<String, Entry>()
     /** הבחירה האחרונה לכל ווידג'ט — בזיכרון, כדי לדעת מה "שכן" עוד לפני שהבחירה נשמרה ב־DataStore */
@@ -60,8 +77,8 @@ object WatchRv {
     private fun options(c: Context, widgetId: Int) =
         runCatching { AppWidgetManager.getInstance(c).getAppWidgetOptions(widgetId) }.getOrNull()
 
-    /** כל מה שמשפיע על הפיקסלים: הרשימות, השפה, מצב כהה, מידות הווידג'ט, דקת "עודכן" והמודל של הרשימה */
-    private fun sig(c: Context, widgetId: Int, listId: String): String {
+    /** מה שמשנה את מבנה המסך: הרשימות, השפה, מצב כהה ומידות הווידג'ט */
+    private fun sigHard(c: Context, widgetId: Int): String {
         val o = options(c, widgetId)
         // שמות השדות הם מחרוזות (OPTION_APPWIDGET_* ב־Bundle של הווידג'ט), לא מזהים מספריים
         val size = if (o == null) "-" else listOf(
@@ -70,15 +87,22 @@ object WatchRv {
         ).joinToString(",") { o.getInt(it, -1).toString() }
         val night = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         // "עודכן" מוצג כ־HH:mm (Header) — דקה ולא מילישנייה, אחרת כל רענון היה פוסל את כל המטמון
-        return WidgetStore.watch(c).hashCode().toString() + "|" + WidgetStore.lang(c) + "|" + night + "|" + size +
-            "|" + (WidgetStore.watchUpdated(c) / 60_000L) + "|" + (WidgetStore.watchModel(c, listId) ?: "").hashCode()
+        return WidgetStore.watch(c).hashCode().toString() + "|" + WidgetStore.lang(c) + "|" + night + "|" + size
     }
 
-    /** ה־RemoteViews המוכן לרשימה — רק אם הוא עדיין מתאר בדיוק את מה שצריך להיות על המסך */
-    private fun get(c: Context, widgetId: Int, listId: String): RemoteViews? {
+    /** מה שמשנה רק ערכים על המסך: דקת "עודכן" (הכותרת מציגה HH:mm) והמודל של הרשימה */
+    private fun sigSoft(c: Context, listId: String): String =
+        (WidgetStore.watchUpdated(c) / 60_000L).toString() + "|" + (WidgetStore.watchModel(c, listId) ?: "").hashCode()
+
+    /**
+     * ה־RemoteViews המוכן לרשימה. `fresh=true` — רק אם הוא מתאר בדיוק את מה שצריך להיות על המסך;
+     * `fresh=false` — גם אם המחירים או השעה התיישנו, ובלבד שהמבנה זהה.
+     */
+    private fun get(c: Context, widgetId: Int, listId: String, fresh: Boolean): RemoteViews? {
         if (!fast) return null
         val e = cache[key(widgetId, listId)] ?: return null
-        return if (e.sig == sig(c, widgetId, listId)) e.rv else null
+        if (e.hard != sigHard(c, widgetId)) return null
+        return if (!fresh || e.soft == sigSoft(c, listId)) e.rv else null
     }
 
     /** הרכבה אחת בתהליך שלנו (shouldPublish=false — לא נוגעת בווידג'ט שעל המסך) */
@@ -105,9 +129,9 @@ object WatchRv {
         if (!fast) return false
         if (drawCached(c, widgetId, listId)) return true
         if (WidgetStore.watchModel(c, listId) == null) return false   // אין נתונים — צריך רענון, לא ציור
-        val s = sig(c, widgetId, listId)
+        val h = sigHard(c, widgetId); val so = sigSoft(c, listId)
         val rv = composeOne(c, gid, widgetId, listId) ?: return false
-        cache[key(widgetId, listId)] = Entry(s, rv)
+        cache[key(widgetId, listId)] = Entry(h, so, rv)
         publish(c, widgetId, rv, listId)
         return true
     }
@@ -118,9 +142,29 @@ object WatchRv {
      * בלי ‎goAsync, כלומר הברודקאסט נסגר מיד ולא דוחק את הנגיעה הבאה. false = המטמון קר.
      */
     fun drawCached(c: Context, widgetId: Int, listId: String): Boolean {
-        val rv = get(c, widgetId, listId) ?: return false
+        val rv = get(c, widgetId, listId, fresh = true) ?: return false
         publish(c, widgetId, rv, listId)
         return true
+    }
+
+    /**
+     * ציור מיידי ממטמון שהתיישן: אותה רשימה ואותו מבנה, מחירים של לפני דקה. מחזיר true אם צויר —
+     * ואז הקורא חייב לרענן ברקע (`draw`). עדיף על המתנה: המשתמש רואה את הרשימה הנכונה מיד.
+     */
+    fun drawStale(c: Context, widgetId: Int, listId: String): Boolean {
+        val rv = get(c, widgetId, listId, fresh = false) ?: return false
+        publish(c, widgetId, rv, listId)
+        return true
+    }
+
+    /** נגיעה נכנסת: עוצרים את ההרכבה מראש, אחרת היא מחזיקה את הנעילה והנגיעה ממתינה לה */
+    fun stopPriming() { priming?.cancel(); priming = null }
+
+    /** הרכבה מראש ברקע, אחת בכל רגע — ה־Job נשמר כדי שנגיעה תוכל לעצור אותה */
+    fun primeLater(c: Context) {
+        if (!fast) return
+        priming?.cancel()
+        priming = bg.launch { runCatching { prime(c) } }
     }
 
     /** ה־GlanceId של appWidgetId — לשמירת הבחירה ולמסלול הישן; null כשהווידג'ט כבר לא קיים */
@@ -192,11 +236,13 @@ object WatchRv {
                 getAppWidgetState(c, PreferencesGlanceStateDefinition, gid)[SnowballWatchWidget.KEY_LIST]
             }.getOrNull() ?: lists.first().id
             val want = preload(lists, cur)
+            val h = sigHard(c, wid)
             for (listId in want) {
-                val s = sig(c, wid, listId)
-                if (cache[key(wid, listId)]?.sig == s) continue
+                currentCoroutineContext().ensureActive()   // נגיעה ביטלה? לצאת מיד ולפנות את הנעילה
+                val so = sigSoft(c, listId)
+                if (cache[key(wid, listId)]?.let { it.hard == h && it.soft == so } == true) continue
                 if (WidgetStore.watchModel(c, listId) == null) continue   // אין נתונים — אין מה להרכיב
-                cache[key(wid, listId)] = Entry(s, composeOne(c, gid, wid, listId) ?: continue)
+                cache[key(wid, listId)] = Entry(h, so, composeOne(c, gid, wid, listId) ?: continue)
             }
             val keep = want.map { key(wid, it) }.toSet()
             cache.keys.removeAll { it.startsWith(wid.toString() + "|") && it !in keep }
