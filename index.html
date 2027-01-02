@@ -490,7 +490,14 @@ if(h.lib>=2){var r=JSON.parse(localStorage.getItem('pwa_reader_v1')||'{}');var t
       <details class="fine" id="ibkrFlexHow">
         <summary data-i18n="ibkrFlexHowTitle">איך מגדירים את שאילתת ה־Flex?</summary>
         <p class="fine" style="padding:0" data-i18n="ibkrSyncDesc">הנתונים נמשכים מ־IBKR דרך Flex Web Service.</p>
-        <p class="fine" style="padding:0" data-i18n="flexGuide">מקטעים מומלצים בשאילתת ה־Flex.</p>
+        <p class="fine" style="padding:0" data-i18n="flexAiStep">הדרך המהירה.</p>
+        <p id="flexAiPrompt" class="fine flex-ai" dir="ltr">Activity Flex Query, XML, 365 days, offsetting pairs yes. EVERY field in: Trades execution, Open Positions, Cash Transactions, Cash Report, Change in NAV, NAV in Base, Corporate Actions, Transfers.</p>
+        <div class="btn-row"><button id="flexAiCopy" class="btn" type="button" data-i18n="flexCopy">העתק את הטקסט</button></div>
+        <p class="fine" style="padding:0" data-i18n="flexTokenStep">אחר כך מפיקים טוקן.</p>
+        <details>
+          <summary class="fine" data-i18n="flexManualTitle">מעדיפים לסמן ידנית?</summary>
+          <p class="fine" style="padding:0" data-i18n="flexGuide">מקטעים מומלצים בשאילתת ה־Flex.</p>
+        </details>
       </details>
       </div>
     </div>

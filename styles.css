@@ -2323,6 +2323,11 @@ body.menu-blur #menuDrop:not(.hidden) { animation: menuPopIn .42s cubic-bezier(.
 #ibkrCard .ibkr-btns #ibkrDisconnect { flex: none; }
 @media (max-width: 380px) { #ibkrCard .ibkr-btns > .btn { font-size: 15px; padding-inline: 14px; } }
 #ibkrCard .btn .ic { stroke: currentColor; }
+/* 02/01/2027: "איך מגדירים את שאילתת ה־Flex" — תיבת הטקסט להדבקה ב־Configure with AI
+   ובתוכה הדרך הידנית. הטקסט באנגלית (נדבק כמו שהוא ב־IBKR), ולכן dir=ltr בתגית. */
+#ibkrFlexHow .flex-ai { margin: 8px 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--card-border); line-height: 1.5; user-select: all; overflow-wrap: anywhere; }
+#ibkrFlexHow details { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--card-border); }
+#ibkrFlexHow details > summary { cursor: pointer; color: var(--on-surface-var); }
 /* v295 (בקשת המשתמש): כרטיס IBKR מינימליסטי — אריחי מספרים, רשימה לפי ת־עיצוב, שורות הרחבה נקיות */
 #ibkrCard { --ib-tint: color-mix(in srgb, var(--ibkr) 9%, var(--surface-2)); --ib-line: color-mix(in srgb, var(--ibkr) 18%, var(--card-border)); }
 #ibkrCard .ib-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 2px 0 8px; }

@@ -725,7 +725,14 @@ stubFetch([{ ok: true, referenceCode: 'RC1', statementUrl: 'https://gdcdyn.inter
     const quick = async (url) => String(url).includes('/api/flex-request')
       ? { json: async () => ({ ok: true, referenceCode: 'R', statementUrl: '' }) }
       : { json: async () => ({ ok: true, status: 'ready', data: {} }) };
-    await T.ibkrFetchFullHistory(quick, 'https://proxy.example.com', 'tok', '1', T.ibkrYmd(new Date(Date.now() - 10 * 864e5)), null,
+    /* 02/01/2027: הבדיקה נשברה בתחילת ינואר. היא לקחה "10 ימים אחורה" וציפתה לחלק אחד,
+       אבל ibkrDateChunks מחלק לפי שנה קלנדרית — ובעשרת הימים הראשונים של השנה הטווח חוצה
+       גבול שנה ומתפצל לשניים, כך ש־stages קיבל גם request2,wait3. הדרישה לא השתנתה.
+       התיקון: לא להקדים את 1 בינואר של שנת הסיום — חלק אחד בכל יום בשנה. */
+    const stEnd = T.ibkrLastClosedDate();                       // v136: אתמול לפי ניו־יורק
+    const stBack = new Date(stEnd); stBack.setDate(stBack.getDate() - 10);
+    const stStart = stBack.getFullYear() === stEnd.getFullYear() ? stBack : new Date(stEnd.getFullYear(), 0, 1);
+    await T.ibkrFetchFullHistory(quick, 'https://proxy.example.com', 'tok', '1', T.ibkrYmd(stStart), null,
       { chunkGapMs: 0, onStage: (st, n) => stages.push(st + n) });
     ok(stages.join(',') === 'request0,wait1', 'שלבים: בקשה ואז המתנה לדוח');
     ok(T.ibkrStatusLine('חלק 2 מתוך 6', 'IBKR מכין את הדוח (בדיקה 3)', 65000) === 'חלק 2 מתוך 6 · IBKR מכין את הדוח (בדיקה 3) · 1:05', 'שורת מצב: חלק · שלב · זמן');
