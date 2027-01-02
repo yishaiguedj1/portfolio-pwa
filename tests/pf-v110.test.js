@@ -72,14 +72,18 @@ async function main() {
   const isComplete = vm.runInContext('ibkrSyncIsComplete', sb);
   const chunksOf = vm.runInContext('ibkrDateChunks', sb);
 
-  // מבנה החלקים: startYmd של לפני 400 יום → בדיוק שני חלקים, האחרון עד היום
-  const t0 = new Date(); t0.setDate(t0.getDate() - 400);
+  /* מבנה החלקים: בדיוק שני חלקים, האחרון עד אתמול.
+     02/01/2027: הבדיקה נשברה. היא לקחה "400 יום אחורה", אבל ibkrDateChunks מחלק לפי שנה
+     קלנדרית — ולכן 400 יום חוצים שני גבולות שנה בינואר ופברואר (2/1/2027 → 2025, 2026, 2027)
+     ושלושת החלקים פירקו גם את התרחישים שאחרי, שמפרקים ל־[c1, c2]. דרישת הבדיקה לא השתנתה.
+     התיקון: להתחיל ב־1 בפברואר של השנה שלפני אתמול — שני חלקים בכל יום בשנה.
+     פברואר ולא ינואר, כדי לא ליפול לפיצול של שנה מעוברת מלאה (הענף leapFull). */
   const ymd = (d) => d.getFullYear().toString().padStart(4, '0') +
     (d.getMonth() + 1).toString().padStart(2, '0') + d.getDate().toString().padStart(2, '0');
-  const startYmd = ymd(t0);
   const yest = vm.runInContext('ibkrLastClosedDate', sb)(); // v136: אתמול לפי ניו־יורק
+  const startYmd = String(yest.getFullYear() - 1) + '0201';
   const chunks = chunksOf(startYmd, ymd(yest));
-  ok(chunks.length === 2, 'שני חלקים ל־400 יום (קיבלנו ' + chunks.length + ')');
+  ok(chunks.length === 2, 'שני חלקים לטווח שחוצה גבול שנה אחד (קיבלנו ' + chunks.length + ')');
   const [c1, c2] = chunks;
 
   // --- 1. החלק האחרון נכשל → הפוזיציות מסומנות כלא־עדכניות, הייבוא חסום ---

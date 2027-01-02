@@ -1196,7 +1196,6 @@ he: {
   commissionLbl: 'עמלה',
   depEmptyIbkr: 'אין תנועות מזומן בדוח — ודאו שמקטע Cash Transactions מאופשר ברמת Detail (כולל Deposits & Withdrawals), שמרו את השאילתה וסנכרנו מחדש.',
   depEmptyIbkrTypes: 'בדוח יש תנועות מזומן, אבל לא זוהו הפקדות/משיכות. הסוגים שהתקבלו: {types}. אם יש ביניהם הפקדות — שלחו לי צילום של השורה הזאת.',
-  flexGuide: 'מקטעים מומלצים בשאילתת ה־Flex: Trades · Cash Transactions · Open Positions · Cash Report · Change in NAV · Net Asset Value (NAV) in Base (לתשואה לפי חודש/שנה/YTD).',
   tabDeposits: 'הפקדות',
   tabWishlist: 'מעקב',
   wishlistTitle: 'רשימת מעקב',
@@ -1569,8 +1568,16 @@ he: {
   // סנכרון Flex — אופציה נוספת למשיכת נתונים
   ibkrConnTitle: 'הגדרות חיבור',
   ibkrFlexHowTitle: 'איך מגדירים את שאילתת ה־Flex?',
-  ibkrSyncDesc: 'הנתונים נמשכים מ־IBKR דרך Flex Web Service: יוצרים שאילתת Flex ב־Client Portal ‏(Reports ← Flex Queries), ומפעילים Flex Web Service כדי לקבל token.',
-  flexGuide: 'מקטעים מומלצים בשאילתת ה־Flex: Trades · Cash Transactions · Open Positions · Cash Report · Change in NAV · Net Asset Value (NAV) in Base (לתשואה לפי חודש/שנה/YTD).',
+  ibkrSyncDesc: 'הנתונים נמשכים מ־IBKR דרך Flex Web Service. פעם אחת יוצרים שאילתה ומפיקים טוקן — ומכאן הסנכרון אוטומטי.',
+  /* 02/01/2027: שתי דרכים להגדיר את השאילתה. המהירה — הדבקת טקסט אחד ב־Configure with AI
+     (נבדק חי: בונה 8 מקטעים, XML, 365 יום, כל השדות); הידנית ב־flexGuide, לסימון עצמאי. */
+  flexAiStep: 'הדרך המהירה: ב־IBKR ← Performance & Reports ← Flex Queries ← Configure with AI. הדביקו שם את הטקסט הבא, שמרו, והעתיקו את ה־Query ID שנוצר.',
+  flexCopy: 'העתק את הטקסט',
+  flexCopied: 'הטקסט הועתק',
+  flexCopyFail: 'ההעתקה נחסמה — סמנו את הטקסט והעתיקו ידנית.',
+  flexTokenStep: 'אחר כך באותו עמוד: Flex Web Service Configuration ← Generate A New Token. בחרו את התוקף הארוך ביותר, והשאירו את שדה ה־IP ריק — מילוי שלו שובר את הסנכרון.',
+  flexManualTitle: 'מעדיפים לסמן ידנית?',
+  flexGuide: 'ב־Activity Flex Query סמנו שמונה מקטעים, ובכל אחד Select All לשדות: Trades (ברמת Executions) · Open Positions · Cash Transactions · Cash Report · Change in NAV · Net Asset Value (NAV) in Base · Corporate Actions · Transfers. בתחתית: Format ← XML, ו־Period ← Last 365 Calendar Days.',
   ibkrQueryPh: 'מ־IBKR',
   ibkrErrAppKey: 'השרתון דחה את הבקשה כי הוגדר בו APP_KEY. ב־Vercel: Settings ← Environment Variables ← מחק את APP_KEY ← Redeploy.',
   ibkrErrOrigin: 'השרתון מקבל בקשות רק מהאתר של האפליקציה. פתח את האפליקציה מהכתובת הרגילה שלה.',
@@ -3138,7 +3145,6 @@ en: {
   commissionLbl: 'Commission',
   depEmptyIbkr: 'No cash transactions in the report — make sure the Cash Transactions section is enabled at Detail level (including Deposits & Withdrawals), save the query, then re-sync.',
   depEmptyIbkrTypes: 'The report has cash transactions, but no deposits/withdrawals were identified. Received types: {types}. If deposits are among them — send me a screenshot of this line.',
-  flexGuide: 'Recommended Flex query sections: Trades · Cash Transactions · Open Positions · Cash Report · Change in NAV · Net Asset Value (NAV) in Base (for month/year/YTD returns).',
   tabDeposits: 'Deposits',
   tabWishlist: 'Watchlist',
   wishlistTitle: 'Watchlist',
@@ -3511,8 +3517,14 @@ en: {
   // Flex sync — an additional data-pull option
   ibkrConnTitle: 'Connection settings',
   ibkrFlexHowTitle: 'How do I set up the Flex query?',
-  ibkrSyncDesc: 'Data is pulled from IBKR via Flex Web Service: create a Flex query in the Client Portal (Reports → Flex Queries), and enable Flex Web Service to get a token.',
-  flexGuide: 'Recommended Flex query sections: Trades · Cash Transactions · Open Positions · Cash Report · Change in NAV · Net Asset Value (NAV) in Base (for month/year/YTD returns).',
+  ibkrSyncDesc: 'Data is pulled from IBKR via Flex Web Service. Create a query and generate a token once — from then on the sync is automatic.',
+  flexAiStep: 'Fast route: in IBKR go to Performance & Reports → Flex Queries → Configure with AI. Paste the text below, save, and copy the Query ID it creates.',
+  flexCopy: 'Copy the text',
+  flexCopied: 'Text copied',
+  flexCopyFail: 'Copying was blocked — select the text and copy it manually.',
+  flexTokenStep: 'Then on the same page: Flex Web Service Configuration → Generate A New Token. Pick the longest expiry, and leave the IP field empty — filling it breaks the sync.',
+  flexManualTitle: 'Prefer to pick the sections yourself?',
+  flexGuide: 'In Activity Flex Query tick eight sections, with Select All for the fields inside each: Trades (Executions level) · Open Positions · Cash Transactions · Cash Report · Change in NAV · Net Asset Value (NAV) in Base · Corporate Actions · Transfers. At the bottom: Format → XML, and Period → Last 365 Calendar Days.',
   ibkrQueryPh: 'from IBKR',
   ibkrErrAppKey: 'The proxy rejected the request because APP_KEY is set on it. In Vercel: Settings → Environment Variables → delete APP_KEY → Redeploy.',
   ibkrErrOrigin: 'The proxy only accepts requests from the app’s own site. Open the app from its usual address.',
@@ -8389,8 +8401,8 @@ function stripLegacyDemo(db) {
 /* שני מספרים (12/10/2026), כמו versionName + versionCode באנדרואיד:
    APP_RELEASE = גרסת המערכת (SemVer: MAJOR.MINOR.PATCH) — עולה רק כשמשחררים לפרודקשן; מה חדש בה — CHANGELOG.md.
    APP_VERSION = מספר הבנייה — עולה בכל שינוי בקבצים (מפתח המטמון ב־sw.js, tools/swgen.js). בהגדרות: "1.0.0 (395)". */
-const APP_RELEASE = '2.239.1';
-const APP_VERSION = 'v953';
+const APP_RELEASE = '2.240.0';
+const APP_VERSION = 'v954';
 /* "1.0.0 (395)"; בסביבת הניסוי — גם "· ניסוי" */
 function appVersionLabel() {
   const build = String(APP_VERSION).replace(/^v/, '');
@@ -22165,6 +22177,15 @@ function init() {
   if (ibkrSt) ibkrSt.addEventListener('click', ibkrSaveAndTest);
   const ibkrSi = document.getElementById('ibkrSyncImport');
   if (ibkrSi) ibkrSi.addEventListener('click', () => { ibkrSyncAll(); });   // 15/11/2026: כל החשבונות
+  /* 02/01/2027: העתקת הטקסט ל־Configure with AI. הטקסט יושב ב־index.html (אנגלית, לא מתורגם),
+     כדי שמה שנדבק ב־IBKR יהיה בדיוק מה שהמשתמש רואה. נפילה — הטקסט ניתן לבחירה ידנית (user-select: all). */
+  const flexCp = document.getElementById('flexAiCopy');
+  if (flexCp) flexCp.addEventListener('click', async () => {
+    const el = document.getElementById('flexAiPrompt');
+    const txt = el ? String(el.textContent || '').trim() : '';
+    if (!txt) return;
+    try { await navigator.clipboard.writeText(txt); flash(t('flexCopied')); } catch (e) { flash(t('flexCopyFail')); }
+  });
 
   // מצבי עריכה — כבויים כברירת מחדל כדי למנוע טעויות בלחיצות אקראיות
   const depAdd = document.getElementById('depAddBtn');
